@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>STUDIO ECLIPSE</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="grain" aria-hidden="true"></div>
+
+<!-- Barra de título -->
+<header class="titlebar" data-tauri-drag-region>
+  <div class="tb-brand" data-tauri-drag-region>STUDIO <span>ECLIPSE</span></div>
+  <div class="tb-actions">
+    <button id="btnMin" class="tb-btn" aria-label="Minimizar"><svg viewBox="0 0 12 12"><path d="M2 6.5h8"/></svg></button>
+    <button id="btnMax" class="tb-btn" aria-label="Maximizar"><svg viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7"/></svg></button>
+    <button id="btnClose" class="tb-btn close" aria-label="Cerrar"><svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6"/></svg></button>
+  </div>
+</header>
+
+<!-- ======================= PANTALLA DE CUENTA ======================= -->
+<main id="auth" class="auth">
+  <div class="auth-aura" aria-hidden="true"></div>
+  <div class="auth-card">
+    <div class="emblem" aria-hidden="true"></div>
+    <h1 class="logo">STUDIO ECLIPSE</h1>
+    <p class="logo-sub">GAME PLATFORM</p>
+
+    <div class="auth-tabs">
+      <button class="auth-tab on" data-mode="login">INICIAR SESIÓN</button>
+      <button class="auth-tab" data-mode="register">CREAR CUENTA</button>
+    </div>
+
+    <form id="authForm" autocomplete="off">
+      <label class="field"><span>USUARIO</span><input id="auUser" maxlength="20" spellcheck="false" autocomplete="off"></label>
+      <label class="field"><span>CONTRASEÑA</span><input id="auPass" type="password" autocomplete="off"></label>
+      <label class="field hidden" id="auPass2Field"><span>REPETIR CONTRASEÑA</span><input id="auPass2" type="password" autocomplete="off"></label>
+      <label class="check"><input type="checkbox" id="auRemember" checked><span>Recordar sesión en este equipo</span></label>
+      <button class="btn gold wide" id="auSubmit" type="submit">ENTRAR</button>
+      <div class="status" id="auStatus"><span class="dot"></span><span class="text">Las cuentas se guardan en este equipo. Funcionan sin conexión tras el registro.</span></div>
+    </form>
+  </div>
+  <p class="auth-foot">STUDIO ECLIPSE · Plataforma de distribución</p>
+</main>
+
+<!-- ======================= APLICACIÓN ======================= -->
+<div id="shell" class="shell hidden">
+  <aside class="sidebar">
+    <div class="side-brand"><div class="emblem sm" aria-hidden="true"></div><div>STUDIO<br><span>ECLIPSE</span></div></div>
+    <nav class="side-nav">
+      <button class="nav-item on" data-view="library"><svg viewBox="0 0 16 16"><path d="M2 3h12v10H2z"/><path d="M2 6h12"/></svg>Biblioteca</button>
+      <button class="nav-item" data-view="news"><svg viewBox="0 0 16 16"><path d="M2 3h9v10H2z"/><path d="M11 6h3v5a2 2 0 0 1-3 0z"/><path d="M4 6h5M4 9h5"/></svg>Noticias <span class="badge hidden" id="newsBadge"></span></button>
+      <button class="nav-item" data-view="admin"><svg viewBox="0 0 16 16"><path d="M8 2l5 2v4c0 3-2 5-5 6-3-1-5-3-5-6V4z"/></svg>Administración</button>
+    </nav>
+    <div class="side-foot">
+      <div class="profile">
+        <div class="avatar" id="avatar">E</div>
+        <div class="profile-info"><div class="pname" id="pName">—</div><div class="pstatus" id="pStatus">En línea</div></div>
+      </div>
+      <button class="link" id="btnLogout">Cerrar sesión</button>
+    </div>
+  </aside>
+
+  <main class="content">
+    <!-- BIBLIOTECA -->
+    <section class="view" data-view="library">
+      <div class="hero">
+        <div class="hero-art" aria-hidden="true"><div class="hero-eclipse"></div></div>
+        <div class="hero-overlay">
+          <div class="hero-meta">
+            <span class="tag">STUDIO ECLIPSE</span>
+            <h2 class="hero-title">ECLIPSE</h2>
+            <p class="hero-desc">Adéntrate en un mundo de fantasía oscura. Tu aventura comienza aquí.</p>
+            <div class="hero-sub" id="verLine">Comprobando versión…</div>
+          </div>
+          <div class="hero-action">
+            <div class="progress-wrap hidden" id="progWrap">
+              <div class="progress-top"><span id="progLabel">Descargando</span><span id="progPct">0%</span></div>
+              <div class="pbar"><div class="pfill" id="pfill"></div></div>
+              <div class="progress-meta"><span id="progSize">—</span><span id="progSpeed"></span></div>
+            </div>
+            <div class="action-row">
+              <button class="btn ghost hidden" id="btnPause">PAUSAR</button>
+              <button class="btn gold big" id="btnAction" disabled>…</button>
+            </div>
+            <button class="link danger hidden" id="btnUninstall">Desinstalar</button>
+          </div>
+        </div>
+      </div>
+      <div class="status inline" id="libStatus"><span class="dot"></span><span class="text"></span></div>
+    </section>
+
+    <!-- NOTICIAS -->
+    <section class="view hidden" data-view="news">
+      <div class="view-head"><h2>Noticias y novedades</h2></div>
+      <div id="newsList" class="news-list"></div>
+    </section>
+
+    <!-- ADMINISTRACIÓN -->
+    <section class="view hidden" data-view="admin">
+      <div class="view-head"><h2>Administración</h2></div>
+
+      <div class="card" id="adminGate">
+        <p class="muted">Introduce la contraseña de administrador para gestionar versiones del juego.</p>
+        <div class="field-row">
+          <input id="admPw" type="password" placeholder="Contraseña de administrador" class="in">
+          <button class="btn gold" id="btnAdmLogin">ACCEDER</button>
+        </div>
+        <div class="status" id="admGateStatus"><span class="dot"></span><span class="text"></span></div>
+      </div>
+
+      <div id="adminTools" class="hidden">
+        <div class="card">
+          <h3>Publicar una versión</h3>
+          <p class="muted">Selecciona tu <b>ECLIPSE.exe</b> (o la carpeta exportada de Godot). STUDIO ECLIPSE lo comprime, lo <b>cifra</b> y genera el paquete y el catálogo listos para subir a GitHub.</p>
+          <div class="form-grid">
+            <label class="field"><span>ARCHIVO O CARPETA DEL JUEGO</span>
+              <div class="pick"><input id="pkSource" class="in" readonly placeholder="Ningún archivo seleccionado">
+                <button class="btn ghost sm" id="btnPickFile">Archivo…</button>
+                <button class="btn ghost sm" id="btnPickDir">Carpeta…</button></div></label>
+            <label class="field"><span>VERSIÓN</span><input id="pkVersion" class="in" placeholder="1.0.0"></label>
+            <label class="field"><span>NOMBRE DEL .EXE (dentro del paquete)</span><input id="pkExe" class="in" placeholder="ECLIPSE.exe"></label>
+            <label class="field"><span>CARPETA DONDE GUARDAR LOS ARCHIVOS</span>
+              <div class="pick"><input id="pkOut" class="in" readonly placeholder="Elige dónde guardar el .pak y catalog.json">
+                <button class="btn ghost sm" id="btnPickOut">Elegir…</button></div></label>
+          </div>
+          <div class="news-editor">
+            <div class="news-editor-head"><span>NOTICIAS DE ESTA VERSIÓN</span><button class="btn ghost sm" id="btnAddNews">+ Añadir noticia</button></div>
+            <div id="newsRows"></div>
+          </div>
+          <div class="action-row end">
+            <button class="btn gold" id="btnPackage" disabled>GENERAR PAQUETE</button>
+          </div>
+          <div class="progress-wrap hidden" id="packWrap">
+            <div class="progress-top"><span id="packLabel">Trabajando…</span><span id="packPct"></span></div>
+            <div class="pbar"><div class="pfill" id="packFill"></div></div>
+          </div>
+          <div class="status" id="packStatus"><span class="dot"></span><span class="text"></span></div>
+          <div id="packResult" class="result hidden"></div>
+        </div>
+        <div class="card">
+          <h3>¿Cómo publico lo generado?</h3>
+          <ol class="steps-list">
+            <li>Entra en tu repositorio de GitHub → <b>Releases</b> → <b>Draft a new release</b>.</li>
+            <li>En <i>Tag</i> escribe la versión (por ejemplo <code>v1.0.0</code>).</li>
+            <li>Arrastra los <b>dos archivos</b> generados: <code>eclipse-x.pak</code> y <code>catalog.json</code>.</li>
+            <li>Pulsa <b>Publish release</b>. Los jugadores verán la nueva versión al abrir el launcher.</li>
+          </ol>
+          <button class="link" id="btnAdmLock">Bloquear modo administrador</button>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<template id="newsRowTpl">
+  <div class="news-row">
+    <input class="in nr-title" placeholder="Título de la noticia">
+    <textarea class="in nr-body" placeholder="Texto…"></textarea>
+    <button class="btn ghost sm nr-del">✕</button>
+  </div>
+</template>
+
+<script src="app.js"></script>
+</body>
+</html>

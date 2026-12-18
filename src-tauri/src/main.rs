@@ -1,0 +1,821 @@
+// STUDIO ECLIPSE — plataforma de distribución del juego ECLIPSE.
+// Cuentas locales (offline tras el registro), catálogo y noticias desde GitHub Releases,
+// paquetes cifrados (AES-256-GCM) con verificación de integridad, y panel de administración.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use aes_gcm::aead::{Aead, KeyInit};
+use aes_gcm::{Aes256Gcm, Nonce};
+use futures_util::StreamExt;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::fs;
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Emitter, Manager, State};
+use tokio::io::AsyncWriteExt;
+
+// ---------- Configuración incrustada en el binario ----------
+/// Repositorio de GitHub donde se publican las versiones (Releases).
+const REPO: &str = match option_env!("ECLIPSE_GITHUB_REPO") {
+    Some(v) => v,
+    None => "juane230918-ops/studio-eclipse",
+};
+const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+const MAX_RETRIES: u32 = 4;
+
+// Credenciales de administrador (contraseña nunca incrustada: solo su verificador PBKDF2).
+const ADMIN_SALT_HEX: &str = "a03350b020965ef20f6aa613b965db0b";
+const ADMIN_HASH_HEX: &str = "2ea4d710554e2e39f05be4981dd84267d434c16026f2ed68d2be3f542ced1ce3";
+// Clave AES ofuscada (XOR con un pad fijo). La ingeniería inversa es más difícil, no imposible.
+const KEY_XOR_HEX: &str = "7645e5baa84d1f52f8a3f0712a3a61d4162e4e140f6aa9dc548fc0e08a3b4bc5";
+const PAK_MAGIC: &[u8; 8] = b"ECLPAK01";
+
+fn aes_key() -> [u8; 32] {
+    let pad = Sha256::digest(b"STUDIO-ECLIPSE-obfuscation-pad-v1");
+    let x = hex::decode(KEY_XOR_HEX).unwrap();
+    let mut k = [0u8; 32];
+    for i in 0..32 {
+        k[i] = x[i] ^ pad[i];
+    }
+    k
+}
+
+// ---------- Errores ----------
+#[derive(Debug, Serialize, Clone)]
+struct AppError {
+    code: String,
+    message: String,
+    phase: Option<String>,
+}
+impl AppError {
+    fn new(code: &str, message: impl Into<String>) -> Self {
+        Self { code: code.into(), message: message.into(), phase: None }
+    }
+    fn at(mut self, p: &str) -> Self {
+        self.phase = Some(p.into());
+        self
+    }
+}
+type Res<T> = Result<T, AppError>;
+
+fn io_err(e: std::io::Error) -> AppError {
+    let msg = if e.kind() == std::io::ErrorKind::PermissionDenied {
+        "Sin permisos para escribir en la carpeta.".into()
+    } else if e.raw_os_error() == Some(112) || e.to_string().to_lowercase().contains("space") {
+        "No hay espacio suficiente en el disco.".into()
+    } else {
+        format!("Error de disco: {e}")
+    };
+    AppError::new("IO_ERROR", msg)
+}
+fn net_err(e: reqwest::Error) -> AppError {
+    let msg = if e.is_timeout() {
+        "El servidor no responde. Comprueba tu conexión."
+    } else if e.is_connect() {
+        "No se puede conectar. Comprueba tu conexión a Internet."
+    } else {
+        "Error de red."
+    };
+    AppError::new("NETWORK", msg)
+}
+
+// ---------- Estado ----------
+struct AppState {
+    pause: AtomicBool,
+    running: AtomicBool,
+    admin: AtomicBool,
+    user: Mutex<Option<String>>,
+}
+
+// ---------- Cuentas locales ----------
+#[derive(Serialize, Deserialize, Default)]
+struct Accounts {
+    users: Vec<Account>,
+}
+#[derive(Serialize, Deserialize, Clone)]
+struct Account {
+    username: String,
+    salt: String,
+    hash: String,
+    created_at: u64,
+}
+#[derive(Serialize, Deserialize, Default)]
+struct Session {
+    username: Option<String>,
+}
+
+fn now() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs()
+}
+fn pbkdf2_hash(password: &str, salt: &[u8]) -> String {
+    let mut out = [0u8; 32];
+    pbkdf2::pbkdf2_hmac::<Sha256>(password.as_bytes(), salt, 100_000, &mut out);
+    hex::encode(out)
+}
+fn verify_admin(password: &str) -> bool {
+    let salt = hex::decode(ADMIN_SALT_HEX).unwrap();
+    let mut out = [0u8; 32];
+    pbkdf2::pbkdf2_hmac::<Sha256>(password.as_bytes(), &salt, 200_000, &mut out);
+    // comparación en tiempo constante
+    let want = hex::decode(ADMIN_HASH_HEX).unwrap();
+    out.iter().zip(want.iter()).fold(0u8, |a, (x, y)| a | (x ^ y)) == 0
+}
+
+// ---------- Rutas ----------
+fn base_dir(app: &AppHandle) -> Res<PathBuf> {
+    let dir = app
+        .path()
+        .local_data_dir()
+        .map_err(|_| AppError::new("IO_ERROR", "No se encontró la carpeta de datos."))?
+        .join("StudioEclipse");
+    fs::create_dir_all(&dir).map_err(io_err)?;
+    Ok(dir)
+}
+fn game_dir(base: &Path) -> PathBuf {
+    base.join("games").join("eclipse")
+}
+fn read_json<T: for<'de> Deserialize<'de>>(p: &Path) -> Option<T> {
+    fs::read(p).ok().and_then(|b| serde_json::from_slice(&b).ok())
+}
+fn write_json<T: Serialize>(p: &Path, v: &T) -> Res<()> {
+    if let Some(parent) = p.parent() {
+        fs::create_dir_all(parent).map_err(io_err)?;
+    }
+    let tmp = p.with_extension("tmp");
+    fs::write(&tmp, serde_json::to_vec_pretty(v).unwrap()).map_err(io_err)?;
+    fs::rename(&tmp, p).map_err(io_err)
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+struct Installed {
+    version: String,
+    exe: String,
+    sha256: String,
+    installed_at: u64,
+}
+fn installed_ok(base: &Path) -> Option<Installed> {
+    let inst: Installed = read_json(&base.join("eclipse.install.json"))?;
+    game_dir(base).join(&inst.exe).is_file().then_some(inst)
+}
+
+// ---------- GitHub Releases / catálogo ----------
+#[derive(Deserialize)]
+#[allow(dead_code)]
+struct GhRelease {
+    #[serde(default)]
+    tag_name: String,
+    #[serde(default)]
+    assets: Vec<GhAsset>,
+}
+#[derive(Deserialize)]
+#[allow(dead_code)]
+struct GhAsset {
+    name: String,
+    size: u64,
+    browser_download_url: String,
+}
+#[derive(Serialize, Deserialize, Clone)]
+struct NewsItem {
+    #[serde(default)]
+    date: String,
+    title: String,
+    #[serde(default)]
+    body: String,
+}
+/// catalog.json que el administrador publica junto al paquete cifrado.
+#[derive(Serialize, Deserialize, Clone)]
+struct Catalog {
+    version: String,
+    pak: String,
+    exe: String,
+    size: u64,
+    sha256: String,
+    #[serde(default)]
+    news: Vec<NewsItem>,
+}
+
+fn client() -> Res<reqwest::Client> {
+    reqwest::Client::builder()
+        .https_only(!cfg!(debug_assertions))
+        .user_agent(format!("StudioEclipse/{APP_VERSION}"))
+        .connect_timeout(Duration::from_secs(15))
+        .read_timeout(Duration::from_secs(60))
+        .build()
+        .map_err(net_err)
+}
+
+async fn latest_release() -> Res<GhRelease> {
+    let resp = client()?
+        .get(format!("https://api.github.com/repos/{REPO}/releases/latest"))
+        .header("Accept", "application/vnd.github+json")
+        .timeout(Duration::from_secs(30))
+        .send()
+        .await
+        .map_err(net_err)?;
+    match resp.status().as_u16() {
+        404 => Err(AppError::new("NO_BUILD", "Todavía no hay ninguna versión publicada.")),
+        403 | 429 => Err(AppError::new("NETWORK", "Servidor ocupado. Inténtalo en unos minutos.")),
+        s if !(200..300).contains(&s) => Err(AppError::new("DOWNLOAD_FAILED", format!("Error del servidor ({s})."))),
+        _ => resp.json().await.map_err(|_| AppError::new("BAD_RESPONSE", "Respuesta no válida de GitHub.")),
+    }
+}
+
+struct RemoteCatalog {
+    catalog: Catalog,
+    pak_url: String,
+}
+async fn fetch_catalog() -> Res<RemoteCatalog> {
+    let rel = latest_release().await?;
+    let cat_asset = rel
+        .assets
+        .iter()
+        .find(|a| a.name.eq_ignore_ascii_case("catalog.json"))
+        .ok_or_else(|| AppError::new("NO_CATALOG", "La versión publicada no incluye catalog.json."))?;
+    let catalog: Catalog = client()?
+        .get(&cat_asset.browser_download_url)
+        .timeout(Duration::from_secs(30))
+        .send()
+        .await
+        .map_err(net_err)?
+        .json()
+        .await
+        .map_err(|_| AppError::new("BAD_RESPONSE", "El catálogo publicado no es válido."))?;
+    let pak_url = rel
+        .assets
+        .iter()
+        .find(|a| a.name == catalog.pak)
+        .map(|a| a.browser_download_url.clone())
+        .ok_or_else(|| AppError::new("NO_PAK", "No se encontró el paquete del juego en la versión publicada."))?;
+    if catalog.sha256.len() != 64 || catalog.size == 0 {
+        return Err(AppError::new("BAD_RESPONSE", "El catálogo publicado no es válido."));
+    }
+    Ok(RemoteCatalog { catalog, pak_url })
+}
+
+// ---------- Comandos: sesión / cuentas ----------
+#[derive(Serialize)]
+struct BootInfo {
+    app_version: &'static str,
+    user: Option<String>,
+    installed: Option<Installed>,
+}
+
+#[tauri::command]
+fn boot(app: AppHandle, state: State<'_, AppState>) -> Res<BootInfo> {
+    let base = base_dir(&app)?;
+    let session: Session = read_json(&base.join("session.json")).unwrap_or_default();
+    let accounts: Accounts = read_json(&base.join("accounts.json")).unwrap_or_default();
+    // sesión recordada solo si la cuenta sigue existiendo
+    let user = session
+        .username
+        .filter(|u| accounts.users.iter().any(|a| &a.username == u));
+    *state.user.lock().unwrap() = user.clone();
+    Ok(BootInfo { app_version: APP_VERSION, user, installed: installed_ok(&base) })
+}
+
+fn norm_user(u: &str) -> String {
+    u.trim().to_lowercase()
+}
+
+#[tauri::command]
+fn register(app: AppHandle, state: State<'_, AppState>, username: String, password: String, remember: bool) -> Res<String> {
+    let uname = username.trim().to_string();
+    if uname.chars().count() < 3 || uname.chars().count() > 20 || !uname.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '-') {
+        return Err(AppError::new("BAD_USERNAME", "El usuario debe tener entre 3 y 20 caracteres (letras, números, _ o -)."));
+    }
+    if password.chars().count() < 6 {
+        return Err(AppError::new("BAD_PASSWORD", "La contraseña debe tener al menos 6 caracteres."));
+    }
+    let base = base_dir(&app)?;
+    let mut accounts: Accounts = read_json(&base.join("accounts.json")).unwrap_or_default();
+    if accounts.users.iter().any(|a| norm_user(&a.username) == norm_user(&uname)) {
+        return Err(AppError::new("USER_EXISTS", "Ya existe una cuenta con ese nombre en este equipo."));
+    }
+    let mut salt = [0u8; 16];
+    getrandom::getrandom(&mut salt).map_err(|_| AppError::new("IO_ERROR", "Error interno."))?;
+    accounts.users.push(Account {
+        username: uname.clone(),
+        salt: hex::encode(salt),
+        hash: pbkdf2_hash(&password, &salt),
+        created_at: now(),
+    });
+    write_json(&base.join("accounts.json"), &accounts)?;
+    finish_login(&base, state, &uname, remember)?;
+    Ok(uname)
+}
+
+#[tauri::command]
+fn login(app: AppHandle, state: State<'_, AppState>, username: String, password: String, remember: bool) -> Res<String> {
+    let base = base_dir(&app)?;
+    let accounts: Accounts = read_json(&base.join("accounts.json")).unwrap_or_default();
+    let acc = accounts
+        .users
+        .iter()
+        .find(|a| norm_user(&a.username) == norm_user(&username))
+        .ok_or_else(|| AppError::new("BAD_CREDENTIALS", "Usuario o contraseña incorrectos."))?;
+    let salt = hex::decode(&acc.salt).unwrap_or_default();
+    if pbkdf2_hash(&password, &salt) != acc.hash {
+        return Err(AppError::new("BAD_CREDENTIALS", "Usuario o contraseña incorrectos."));
+    }
+    finish_login(&base, state, &acc.username, remember)?;
+    Ok(acc.username.clone())
+}
+
+fn finish_login(base: &Path, state: State<'_, AppState>, username: &str, remember: bool) -> Res<()> {
+    *state.user.lock().unwrap() = Some(username.to_string());
+    let session = Session { username: remember.then(|| username.to_string()) };
+    write_json(&base.join("session.json"), &session)
+}
+
+#[tauri::command]
+fn logout(app: AppHandle, state: State<'_, AppState>) -> Res<()> {
+    *state.user.lock().unwrap() = None;
+    state.admin.store(false, Ordering::SeqCst);
+    let _ = fs::remove_file(base_dir(&app)?.join("session.json"));
+    Ok(())
+}
+
+fn require_user(state: &AppState) -> Res<()> {
+    if state.user.lock().unwrap().is_none() {
+        return Err(AppError::new("NO_SESSION", "Inicia sesión para continuar."));
+    }
+    Ok(())
+}
+
+// ---------- Comandos: catálogo ----------
+#[derive(Serialize)]
+struct CatalogView {
+    version: String,
+    size: u64,
+    news: Vec<NewsItem>,
+    installed: Option<Installed>,
+    update_available: bool,
+}
+
+#[tauri::command]
+async fn get_catalog(app: AppHandle, state: State<'_, AppState>) -> Res<CatalogView> {
+    require_user(&state)?;
+    let base = base_dir(&app)?;
+    let installed = installed_ok(&base);
+    let rc = fetch_catalog().await?;
+    // guarda una copia del catálogo para mostrar noticias sin conexión
+    let _ = write_json(&base.join("catalog.cache.json"), &rc.catalog);
+    let update_available = installed.as_ref().map_or(false, |i| !i.sha256.eq_ignore_ascii_case(&rc.catalog.sha256));
+    Ok(CatalogView {
+        version: rc.catalog.version,
+        size: rc.catalog.size,
+        news: rc.catalog.news,
+        installed,
+        update_available,
+    })
+}
+
+/// Catálogo offline (solo lo cacheado): para mostrar noticias y poder JUGAR sin conexión.
+#[tauri::command]
+fn get_catalog_offline(app: AppHandle, state: State<'_, AppState>) -> Res<CatalogView> {
+    require_user(&state)?;
+    let base = base_dir(&app)?;
+    let installed = installed_ok(&base);
+    let cat: Option<Catalog> = read_json(&base.join("catalog.cache.json"));
+    Ok(CatalogView {
+        version: cat.as_ref().map(|c| c.version.clone()).or_else(|| installed.as_ref().map(|i| i.version.clone())).unwrap_or_default(),
+        size: cat.as_ref().map(|c| c.size).unwrap_or(0),
+        news: cat.map(|c| c.news).unwrap_or_default(),
+        installed,
+        update_available: false,
+    })
+}
+
+// ---------- Progreso ----------
+#[derive(Serialize, Clone)]
+struct Progress {
+    phase: &'static str,
+    done: u64,
+    total: u64,
+    speed: f64,
+    message: Option<String>,
+}
+
+// ---------- Comandos: instalación ----------
+#[tauri::command]
+fn pause_download(state: State<'_, AppState>) {
+    state.pause.store(true, Ordering::SeqCst);
+}
+
+#[tauri::command]
+async fn install_game(app: AppHandle, state: State<'_, AppState>) -> Res<Installed> {
+    require_user(&state)?;
+    if state.running.swap(true, Ordering::SeqCst) {
+        return Err(AppError::new("BUSY", "Ya hay una operación en curso."));
+    }
+    state.pause.store(false, Ordering::SeqCst);
+    let r = run_install(&app, &state).await;
+    state.running.store(false, Ordering::SeqCst);
+    r
+}
+
+async fn run_install(app: &AppHandle, state: &AppState) -> Res<Installed> {
+    let base = base_dir(app)?;
+    let rc = fetch_catalog().await?;
+    let cat = rc.catalog;
+
+    if let Some(inst) = installed_ok(&base) {
+        if inst.sha256.eq_ignore_ascii_case(&cat.sha256) {
+            return Ok(inst);
+        }
+    }
+
+    let dl_dir = base.join("downloads");
+    fs::create_dir_all(&dl_dir).map_err(io_err)?;
+    let part = dl_dir.join(format!("{}.part", &cat.sha256[..16.min(cat.sha256.len())]));
+    // limpia descargas de versiones anteriores
+    if let Ok(rd) = fs::read_dir(&dl_dir) {
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.extension().is_some_and(|x| x == "part") && p != part {
+                let _ = fs::remove_file(p);
+            }
+        }
+    }
+
+    // ---- Descarga con reanudación ----
+    let mut attempt = 0;
+    loop {
+        match download_to(app, state, &rc.pak_url, cat.size, &part).await {
+            Ok(()) => break,
+            Err(e) if e.code == "PAUSED" => return Err(e),
+            Err(e) if e.code == "NETWORK" && attempt < MAX_RETRIES => {
+                attempt += 1;
+                let _ = app.emit("progress", Progress {
+                    phase: "download", done: part_len(&part), total: cat.size, speed: 0.0,
+                    message: Some(format!("Reconectando ({attempt}/{MAX_RETRIES})…")),
+                });
+                tokio::time::sleep(Duration::from_secs(2 * attempt as u64)).await;
+                if state.pause.load(Ordering::SeqCst) {
+                    return Err(AppError::new("PAUSED", "Descarga en pausa."));
+                }
+            }
+            Err(e) => return Err(e),
+        }
+    }
+
+    // ---- Verificación de integridad ----
+    let _ = app.emit("progress", Progress { phase: "verify", done: 0, total: cat.size, speed: 0.0, message: None });
+    let (app2, part2, total) = (app.clone(), part.clone(), cat.size);
+    let digest = tauri::async_runtime::spawn_blocking(move || hash_file(&app2, &part2, total))
+        .await
+        .map_err(|_| AppError::new("IO_ERROR", "Error al verificar."))??;
+    if !digest.eq_ignore_ascii_case(&cat.sha256) {
+        let _ = fs::remove_file(&part);
+        return Err(AppError::new("HASH_MISMATCH", "El paquete descargado está dañado. Pulsa REINTENTAR.").at("install"));
+    }
+
+    // ---- Descifrado + extracción + instalación ----
+    let (app2, base2, part2) = (app.clone(), base.clone(), part.clone());
+    let (version, exe, sha) = (cat.version.clone(), cat.exe.clone(), cat.sha256.to_lowercase());
+    let installed = tauri::async_runtime::spawn_blocking(move || install_pak(&app2, &base2, &part2, &version, &exe, &sha))
+        .await
+        .map_err(|_| AppError::new("IO_ERROR", "Error al instalar."))?
+        .map_err(|e| e.at("install"))?;
+    let _ = fs::remove_file(&part);
+    Ok(installed)
+}
+
+fn part_len(p: &Path) -> u64 {
+    fs::metadata(p).map(|m| m.len()).unwrap_or(0)
+}
+
+async fn download_to(app: &AppHandle, state: &AppState, url: &str, size: u64, part: &Path) -> Res<()> {
+    let mut have = part_len(part);
+    if have > size {
+        fs::remove_file(part).map_err(io_err)?;
+        have = 0;
+    }
+    if have == size {
+        return Ok(());
+    }
+    let mut req = client()?.get(url);
+    if have > 0 {
+        req = req.header(reqwest::header::RANGE, format!("bytes={have}-"));
+    }
+    let resp = req.send().await.map_err(net_err)?;
+    let mut file = match resp.status().as_u16() {
+        206 => tokio::fs::OpenOptions::new().append(true).open(part).await.map_err(io_err)?,
+        200 => {
+            have = 0;
+            tokio::fs::File::create(part).await.map_err(io_err)?
+        }
+        403 | 404 => return Err(AppError::new("NETWORK", "El enlace de descarga no está disponible.")),
+        416 => {
+            let _ = fs::remove_file(part);
+            return Err(AppError::new("NETWORK", "Rango de descarga no válido."));
+        }
+        s => return Err(AppError::new("DOWNLOAD_FAILED", format!("El servidor respondió con un error ({s})."))),
+    };
+
+    let mut stream = resp.bytes_stream();
+    let mut done = have;
+    let (mut last_emit, mut win_start, mut win_bytes, mut speed) = (Instant::now(), Instant::now(), 0u64, 0.0f64);
+    let _ = app.emit("progress", Progress { phase: "download", done, total: size, speed: 0.0, message: None });
+    while let Some(chunk) = stream.next().await {
+        if state.pause.load(Ordering::SeqCst) {
+            file.flush().await.map_err(io_err)?;
+            return Err(AppError::new("PAUSED", "Descarga en pausa."));
+        }
+        let chunk = chunk.map_err(net_err)?;
+        file.write_all(&chunk).await.map_err(io_err)?;
+        done += chunk.len() as u64;
+        win_bytes += chunk.len() as u64;
+        let el = win_start.elapsed().as_secs_f64();
+        if el >= 1.0 {
+            let inst = win_bytes as f64 / el;
+            speed = if speed == 0.0 { inst } else { speed * 0.6 + inst * 0.4 };
+            win_start = Instant::now();
+            win_bytes = 0;
+        }
+        if last_emit.elapsed() >= Duration::from_millis(150) {
+            last_emit = Instant::now();
+            let _ = app.emit("progress", Progress { phase: "download", done, total: size, speed, message: None });
+        }
+    }
+    file.flush().await.map_err(io_err)?;
+    drop(file);
+    if done != size {
+        return Err(AppError::new("NETWORK", "La descarga se interrumpió."));
+    }
+    Ok(())
+}
+
+fn hash_file(app: &AppHandle, path: &Path, total: u64) -> Res<String> {
+    let mut f = fs::File::open(path).map_err(io_err)?;
+    let mut h = Sha256::new();
+    let mut buf = vec![0u8; 1 << 20];
+    let (mut done, mut last) = (0u64, Instant::now());
+    loop {
+        let n = f.read(&mut buf).map_err(io_err)?;
+        if n == 0 {
+            break;
+        }
+        h.update(&buf[..n]);
+        done += n as u64;
+        if last.elapsed() >= Duration::from_millis(150) {
+            last = Instant::now();
+            let _ = app.emit("progress", Progress { phase: "verify", done, total, speed: 0.0, message: None });
+        }
+    }
+    Ok(hex::encode(h.finalize()))
+}
+
+/// Descifra el .pak (AES-256-GCM), lo descomprime (ZIP) e instala, intercambiando carpetas al final.
+fn install_pak(app: &AppHandle, base: &Path, pak: &Path, version: &str, exe: &str, sha: &str) -> Res<Installed> {
+    let _ = app.emit("progress", Progress { phase: "decrypt", done: 0, total: 1, speed: 0.0, message: None });
+    let data = fs::read(pak).map_err(io_err)?;
+    let zip_bytes = decrypt_pak(&data)?;
+
+    let target = game_dir(base);
+    let staging = base.join("games").join("eclipse.new");
+    let old = base.join("games").join("eclipse.old");
+    let _ = fs::remove_dir_all(&staging);
+    fs::create_dir_all(&staging).map_err(io_err)?;
+
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(zip_bytes))
+        .map_err(|_| AppError::new("BAD_ARCHIVE", "El paquete del juego está dañado."))?;
+    let total = zip.len() as u64;
+    for i in 0..zip.len() {
+        let mut entry = zip.by_index(i).map_err(|_| AppError::new("BAD_ARCHIVE", "El paquete está dañado."))?;
+        let Some(rel) = entry.enclosed_name() else { continue };
+        let out = staging.join(rel);
+        if entry.is_dir() {
+            fs::create_dir_all(&out).map_err(io_err)?;
+        } else {
+            if let Some(p) = out.parent() {
+                fs::create_dir_all(p).map_err(io_err)?;
+            }
+            let mut w = fs::File::create(&out).map_err(io_err)?;
+            std::io::copy(&mut entry, &mut w).map_err(io_err)?;
+        }
+        let _ = app.emit("progress", Progress { phase: "install", done: i as u64 + 1, total, speed: 0.0, message: None });
+    }
+    flatten_single_root(&staging)?;
+
+    let exe_name = if staging.join(exe).is_file() {
+        exe.to_string()
+    } else {
+        find_exe(&staging).ok_or_else(|| AppError::new("NO_EXE", "No se encontró el ejecutable del juego en el paquete."))?
+    };
+
+    let _ = fs::remove_dir_all(&old);
+    if target.exists() {
+        fs::rename(&target, &old).map_err(|_| AppError::new("IN_USE", "Cierra ECLIPSE si está abierto e inténtalo de nuevo."))?;
+    }
+    if let Some(p) = target.parent() {
+        fs::create_dir_all(p).map_err(io_err)?;
+    }
+    fs::rename(&staging, &target).map_err(io_err)?;
+    let _ = fs::remove_dir_all(&old);
+
+    let inst = Installed { version: version.into(), exe: exe_name, sha256: sha.into(), installed_at: now() };
+    write_json(&base.join("eclipse.install.json"), &inst)?;
+    Ok(inst)
+}
+
+fn decrypt_pak(data: &[u8]) -> Res<Vec<u8>> {
+    if data.len() < 20 || &data[..8] != PAK_MAGIC {
+        return Err(AppError::new("BAD_PAK", "El paquete no tiene el formato de STUDIO ECLIPSE."));
+    }
+    let nonce = Nonce::from_slice(&data[8..20]);
+    let cipher = Aes256Gcm::new_from_slice(&aes_key()).unwrap();
+    cipher
+        .decrypt(nonce, &data[20..])
+        .map_err(|_| AppError::new("DECRYPT_FAILED", "No se pudo descifrar el paquete (clave o archivo no válidos)."))
+}
+
+fn flatten_single_root(dir: &Path) -> Res<()> {
+    let entries: Vec<_> = fs::read_dir(dir).map_err(io_err)?.flatten().collect();
+    if entries.len() == 1 && entries[0].path().is_dir() {
+        let inner = entries[0].path();
+        for e in fs::read_dir(&inner).map_err(io_err)?.flatten() {
+            fs::rename(e.path(), dir.join(e.file_name())).map_err(io_err)?;
+        }
+        fs::remove_dir(&inner).map_err(io_err)?;
+    }
+    Ok(())
+}
+fn find_exe(dir: &Path) -> Option<String> {
+    fs::read_dir(dir).ok()?.flatten().find_map(|e| {
+        let n = e.file_name().to_string_lossy().to_string();
+        (n.to_lowercase().ends_with(".exe") && !n.to_lowercase().contains("console") && !n.to_lowercase().contains("unins")).then_some(n)
+    })
+}
+
+#[tauri::command]
+fn play_game(app: AppHandle, state: State<'_, AppState>) -> Res<()> {
+    require_user(&state)?;
+    let base = base_dir(&app)?;
+    let inst = installed_ok(&base).ok_or_else(|| AppError::new("NOT_INSTALLED", "ECLIPSE no está instalado."))?;
+    let dir = game_dir(&base);
+    std::process::Command::new(dir.join(&inst.exe))
+        .current_dir(&dir)
+        .spawn()
+        .map_err(|e| AppError::new("LAUNCH_FAILED", format!("No se pudo iniciar ECLIPSE: {e}")))?;
+    Ok(())
+}
+
+#[tauri::command]
+fn uninstall_game(app: AppHandle, state: State<'_, AppState>) -> Res<()> {
+    require_user(&state)?;
+    let base = base_dir(&app)?;
+    let _ = fs::remove_dir_all(game_dir(&base));
+    let _ = fs::remove_file(base.join("eclipse.install.json"));
+    Ok(())
+}
+
+// ---------- Comandos: administración ----------
+#[tauri::command]
+async fn admin_unlock(state: State<'_, AppState>, password: String) -> Res<()> {
+    let ok = tauri::async_runtime::spawn_blocking(move || verify_admin(&password))
+        .await
+        .map_err(|_| AppError::new("IO_ERROR", "Error interno."))?;
+    if !ok {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        return Err(AppError::new("BAD_PASSWORD", "Contraseña de administrador incorrecta."));
+    }
+    state.admin.store(true, Ordering::SeqCst);
+    Ok(())
+}
+
+#[tauri::command]
+fn admin_lock(state: State<'_, AppState>) {
+    state.admin.store(false, Ordering::SeqCst);
+}
+
+#[derive(Serialize)]
+struct PackResult {
+    out_dir: String,
+    pak: String,
+    size: u64,
+    sha256: String,
+}
+
+/// Empaqueta: toma el .exe (o la carpeta exportada) del juego, lo comprime, lo cifra y
+/// genera el .pak y catalog.json listos para subir a una Release de GitHub.
+#[tauri::command]
+fn admin_package(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    source: String,
+    out_dir: String,
+    version: String,
+    exe_name: String,
+    news: Vec<NewsItem>,
+) -> Res<PackResult> {
+    if !state.admin.load(Ordering::SeqCst) {
+        return Err(AppError::new("UNAUTHORIZED", "Modo administrador bloqueado."));
+    }
+    let version = version.trim().to_string();
+    if version.is_empty() {
+        return Err(AppError::new("BAD_INPUT", "Indica la versión (por ejemplo 1.0.0)."));
+    }
+    let src = PathBuf::from(&source);
+    if !src.exists() {
+        return Err(AppError::new("BAD_INPUT", "No se encontró el archivo o la carpeta del juego."));
+    }
+    let out = PathBuf::from(&out_dir);
+    fs::create_dir_all(&out).map_err(io_err)?;
+
+    // 1) Comprimir en ZIP (en memoria)
+    let _ = app.emit("progress", Progress { phase: "pack", done: 0, total: 3, speed: 0.0, message: Some("Comprimiendo…".into()) });
+    let mut buf = Vec::new();
+    {
+        let opts: zip::write::FileOptions<()> = zip::write::FileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        let mut zw = zip::ZipWriter::new(std::io::Cursor::new(&mut buf));
+        if src.is_file() {
+            let name = src.file_name().unwrap().to_string_lossy().to_string();
+            zw.start_file(name, opts).map_err(|_| AppError::new("PACK_FAILED", "Error al comprimir."))?;
+            zw.write_all(&fs::read(&src).map_err(io_err)?).map_err(io_err)?;
+        } else {
+            add_dir_to_zip(&mut zw, &src, &src, opts)?;
+        }
+        zw.finish().map_err(|_| AppError::new("PACK_FAILED", "Error al comprimir."))?;
+    }
+
+    // 2) Cifrar (AES-256-GCM)
+    let _ = app.emit("progress", Progress { phase: "pack", done: 1, total: 3, speed: 0.0, message: Some("Cifrando…".into()) });
+    let mut nonce = [0u8; 12];
+    getrandom::getrandom(&mut nonce).map_err(|_| AppError::new("PACK_FAILED", "Error al cifrar."))?;
+    let cipher = Aes256Gcm::new_from_slice(&aes_key()).unwrap();
+    let ct = cipher
+        .encrypt(Nonce::from_slice(&nonce), buf.as_slice())
+        .map_err(|_| AppError::new("PACK_FAILED", "Error al cifrar."))?;
+    let mut pak = Vec::with_capacity(20 + ct.len());
+    pak.extend_from_slice(PAK_MAGIC);
+    pak.extend_from_slice(&nonce);
+    pak.extend_from_slice(&ct);
+
+    // 3) Escribir .pak + catalog.json
+    let _ = app.emit("progress", Progress { phase: "pack", done: 2, total: 3, speed: 0.0, message: Some("Guardando…".into()) });
+    let pak_name = format!("eclipse-{version}.pak");
+    fs::write(out.join(&pak_name), &pak).map_err(io_err)?;
+    let sha = hex::encode(Sha256::digest(&pak));
+    let exe = if exe_name.trim().is_empty() {
+        if src.is_file() { src.file_name().unwrap().to_string_lossy().to_string() } else { String::new() }
+    } else {
+        exe_name.trim().to_string()
+    };
+    let catalog = Catalog { version: version.clone(), pak: pak_name.clone(), exe, size: pak.len() as u64, sha256: sha.clone(), news };
+    fs::write(out.join("catalog.json"), serde_json::to_vec_pretty(&catalog).unwrap()).map_err(io_err)?;
+    let _ = app.emit("progress", Progress { phase: "pack", done: 3, total: 3, speed: 0.0, message: Some("Listo".into()) });
+    let _ = app;
+    Ok(PackResult { out_dir: out.to_string_lossy().into(), pak: pak_name, size: pak.len() as u64, sha256: sha })
+}
+
+fn add_dir_to_zip<W: Write + std::io::Seek>(zw: &mut zip::ZipWriter<W>, root: &Path, dir: &Path, opts: zip::write::FileOptions<()>) -> Res<()> {
+    for e in fs::read_dir(dir).map_err(io_err)?.flatten() {
+        let p = e.path();
+        let rel = p.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/");
+        if p.is_dir() {
+            add_dir_to_zip(zw, root, &p, opts)?;
+        } else {
+            zw.start_file(rel, opts).map_err(|_| AppError::new("PACK_FAILED", "Error al comprimir."))?;
+            zw.write_all(&fs::read(&p).map_err(io_err)?).map_err(io_err)?;
+        }
+    }
+    Ok(())
+}
+
+fn main() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.unminimize();
+                let _ = w.set_focus();
+            }
+        }))
+        .plugin(tauri_plugin_dialog::init())
+        .manage(AppState {
+            pause: AtomicBool::new(false),
+            running: AtomicBool::new(false),
+            admin: AtomicBool::new(false),
+            user: Mutex::new(None),
+        })
+        .invoke_handler(tauri::generate_handler![
+            boot,
+            register,
+            login,
+            logout,
+            get_catalog,
+            get_catalog_offline,
+            install_game,
+            pause_download,
+            play_game,
+            uninstall_game,
+            admin_unlock,
+            admin_lock,
+            admin_package
+        ])
+        .run(tauri::generate_context!())
+        .expect("error al iniciar STUDIO ECLIPSE");
+}
