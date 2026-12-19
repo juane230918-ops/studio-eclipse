@@ -25,6 +25,9 @@ jobs:
       # Webhook de Discord para el feedback de los jugadores (OPCIONAL). Secreto:
       # ECLIPSE_FEEDBACK_WEBHOOK. Si falta, el botón de feedback queda desactivado.
       ECLIPSE_FEEDBACK_WEBHOOK: ${{ secrets.ECLIPSE_FEEDBACK_WEBHOOK }}
+      # Firma del auto-update (Tauri). Secretos: TAURI_SIGNING_PRIVATE_KEY y su contraseña.
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - name: Comprobar los secretos
@@ -42,6 +45,10 @@ jobs:
             echo "::error::Falta el secreto ECLIPSE_ADMIN_HASH (64 caracteres hex)."
             exit 1
           fi
+          if [[ -z "$TAURI_SIGNING_PRIVATE_KEY" ]]; then
+            echo "::error::Falta el secreto TAURI_SIGNING_PRIVATE_KEY (firma del auto-update)."
+            exit 1
+          fi
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -49,6 +56,30 @@ jobs:
       - name: Compilar launcher e instalador
         working-directory: src-tauri
         run: npx --yes @tauri-apps/cli@2 build
+      - name: Generar latest.json (auto-update)
+        shell: bash
+        run: |
+          set -e
+          VER=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          NSIS="src-tauri/target/release/bundle/nsis"
+          EXE=$(ls "$NSIS"/*-setup.exe | head -1)
+          EXEBASE=$(basename "$EXE")
+          SIG=$(cat "$EXE.sig")
+          URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/launcher/${EXEBASE// /%20}"
+          cat > latest.json <<EOF
+          {
+            "version": "$VER",
+            "notes": "Nueva versión de STUDIO ECLIPSE",
+            "pub_date": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
+            "platforms": {
+              "windows-x86_64": {
+                "signature": "$SIG",
+                "url": "$URL"
+              }
+            }
+          }
+          EOF
+          echo "=== latest.json (v$VER) ==="; cat latest.json
       - uses: actions/upload-artifact@v4
         with:
           name: STUDIO_ECLIPSE
@@ -69,3 +100,4 @@ jobs:
           files: |
             src-tauri/target/release/STUDIO_ECLIPSE.exe
             src-tauri/target/release/bundle/nsis/*.exe
+            latest.json

@@ -1080,6 +1080,26 @@ async fn online_count() -> Res<u64> {
     Ok(v.as_u64().or_else(|| v.get(0).and_then(|x| x.as_u64())).unwrap_or(0))
 }
 
+// ---------- Auto-actualización del launcher ----------
+// Comprueba si hay una versión más nueva publicada; si la hay, la descarga,
+// la instala y reinicia el launcher. Si no, devuelve None.
+#[tauri::command]
+async fn check_update(app: AppHandle) -> Res<Option<String>> {
+    use tauri_plugin_updater::UpdaterExt;
+    let updater = app.updater().map_err(|e| AppError::new("UPDATE", format!("No se pudo comprobar actualizaciones: {e}")))?;
+    match updater.check().await {
+        Ok(Some(update)) => {
+            update
+                .download_and_install(|_, _| {}, || {})
+                .await
+                .map_err(|e| AppError::new("UPDATE", format!("No se pudo instalar la actualización: {e}")))?;
+            app.restart();
+        }
+        Ok(None) => Ok(None),
+        Err(e) => Err(AppError::new("UPDATE", format!("No se pudo comprobar actualizaciones: {e}"))),
+    }
+}
+
 // ---------- Utilidades del juego ----------
 fn dir_size(p: &Path) -> u64 {
     let mut total = 0u64;
@@ -1225,6 +1245,7 @@ fn main() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec![])))
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(AppState {
             pause: AtomicBool::new(false),
             running: AtomicBool::new(false),
@@ -1258,7 +1279,8 @@ fn main() {
             get_avatar,
             remove_avatar,
             heartbeat,
-            online_count
+            online_count,
+            check_update
         ])
         .run(tauri::generate_context!())
         .expect("error al iniciar STUDIO ECLIPSE");

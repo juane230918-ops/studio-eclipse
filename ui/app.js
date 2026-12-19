@@ -542,5 +542,8 @@ async function boot() {
     if (!feedbackEnabled) setStatus($('fbStatus'), '', 'El envío de feedback se activará en la próxima versión.');
     if (info.user) { me = info.user; enterShell(); }
   } catch { /* primera ejecución: se queda en la pantalla de cuenta */ }
+
+  // Auto-actualización del launcher: si hay versión nueva, se instala y reinicia solo.
+  invoke('check_update').catch(() => {});
 }
 boot();
