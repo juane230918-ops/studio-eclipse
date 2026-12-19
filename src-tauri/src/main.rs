@@ -72,6 +72,19 @@ const SUPABASE_KEY: &str = match option_env!("SUPABASE_KEY") {
 // Invitación al Discord de la comunidad.
 const DISCORD_INVITE: &str = "https://discord.gg/X2XpgpJTDM";
 
+// Email de la cuenta administradora. Llega como SECRETO (ECLIPSE_ADMIN_EMAIL) en las
+// compilaciones oficiales, así que el email del dueño no queda en el código público.
+// Si esa cuenta inicia sesión, el panel de administración se abre solo (sin contraseña);
+// la contraseña de admin sigue siendo necesaria SOLO para publicar/firmar versiones.
+const ADMIN_EMAIL: &str = match option_env!("ECLIPSE_ADMIN_EMAIL") {
+    Some(v) => v,
+    None => "",
+};
+fn is_admin_email(email: &str) -> bool {
+    let a = ADMIN_EMAIL.trim().to_lowercase();
+    !a.is_empty() && a == email.trim().to_lowercase()
+}
+
 fn aes_key() -> [u8; 32] {
     hex::decode(PAK_KEY_HEX.trim())
         .ok()
@@ -135,6 +148,8 @@ struct AppState {
     running: AtomicBool,
     admin: Mutex<Option<[u8; 32]>>, // semilla de firma mientras el modo admin está activo
     user: Mutex<Option<String>>,
+    admin_account: Mutex<bool>, // true si la cuenta con sesión es la cuenta administradora
+    token: Mutex<Option<(String, u64)>>, // token de acceso cacheado (valor, caduca_en_epoch)
 }
 
 // ---------- Cuentas online (Supabase) ----------
@@ -312,6 +327,7 @@ struct BootInfo {
     user: Option<String>,
     installed: Option<Installed>,
     feedback_enabled: bool,
+    is_admin: bool,
 }
 
 #[tauri::command]
@@ -321,7 +337,9 @@ fn boot(app: AppHandle, state: State<'_, AppState>) -> Res<BootInfo> {
     // Sesión recordada: se restaura tal cual para poder entrar y jugar sin conexión.
     let user = session.username.clone();
     *state.user.lock().unwrap() = user.clone();
-    Ok(BootInfo { app_version: APP_VERSION, user, installed: installed_ok(&base), feedback_enabled: !FEEDBACK_WEBHOOK.trim().is_empty() })
+    let is_admin = session.email.as_deref().map(is_admin_email).unwrap_or(false);
+    *state.admin_account.lock().unwrap() = is_admin;
+    Ok(BootInfo { app_version: APP_VERSION, user, installed: installed_ok(&base), feedback_enabled: !FEEDBACK_WEBHOOK.trim().is_empty(), is_admin })
 }
 
 // ---------- Llamadas de autenticación a Supabase ----------
@@ -431,6 +449,8 @@ async fn login(app: AppHandle, state: State<'_, AppState>, email: String, passwo
 
 fn finish_login(base: &Path, state: &State<'_, AppState>, email: &str, username: &str, refresh: Option<&str>, created_at: Option<&str>, remember: bool) -> Res<()> {
     *state.user.lock().unwrap() = Some(username.to_string());
+    *state.admin_account.lock().unwrap() = is_admin_email(email);
+    *state.token.lock().unwrap() = None;
     let session = if remember {
         Session {
             email: Some(email.to_string()),
@@ -448,6 +468,8 @@ fn finish_login(base: &Path, state: &State<'_, AppState>, email: &str, username:
 fn logout(app: AppHandle, state: State<'_, AppState>) -> Res<()> {
     *state.user.lock().unwrap() = None;
     *state.admin.lock().unwrap() = None;
+    *state.admin_account.lock().unwrap() = false;
+    *state.token.lock().unwrap() = None;
     let _ = fs::remove_file(base_dir(&app)?.join("session.json"));
     Ok(())
 }
@@ -457,6 +479,18 @@ fn require_user(state: &AppState) -> Res<()> {
         return Err(AppError::new("NO_SESSION", "Inicia sesión para continuar."));
     }
     Ok(())
+}
+
+// ¿La sesión actual puede ver/gestionar el panel de administración?
+// (La cuenta admin, o alguien que haya desbloqueado la firma con la contraseña.)
+fn admin_authorized(state: &AppState) -> bool {
+    *state.admin_account.lock().unwrap() || state.admin.lock().unwrap().is_some()
+}
+
+// Indica al frontend si la cuenta con sesión es la administradora (abre el panel sin contraseña).
+#[tauri::command]
+fn admin_status(state: State<'_, AppState>) -> bool {
+    *state.admin_account.lock().unwrap()
 }
 
 // ---------- Comandos: catálogo ----------
@@ -986,7 +1020,7 @@ async fn reset_password(email: String) -> Res<()> {
 // Recuento real de usuarios (requiere una función SQL pública `user_count` en Supabase).
 #[tauri::command]
 async fn admin_user_count(state: State<'_, AppState>) -> Res<u64> {
-    if state.admin.lock().unwrap().is_none() {
+    if !admin_authorized(&state) {
         return Err(AppError::new("UNAUTHORIZED", "Modo administrador bloqueado."));
     }
     let url = format!("{}/rest/v1/rpc/user_count", SUPABASE_URL.trim_end_matches('/'));
@@ -1131,7 +1165,7 @@ async fn get_stats(state: State<'_, AppState>) -> Res<serde_json::Value> {
 // Estadísticas de TODOS los jugadores (solo admin): ranking por horas.
 #[tauri::command]
 async fn admin_all_stats(state: State<'_, AppState>) -> Res<serde_json::Value> {
-    if state.admin.lock().unwrap().is_none() {
+    if !admin_authorized(&state) {
         return Err(AppError::new("UNAUTHORIZED", "Modo administrador bloqueado."));
     }
     supabase_rpc("all_stats", serde_json::json!({})).await
@@ -1140,7 +1174,7 @@ async fn admin_all_stats(state: State<'_, AppState>) -> Res<serde_json::Value> {
 // Estadísticas de un jugador concreto por nombre (solo admin).
 #[tauri::command]
 async fn admin_player_stats(state: State<'_, AppState>, name: String) -> Res<serde_json::Value> {
-    if state.admin.lock().unwrap().is_none() {
+    if !admin_authorized(&state) {
         return Err(AppError::new("UNAUTHORIZED", "Modo administrador bloqueado."));
     }
     supabase_rpc("get_stats", serde_json::json!({ "p_name": name })).await
@@ -1327,12 +1361,15 @@ fn main() {
             running: AtomicBool::new(false),
             admin: Mutex::new(None),
             user: Mutex::new(None),
+            admin_account: Mutex::new(false),
+            token: Mutex::new(None),
         })
         .invoke_handler(tauri::generate_handler![
             boot,
             register,
             login,
             logout,
+            admin_status,
             get_catalog,
             get_catalog_offline,
             install_game,

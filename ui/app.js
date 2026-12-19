@@ -11,6 +11,8 @@ let catalog = null;     // último catálogo cargado
 let busy = false;
 let authMode = 'login';
 let appVersion = '';    // versión del launcher
+let isAdminAccount = false; // la cuenta con sesión es la administradora (abre el panel sin contraseña)
+let signingUnlocked = false; // true cuando se ha metido la contraseña (firma desbloqueada para publicar)
 let feedbackEnabled = false;
 let fbKind = 'bug';     // tipo de feedback seleccionado
 let fbShot = null;      // ruta de la captura adjunta (opcional)
@@ -89,9 +91,10 @@ $('authForm').addEventListener('submit', async (e) => {
 });
 
 $('btnLogout').addEventListener('click', async () => {
+  if (!confirm('¿Seguro que quieres cerrar sesión?')) return;
   stopPresence();
   await invoke('logout');
-  me = null; catalog = null; hasAvatar = false;
+  me = null; catalog = null; hasAvatar = false; isAdminAccount = false;
   $('shell').classList.add('hidden');
   $('auth').classList.remove('hidden');
   $('auPass').value = ''; $('auPass2').value = ''; $('auEmail').value = ''; $('auUser').value = '';
@@ -107,6 +110,11 @@ function enterShell() {
   loadCatalog();
   loadAvatar();
   startPresence();
+  refreshAdminStatus();
+}
+async function refreshAdminStatus() {
+  try { isAdminAccount = await invoke('admin_status'); } catch { isAdminAccount = false; }
+  // Si es cuenta admin, la pestaña Administración queda siempre disponible sin contraseña.
 }
 
 // ---------- Foto de perfil ----------
@@ -147,7 +155,7 @@ async function loadOnlineList() {
     $('comCount').textContent = names.length;
     if (!names.length) { box.innerHTML = '<span class="muted">No hay nadie conectado ahora mismo.</span>'; return; }
     box.innerHTML = names.map((n) =>
-      `<div class="online-row${adminUnlocked ? ' clickable' : ''}" data-name="${esc(n)}"><span class="online-dot"></span><span class="online-name">${esc(n)}</span></div>`).join('');
+      `<div class="online-row${(isAdminAccount || adminUnlocked) ? ' clickable' : ''}" data-name="${esc(n)}"><span class="online-dot"></span><span class="online-name">${esc(n)}</span></div>`).join('');
   } catch {
     box.innerHTML = '<span class="muted">No se pudo cargar la lista.</span>';
   }
@@ -170,6 +178,22 @@ function switchView(view) {
   if (view === 'profile') loadProfile();
   if (view === 'settings') loadSettings();
   if (view === 'community') loadOnlineList();
+  if (view === 'admin') enterAdmin();
+}
+// Al abrir Administración: si es cuenta admin, se abre el panel sin pedir contraseña.
+function enterAdmin() {
+  if (!isAdminAccount) return; // los demás ven la pantalla de contraseña (como antes)
+  $('adminGate').classList.add('hidden');
+  $('adminTools').classList.remove('hidden');
+  if (!$('newsRows').children.length) addNewsRow();
+  loadPlayerStats();
+  updateSignLock();
+}
+// Muestra el aviso/campo para desbloquear la firma (solo hace falta al PUBLICAR).
+function updateSignLock() {
+  const el = $('signLock');
+  if (!el) return;
+  el.classList.toggle('hidden', signingUnlocked);
 }
 
 // ---------- Discord ----------
@@ -340,17 +364,36 @@ async function adminLogin() {
     $('adminGate').classList.add('hidden');
     $('adminTools').classList.remove('hidden');
     adminUnlocked = true;
+    signingUnlocked = true; updateSignLock();
     if (!$('newsRows').children.length) addNewsRow();
     loadPlayerStats();
   } catch (err) { setStatus($('admGateStatus'), 'err', errMsg(err)); }
 }
 $('btnAdmLock').addEventListener('click', async () => {
   await invoke('admin_lock');
+  signingUnlocked = false;
+  if (isAdminAccount) {
+    // La cuenta admin sigue viendo el panel; solo se vuelve a bloquear la firma.
+    updateSignLock();
+    toast('Firma bloqueada. El panel sigue disponible.', 'ok');
+    return;
+  }
   adminUnlocked = false;
   $('adminTools').classList.add('hidden');
   $('adminGate').classList.remove('hidden');
   setStatus($('admGateStatus'), '', '');
 });
+// Desbloquear la firma (meter la contraseña) solo cuando se va a publicar.
+$('btnSignUnlock').addEventListener('click', async () => {
+  setStatus($('signStatus'), 'busy', 'Comprobando…');
+  try {
+    await invoke('admin_unlock', { password: $('signPw').value });
+    $('signPw').value = '';
+    signingUnlocked = true; updateSignLock();
+    setStatus($('signStatus'), 'ok', 'Firma desbloqueada. Ya puedes publicar.');
+  } catch (err) { setStatus($('signStatus'), 'err', errMsg(err)); }
+});
+$('signPw').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btnSignUnlock').click(); });
 
 // ---------- Estadísticas de jugadores (admin) ----------
 let adminUnlocked = false;
@@ -379,9 +422,9 @@ $('btnPlayerStats').addEventListener('click', loadPlayerStats);
 
 // Clic en un conectado (solo admin) → ver sus estadísticas
 $('onlineList').addEventListener('click', async (e) => {
-  if (!adminUnlocked) return;
+  if (!isAdminAccount && !adminUnlocked) return;
   const row = e.target.closest('.online-row');
-  if (!row || !row.dataset.name) return;
+  if (!row || !row.dataset.name || row.dataset.name === 'Jugador anónimo') return;
   const name = row.dataset.name;
   const det = $('onlineStat');
   det.classList.remove('hidden');

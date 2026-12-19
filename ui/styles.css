@@ -501,3 +501,17 @@ button.profile .pstatus { color: var(--gold); }
 .pstats-table th:not(:first-child), .pstats-table td:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
 .pstats-table tr:hover td { background: rgba(255,255,255,.02); }
 .muted.sm { font-size: 12px; }
+
+/* ---------- Admin: desbloqueo de firma al publicar ---------- */
+.sign-lock {
+  margin: 4px 0 14px; padding: 12px 14px;
+  background: rgba(201,162,77,.07); border: 1px solid rgba(201,162,77,.28); border-radius: 10px;
+}
+.sl-text { display: block; font-size: 13px; color: #e7dcc4; margin-bottom: 10px; }
+.sign-lock .field-row { display: flex; gap: 8px; }
+.sign-lock .in { flex: 1; }
+
+/* Botón de cerrar sesión a la derecha dentro del perfil */
+.push-right { margin-left: auto; }
+.btn.danger { color: #e9a3a3; border-color: rgba(220,100,100,.4); }
+.btn.danger:hover { background: rgba(220,100,100,.12); }

@@ -25,6 +25,9 @@ jobs:
       # Webhook de Discord para el feedback de los jugadores (OPCIONAL). Secreto:
       # ECLIPSE_FEEDBACK_WEBHOOK. Si falta, el botón de feedback queda desactivado.
       ECLIPSE_FEEDBACK_WEBHOOK: ${{ secrets.ECLIPSE_FEEDBACK_WEBHOOK }}
+      # Email de la cuenta administradora. Si esa cuenta inicia sesión, el panel de
+      # administración se abre solo (la contraseña solo se pide al publicar una versión).
+      ECLIPSE_ADMIN_EMAIL: ${{ secrets.ECLIPSE_ADMIN_EMAIL }}
       # Firma del auto-update (Tauri). Secretos: TAURI_SIGNING_PRIVATE_KEY y su contraseña.
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}

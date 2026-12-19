@@ -72,7 +72,6 @@
         <div class="avatar" id="avatar">E</div>
         <div class="profile-info"><div class="pname" id="pName">—</div><div class="pstatus" id="pStatus">Ver perfil</div></div>
       </button>
-      <button class="link" id="btnLogout">Cerrar sesión</button>
     </div>
   </aside>
 
@@ -191,6 +190,14 @@
             <div class="news-editor-head"><span>NOTICIAS DE ESTA VERSIÓN</span><button class="btn ghost sm" id="btnAddNews">+ Añadir noticia</button></div>
             <div id="newsRows"></div>
           </div>
+          <div class="sign-lock hidden" id="signLock">
+            <span class="sl-text">🔒 Para <b>publicar y firmar</b> una versión necesitas tu contraseña de administrador (es la llave que firma el paquete).</span>
+            <div class="field-row">
+              <input id="signPw" type="password" class="in" placeholder="Contraseña de administrador">
+              <button class="btn gold sm" id="btnSignUnlock">Desbloquear firma</button>
+            </div>
+            <div class="status" id="signStatus"><span class="dot"></span><span class="text"></span></div>
+          </div>
           <div class="action-row end">
             <button class="btn gold" id="btnPackage" disabled>GENERAR PAQUETE</button>
           </div>
@@ -247,6 +254,7 @@
         <div class="action-row">
           <button class="btn ghost sm" id="btnAvatar">Cambiar foto</button>
           <button class="btn ghost sm hidden" id="btnAvatarRemove">Quitar foto</button>
+          <button class="btn ghost sm danger push-right" id="btnLogout">Cerrar sesión</button>
         </div>
       </div>
       <div class="card">
