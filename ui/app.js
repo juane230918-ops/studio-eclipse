@@ -11,6 +11,7 @@ let catalog = null;     // último catálogo cargado
 let busy = false;
 let authMode = 'login';
 let appVersion = '';    // versión del launcher
+let onlineState = true; // estado de conexión mostrado en la barra inferior
 let isAdminAccount = false; // la cuenta con sesión es la administradora (abre el panel sin contraseña)
 let signingUnlocked = false; // true cuando se ha metido la contraseña (firma desbloqueada para publicar)
 let perms = { owner: false, can_stats: false, can_news: false, can_moderate: false }; // permisos del usuario
@@ -44,18 +45,220 @@ function toast(text, kind = '') {
   setTimeout(() => { t.classList.remove('in'); setTimeout(() => t.remove(), 300); }, 3600);
 }
 
+// ======================= IDIOMA (i18n) =======================
+// El idioma de autor es español. Aquí solo traducimos a inglés cuando hace falta.
+let lang = (localStorage.getItem('lang') === 'en') ? 'en' : 'es';
+const EN = {
+  // Barra de título / navegación
+  'Minimizar': 'Minimize', 'Maximizar': 'Maximize', 'Cerrar': 'Close',
+  'Biblioteca': 'Library', 'Noticias': 'News', 'Comunidad': 'Community',
+  'Feedback': 'Feedback', 'Ajustes': 'Settings', 'Administración': 'Admin',
+  'Únete a Discord': 'Join Discord', 'Ver perfil': 'View profile',
+  // Cuenta
+  'INICIAR SESIÓN': 'SIGN IN', 'CREAR CUENTA': 'CREATE ACCOUNT',
+  'EMAIL': 'EMAIL', 'NOMBRE DE USUARIO': 'USERNAME', 'CONTRASEÑA': 'PASSWORD',
+  'REPETIR CONTRASEÑA': 'REPEAT PASSWORD', 'Recordar sesión en este equipo': 'Remember me on this computer',
+  'ENTRAR': 'ENTER', '¿Olvidaste tu contraseña?': 'Forgot your password?',
+  'Tu cuenta se guarda online: podrás entrar desde cualquier equipo. Necesitas conexión para iniciar sesión.': 'Your account is stored online: you can sign in from any computer. You need a connection to sign in.',
+  'STUDIO ECLIPSE · Plataforma de distribución': 'STUDIO ECLIPSE · Distribution platform',
+  'Introduce tu email y contraseña.': 'Enter your email and password.',
+  'Crea tu cuenta: se guarda online y podrás entrar desde cualquier equipo.': 'Create your account: it is stored online and you can sign in from any computer.',
+  'Completa el email y la contraseña.': 'Fill in the email and password.',
+  'Elige un nombre de usuario.': 'Choose a username.',
+  'Las contraseñas no coinciden.': "The passwords don't match.",
+  'Accediendo…': 'Signing in…', 'Creando cuenta…': 'Creating account…',
+  'Escribe tu email arriba y vuelve a pulsar.': 'Type your email above and press again.',
+  'Enviando enlace…': 'Sending link…',
+  'Si el email existe, te hemos enviado un enlace para restablecer la contraseña.': "If the email exists, we've sent you a link to reset your password.",
+  '¿Seguro que quieres cerrar sesión?': 'Are you sure you want to log out?',
+  // Biblioteca
+  'Adéntrate en un mundo de fantasía oscura. Tu aventura comienza aquí.': 'Step into a world of dark fantasy. Your adventure begins here.',
+  'Comprobando versión…': 'Checking version…', 'Descargando': 'Downloading', 'PAUSAR': 'PAUSE',
+  'Desinstalar': 'Uninstall', 'Hay una nueva versión de ECLIPSE disponible.': 'A new version of ECLIPSE is available.',
+  'Actualizar': 'Update', 'Ocultar': 'Hide', 'Novedades': "What's new",
+  'Conectando con STUDIO ECLIPSE…': 'Connecting to STUDIO ECLIPSE…',
+  'Sin conexión. Puedes jugar a la versión instalada.': 'Offline. You can play the installed version.',
+  'Sin conexión con el servidor. ': 'No connection to the server. ', 'Sin conexión': 'Offline', 'En línea': 'Online',
+  'Instalado: v{v}': 'Installed: v{v}', 'No instalado': 'Not installed',
+  ' · Descarga: {s}': ' · Download: {s}', ' · ¡Actualización a v{v}!': ' · Update to v{v}!',
+  'Versión no disponible': 'Version not available',
+  'ACTUALIZAR': 'UPDATE', 'JUGAR': 'PLAY', 'INSTALAR': 'INSTALL', 'NO DISPONIBLE': 'NOT AVAILABLE',
+  'Nueva versión de ECLIPSE disponible (v{v}).': 'New ECLIPSE version available (v{v}).',
+  'Nueva versión de ECLIPSE disponible.': 'New ECLIPSE version available.',
+  'Novedades · v{v}': "What's new · v{v}",
+  'Verificando integridad': 'Verifying integrity', 'Descifrando': 'Decrypting', 'Instalando': 'Installing', 'Trabajando': 'Working',
+  '{a} / {b} archivos': '{a} / {b} files',
+  'Preparando la descarga…': 'Preparing the download…',
+  'ECLIPSE está instalado y listo para jugar.': 'ECLIPSE is installed and ready to play.',
+  'ECLIPSE instalado y listo': 'ECLIPSE installed and ready',
+  'Descarga en pausa. Pulsa INSTALAR para reanudar.': 'Download paused. Press INSTALL to resume.',
+  'Iniciando ECLIPSE…': 'Starting ECLIPSE…', 'ECLIPSE en ejecución. ¡Disfruta!': 'ECLIPSE is running. Enjoy!',
+  '¿Desinstalar ECLIPSE? Se borrarán los archivos del juego de este equipo.': 'Uninstall ECLIPSE? The game files will be deleted from this computer.',
+  'ECLIPSE desinstalado.': 'ECLIPSE uninstalled.',
+  // Noticias
+  'Noticias y novedades': 'News & updates', '+ Nueva noticia': '+ New post',
+  'Título de la noticia': 'Post title', 'Escribe la noticia…': 'Write the post…',
+  'Cancelar': 'Cancel', 'Publicar': 'Publish', 'Guardar cambios': 'Save changes',
+  'Ponle un título.': 'Give it a title.', 'Guardando…': 'Saving…', 'Noticia guardada': 'Post saved',
+  '¿Borrar esta noticia?': 'Delete this post?', 'No hay noticias por ahora.': 'No news for now.',
+  '¿Has probado esta versión? Cuéntanos qué tal': 'Tried this version? Let us know how it went',
+  'Dar feedback': 'Give feedback',
+  // Comunidad
+  'Conectados': 'Online', 'Amigos': 'Friends', 'Chat global': 'Global chat',
+  'Conectados ahora': 'Online now', 'Cargando…': 'Loading…',
+  'No hay nadie conectado ahora mismo.': 'Nobody is online right now.', 'No se pudo cargar la lista.': "Couldn't load the list.",
+  'oculto': 'hidden', 'Jugador anónimo': 'Anonymous player', 'Jugador': 'Player',
+  'Añadir amigo': 'Add friend', 'Nombre de usuario': 'Username', 'Enviar solicitud': 'Send request',
+  'Solicitudes recibidas': 'Requests received', 'Tus amigos': 'Your friends',
+  'No tienes solicitudes.': 'You have no requests.', 'Aceptar': 'Accept', 'Rechazar': 'Decline',
+  'Chat': 'Chat', 'Quitar': 'Remove', 'solicitud enviada': 'request sent',
+  'Aún no tienes amigos. Añade a alguien por su nombre.': 'You have no friends yet. Add someone by their name.',
+  'Escribe un nombre de usuario.': 'Type a username.', 'Enviando…': 'Sending…', 'Solicitud enviada.': 'Request sent.',
+  '¿Quitar a {u} de tus amigos?': 'Remove {u} from your friends?',
+  'Escribe un mensaje…': 'Write a message…', 'Enviar': 'Send', '‹ Volver': '‹ Back', 'Mensaje privado…': 'Private message…',
+  'mensaje borrado': 'message deleted', 'Borrar': 'Delete', 'Silenciar 10 min': 'Mute 10 min',
+  'Sé el primero en escribir.': 'Be the first to write.',
+  '¿Silenciar a {u} 10 minutos?': 'Mute {u} for 10 minutes?', 'Usuario silenciado 10 min': 'User muted for 10 min',
+  // Feedback
+  '¿Encontraste un fallo o tienes una idea? Cuéntanoslo: tu mensaje llega directamente al estudio.': 'Found a bug or have an idea? Tell us: your message goes straight to the studio.',
+  'Reportar un fallo': 'Report a bug', 'Sugerir una mejora': 'Suggest an improvement',
+  'DESCRIBE EL FALLO': 'DESCRIBE THE BUG', 'DESCRIBE TU SUGERENCIA': 'DESCRIBE YOUR SUGGESTION',
+  'Cuéntanos con el mayor detalle posible: qué pasó, qué esperabas, y cómo reproducirlo…': 'Tell us in as much detail as possible: what happened, what you expected, and how to reproduce it…',
+  'Cuéntanos tu idea: qué te gustaría ver o mejorar en el juego o en el launcher…': "Tell us your idea: what you'd like to see or improve in the game or the launcher…",
+  'CAPTURA (OPCIONAL)': 'SCREENSHOT (OPTIONAL)', 'Ninguna imagen seleccionada': 'No image selected',
+  'Adjuntar…': 'Attach…', 'Versión detectada: —': 'Detected version: —', 'ENVIAR': 'SEND',
+  'Versión detectada: v{v}': 'Detected version: v{v}',
+  'El envío de feedback no está disponible en esta versión del launcher.': "Sending feedback isn't available in this version of the launcher.",
+  'El envío de feedback se activará en la próxima versión.': 'Feedback sending will be enabled in the next version.',
+  'Escribe tu mensaje antes de enviar.': 'Write your message before sending.',
+  '¡Gracias! Tu mensaje se ha enviado al estudio.': 'Thanks! Your message has been sent to the studio.',
+  'Mensaje enviado. ¡Gracias!': 'Message sent. Thank you!', 'Imagen': 'Image',
+  // Administración
+  'Introduce la contraseña de administrador para gestionar versiones del juego.': 'Enter the administrator password to manage game versions.',
+  'Contraseña de administrador': 'Administrator password', 'ACCEDER': 'ACCESS',
+  'Publicar una versión': 'Publish a version',
+  'Selecciona tu <b>ECLIPSE.exe</b> (o la carpeta exportada de Godot). STUDIO ECLIPSE lo comprime, lo <b>cifra</b> y genera el paquete y el catálogo listos para subir a GitHub.': 'Select your <b>ECLIPSE.exe</b> (or the folder exported from Godot). STUDIO ECLIPSE compresses it, <b>encrypts</b> it and generates the package and catalog ready to upload to GitHub.',
+  'ARCHIVO O CARPETA DEL JUEGO': 'GAME FILE OR FOLDER', 'Ningún archivo seleccionado': 'No file selected',
+  'Archivo…': 'File…', 'Carpeta…': 'Folder…', 'VERSIÓN': 'VERSION',
+  'NOMBRE DEL .EXE (dentro del paquete)': '.EXE NAME (inside the package)',
+  'CARPETA DONDE GUARDAR LOS ARCHIVOS': 'FOLDER TO SAVE THE FILES',
+  'Elige dónde guardar el .pak y catalog.json': 'Choose where to save the .pak and catalog.json',
+  'Elegir…': 'Choose…', 'NOTICIAS DE ESTA VERSIÓN': 'NEWS FOR THIS VERSION', '+ Añadir noticia': '+ Add note',
+  '🔒 Para <b>publicar y firmar</b> una versión necesitas tu contraseña de administrador (es la llave que firma el paquete).': '🔒 To <b>publish and sign</b> a version you need your administrator password (it is the key that signs the package).',
+  'Desbloquear firma': 'Unlock signing', 'GENERAR PAQUETE': 'GENERATE PACKAGE', 'Trabajando…': 'Working…',
+  'Firma bloqueada. El panel sigue disponible.': 'Signing locked. The panel is still available.',
+  'Firma desbloqueada. Ya puedes publicar.': 'Signing unlocked. You can now publish.',
+  'Comprobando…': 'Checking…', 'Generando el paquete cifrado…': 'Generating the encrypted package…',
+  'Paquete generado correctamente.': 'Package generated successfully.',
+  'Se han creado estos <b>2 archivos</b> en:': 'These <b>2 files</b> were created in:',
+  'el juego cifrado': 'the encrypted game', 'versión, noticias y firma SHA-256': 'version, news and SHA-256 signature',
+  '<b>Sube los dos a una Release de GitHub</b> con la etiqueta': '<b>Upload both to a GitHub Release</b> with the tag',
+  'Equipo (roles y permisos)': 'Team (roles & permissions)',
+  'Da permisos de administrador a otros usuarios por su nombre. <b>Tú (owner)</b> tienes todos; publicar versiones es solo tuyo.': 'Grant admin permissions to other users by their name. <b>You (owner)</b> have them all; publishing versions is yours alone.',
+  'Estadísticas': 'Stats', 'Moderar': 'Moderate', 'Dar permisos': 'Grant permissions',
+  'Aún no has dado permisos a nadie.': "You haven't granted permissions to anyone yet.",
+  'sin permisos': 'no permissions', 'Permisos dados a {u}.': 'Permissions granted to {u}.',
+  '¿Quitar los permisos de {u}?': "Remove {u}'s permissions?",
+  'Usuarios registrados': 'Registered users', 'Recuento real de cuentas creadas en la plataforma.': 'Actual count of accounts created on the platform.',
+  'Estadísticas de jugadores': 'Player stats',
+  'Horas y partidas de cada jugador, ordenado por horas. También puedes pulsar un nombre en Comunidad.': 'Hours and sessions for each player, sorted by hours. You can also click a name in Community.',
+  'Ranking de tiempo de juego': 'Playtime ranking', 'Pulsa Actualizar.': 'Press Refresh.', 'Actualizar': 'Refresh',
+  'Todavía no hay partidas registradas.': 'No sessions recorded yet.',
+  'Horas': 'Hours', 'Veces': 'Times', 'Última vez': 'Last time',
+  '{t} jugadas · {n} veces · última vez {d}': '{t} played · {n} times · last time {d}',
+  '¿Cómo publico lo generado?': 'How do I publish what I generated?',
+  'Entra en tu repositorio de GitHub → <b>Releases</b> → <b>Draft a new release</b>.': 'Go to your GitHub repository → <b>Releases</b> → <b>Draft a new release</b>.',
+  'En <i>Tag</i> escribe la versión (por ejemplo <code>v1.0.0</code>).': 'In <i>Tag</i> type the version (for example <code>v1.0.0</code>).',
+  'Arrastra los <b>dos archivos</b> generados: <code>eclipse-x.pak</code> y <code>catalog.json</code>.': 'Drag the <b>two files</b> generated: <code>eclipse-x.pak</code> and <code>catalog.json</code>.',
+  'Pulsa <b>Publish release</b>. Los jugadores verán la nueva versión al abrir el launcher.': 'Press <b>Publish release</b>. Players will see the new version when they open the launcher.',
+  'Bloquear modo administrador': 'Lock admin mode',
+  'Consultando…': 'Querying…',
+  'Aún no está activado el contador (hace falta pegar 1 línea en Supabase).': "The counter isn't active yet (you need to paste 1 line in Supabase).",
+  // Perfil
+  'Mi perfil': 'My profile', 'Cambiar foto': 'Change photo', 'Quitar foto': 'Remove photo', 'Cerrar sesión': 'Log out',
+  'Horas jugadas': 'Hours played', 'Veces jugado': 'Times played',
+  'Cambiar nombre de usuario': 'Change username', 'Nuevo nombre de usuario': 'New username', 'Guardar nombre': 'Save name',
+  'Escribe el nuevo nombre.': 'Type the new name.', 'Nombre actualizado.': 'Name updated.', 'Nombre cambiado a {n}': 'Name changed to {n}',
+  '(sesión no recordada en este equipo)': '(session not remembered on this computer)', 'Miembro desde {d}': 'Member since {d}',
+  'Nunca': 'Never', 'Foto de perfil actualizada': 'Profile photo updated', 'Foto quitada': 'Photo removed',
+  'Cambiar contraseña': 'Change password', 'NUEVA CONTRASEÑA': 'NEW PASSWORD', 'Mínimo 6 caracteres': 'At least 6 characters',
+  'REPETIR NUEVA CONTRASEÑA': 'REPEAT NEW PASSWORD', 'GUARDAR CONTRASEÑA': 'SAVE PASSWORD',
+  'La nueva contraseña debe tener al menos 6 caracteres.': 'The new password must be at least 6 characters.',
+  'Contraseña actualizada.': 'Password updated.', 'Contraseña actualizada': 'Password updated',
+  // Ajustes
+  'Idioma': 'Language', 'Idioma del launcher': 'Launcher language', 'Elige el idioma de la interfaz.': 'Choose the interface language.',
+  'General': 'General', 'Iniciar con Windows': 'Start with Windows',
+  'Abre STUDIO ECLIPSE automáticamente al encender el PC.': 'Opens STUDIO ECLIPSE automatically when the PC starts.',
+  'Perfil público': 'Public profile',
+  'Muestra tu nombre en "Conectados" de la Comunidad. Si lo apagas, sigues contando pero sin aparecer por nombre.': 'Shows your name in Community "Online". If you turn it off, you still count but without appearing by name.',
+  'Aparecerás en Conectados': "You'll appear in Online", 'No aparecerás por nombre en Conectados': "You won't appear by name in Online",
+  'Juego instalado': 'Installed game', 'Abrir carpeta': 'Open folder', 'Verificar archivos': 'Verify files', 'Reparar': 'Repair',
+  'ECLIPSE instalado': 'ECLIPSE installed', 'Instalado (con avisos)': 'Installed (with warnings)',
+  'Tamaño en disco: {s}': 'Size on disk: {s}', 'El juego no está instalado.': "The game isn't installed.",
+  'Se abrirá con Windows': 'It will open with Windows', 'Inicio automático desactivado': 'Autostart disabled',
+  'Verificando…': 'Verifying…',
+  // Barra inferior / otros
+  'Jugadores conectados ahora': 'Players online now', 'Texto…': 'Text…',
+  'Editar': 'Edit', 'Ejecutable': 'Executable',
+};
+function tr(s) { return (lang === 'en' && EN[s] != null) ? EN[s] : s; }
+function trf(s, vars) { let o = tr(s); for (const k in vars) o = o.split('{' + k + '}').join(vars[k]); return o; }
+function dLocale() { return lang === 'en' ? 'en-GB' : 'es-ES'; }
+
+function applyLang() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = tr(el.getAttribute('data-i18n')); });
+  document.querySelectorAll('[data-i18n-html]').forEach((el) => { el.innerHTML = tr(el.getAttribute('data-i18n-html')); });
+  document.querySelectorAll('[data-i18n-ph]').forEach((el) => { el.setAttribute('placeholder', tr(el.getAttribute('data-i18n-ph'))); });
+  document.querySelectorAll('[data-i18n-title]').forEach((el) => { el.setAttribute('title', tr(el.getAttribute('data-i18n-title'))); });
+  document.querySelectorAll('[data-i18n-aria]').forEach((el) => { el.setAttribute('aria-label', tr(el.getAttribute('data-i18n-aria'))); });
+  document.querySelectorAll('.lang-opt').forEach((b) => b.classList.toggle('on', b.dataset.lang === lang));
+}
+function setLang(l) {
+  lang = (l === 'en') ? 'en' : 'es';
+  localStorage.setItem('lang', lang);
+  applyLang();
+  relocalizeDynamic();
+}
+// Refresca los textos que el JS controla dinámicamente (no cubiertos por data-i18n).
+function relocalizeDynamic() {
+  applyAuthMode();
+  if (catalog) { renderCatalog(); renderNews(); renderChangelog(); }
+  if (typeof fbKind === 'string') setFbKind(fbKind);
+  setOnline(onlineState);
+  if (appVersion) { $('sbVersion').textContent = 'v' + appVersion; $('fbVer').textContent = trf('Versión detectada: v{v}', { v: appVersion }); }
+  const active = document.querySelector('.content .view:not(.hidden)');
+  const v = active && active.dataset.view;
+  if (v === 'profile') loadProfile();
+  if (v === 'settings') refreshGameInfo();
+  if (v === 'community') {
+    if (dmWith) loadDm();
+    else if (comTab === 'friends') loadFriends();
+    else if (comTab === 'chat') loadChat();
+    else loadOnlineList();
+  }
+  if (v === 'admin' && !$('adminTools').classList.contains('hidden')) {
+    if (isOwner()) loadTeam();
+    if (isOwner() || perms.can_stats) loadPlayerStats();
+  }
+}
+document.querySelectorAll('.lang-switch .lang-opt').forEach((b) => b.addEventListener('click', () => setLang(b.dataset.lang)));
+
 // ======================= CUENTA =======================
-document.querySelectorAll('.auth-tab').forEach((t) => t.addEventListener('click', () => {
-  authMode = t.dataset.mode;
-  document.querySelectorAll('.auth-tab').forEach((x) => x.classList.toggle('on', x === t));
+function applyAuthMode() {
   const isLogin = authMode === 'login';
   $('auUserField').classList.toggle('hidden', isLogin);
   $('auPass2Field').classList.toggle('hidden', isLogin);
   $('btnForgot').classList.toggle('hidden', !isLogin);
-  $('auSubmit').textContent = isLogin ? 'ENTRAR' : 'CREAR CUENTA';
-  setStatus($('auStatus'), '', isLogin
-    ? 'Introduce tu email y contraseña.'
-    : 'Crea tu cuenta: se guarda online y podrás entrar desde cualquier equipo.');
+  $('auSubmit').textContent = isLogin ? tr('ENTRAR') : tr('CREAR CUENTA');
+}
+document.querySelectorAll('.auth-tab').forEach((t) => t.addEventListener('click', () => {
+  authMode = t.dataset.mode;
+  document.querySelectorAll('.auth-tab').forEach((x) => x.classList.toggle('on', x === t));
+  applyAuthMode();
+  setStatus($('auStatus'), '', authMode === 'login'
+    ? tr('Introduce tu email y contraseña.')
+    : tr('Crea tu cuenta: se guarda online y podrás entrar desde cualquier equipo.'));
 }));
 
 $('authForm').addEventListener('submit', async (e) => {
@@ -66,12 +269,12 @@ $('authForm').addEventListener('submit', async (e) => {
   const pass = $('auPass').value;
   const remember = $('auRemember').checked;
   const isLogin = authMode === 'login';
-  if (!email || !pass) return setStatus($('auStatus'), 'err', 'Completa el email y la contraseña.');
-  if (!isLogin && !user) return setStatus($('auStatus'), 'err', 'Elige un nombre de usuario.');
-  if (!isLogin && pass !== $('auPass2').value) return setStatus($('auStatus'), 'err', 'Las contraseñas no coinciden.');
+  if (!email || !pass) return setStatus($('auStatus'), 'err', tr('Completa el email y la contraseña.'));
+  if (!isLogin && !user) return setStatus($('auStatus'), 'err', tr('Elige un nombre de usuario.'));
+  if (!isLogin && pass !== $('auPass2').value) return setStatus($('auStatus'), 'err', tr('Las contraseñas no coinciden.'));
   busy = true;
   $('auSubmit').disabled = true;
-  setStatus($('auStatus'), 'busy', isLogin ? 'Accediendo…' : 'Creando cuenta…');
+  setStatus($('auStatus'), 'busy', isLogin ? tr('Accediendo…') : tr('Creando cuenta…'));
   try {
     me = isLogin
       ? await invoke('login', { email, password: pass, remember })
@@ -92,7 +295,7 @@ $('authForm').addEventListener('submit', async (e) => {
 });
 
 $('btnLogout').addEventListener('click', async () => {
-  if (!confirm('¿Seguro que quieres cerrar sesión?')) return;
+  if (!confirm(tr('¿Seguro que quieres cerrar sesión?'))) return;
   stopPresence();
   await invoke('logout');
   me = null; catalog = null; hasAvatar = false; isAdminAccount = false;
@@ -160,21 +363,23 @@ async function loadOnlineList() {
     let items; // [{name, hidden}]
     if (staff) {
       const rows = await invoke('online_list_admin');
-      items = (Array.isArray(rows) ? rows : []).map((r) => ({ name: r.name || 'Jugador', hidden: !!r.hidden }));
+      items = (Array.isArray(rows) ? rows : []).map((r) => ({ name: r.name || tr('Jugador'), hidden: !!r.hidden }));
     } else {
       const names = await invoke('online_list');
       items = (names || []).map((n) => ({ name: n, hidden: false }));
     }
     $('comCount').textContent = items.length;
-    if (!items.length) { box.innerHTML = '<span class="muted">No hay nadie conectado ahora mismo.</span>'; return; }
+    if (!items.length) { box.innerHTML = `<span class="muted">${tr('No hay nadie conectado ahora mismo.')}</span>`; return; }
     const canClick = isOwner() || adminUnlocked || perms.can_stats;
-    box.innerHTML = items.map((it) =>
-      `<div class="online-row${canClick ? ' clickable' : ''}" data-name="${esc(it.name)}">
-        <span class="online-dot"></span><span class="online-name">${esc(it.name)}</span>
-        ${it.hidden ? '<span class="online-hidden">oculto</span>' : ''}
-      </div>`).join('');
+    box.innerHTML = items.map((it) => {
+      const disp = it.name === 'Jugador anónimo' ? tr('Jugador anónimo') : it.name;
+      return `<div class="online-row${canClick ? ' clickable' : ''}" data-name="${esc(it.name)}">
+        <span class="online-dot"></span><span class="online-name">${esc(disp)}</span>
+        ${it.hidden ? `<span class="online-hidden">${tr('oculto')}</span>` : ''}
+      </div>`;
+    }).join('');
   } catch {
-    box.innerHTML = '<span class="muted">No se pudo cargar la lista.</span>';
+    box.innerHTML = `<span class="muted">${tr('No se pudo cargar la lista.')}</span>`;
   }
 }
 function startPresence() {
@@ -222,22 +427,22 @@ async function loadTeam() {
   const box = $('teamList');
   try {
     const rows = await invoke('team_list');
-    if (!rows || !rows.length) { box.innerHTML = '<span class="muted">Aún no has dado permisos a nadie.</span>'; return; }
+    if (!rows || !rows.length) { box.innerHTML = `<span class="muted">${tr('Aún no has dado permisos a nadie.')}</span>`; return; }
     box.innerHTML = rows.map((r) => {
-      const tags = [r.can_stats && 'Estadísticas', r.can_news && 'Noticias', r.can_moderate && 'Moderar'].filter(Boolean).join(' · ') || 'sin permisos';
+      const tags = [r.can_stats && tr('Estadísticas'), r.can_news && tr('Noticias'), r.can_moderate && tr('Moderar')].filter(Boolean).join(' · ') || tr('sin permisos');
       return `<div class="team-row"><span class="team-name">${esc(r.username)}</span><span class="team-tags">${tags}</span>
-        <button class="link danger" data-user="${esc(r.username)}">Quitar</button></div>`;
+        <button class="link danger" data-user="${esc(r.username)}">${tr('Quitar')}</button></div>`;
     }).join('');
   } catch (err) { box.innerHTML = `<span class="muted">${esc(errMsg(err))}</span>`; }
 }
 $('btnTeamAdd').addEventListener('click', async () => {
   const u = $('teamUser').value.trim();
-  if (!u) return setStatus($('teamStatus'), 'err', 'Escribe un nombre de usuario.');
-  setStatus($('teamStatus'), 'busy', 'Guardando…');
+  if (!u) return setStatus($('teamStatus'), 'err', tr('Escribe un nombre de usuario.'));
+  setStatus($('teamStatus'), 'busy', tr('Guardando…'));
   try {
     const r = await invoke('set_role', { username: u, stats: $('teamStats').checked, news: $('teamNews').checked, moderate: $('teamMod').checked });
     if (typeof r === 'string' && r !== 'ok') { setStatus($('teamStatus'), 'err', r); return; }
-    setStatus($('teamStatus'), 'ok', `Permisos dados a ${u}.`);
+    setStatus($('teamStatus'), 'ok', trf('Permisos dados a {u}.', { u }));
     $('teamUser').value = '';
     loadTeam();
   } catch (err) { setStatus($('teamStatus'), 'err', errMsg(err)); }
@@ -245,7 +450,7 @@ $('btnTeamAdd').addEventListener('click', async () => {
 $('teamList').addEventListener('click', async (e) => {
   const btn = e.target.closest('button[data-user]');
   if (!btn) return;
-  if (!confirm(`¿Quitar los permisos de ${btn.dataset.user}?`)) return;
+  if (!confirm(trf('¿Quitar los permisos de {u}?', { u: btn.dataset.user }))) return;
   try { await invoke('remove_role', { username: btn.dataset.user }); loadTeam(); }
   catch (err) { setStatus($('teamStatus'), 'err', errMsg(err)); }
 });
@@ -264,17 +469,17 @@ $('btnComRefresh').addEventListener('click', loadOnlineList);
 // ---------- Recuperar contraseña (desde la pantalla de inicio) ----------
 $('btnForgot').addEventListener('click', async () => {
   const email = $('auEmail').value.trim();
-  if (!email) return setStatus($('auStatus'), 'err', 'Escribe tu email arriba y vuelve a pulsar.');
-  setStatus($('auStatus'), 'busy', 'Enviando enlace…');
+  if (!email) return setStatus($('auStatus'), 'err', tr('Escribe tu email arriba y vuelve a pulsar.'));
+  setStatus($('auStatus'), 'busy', tr('Enviando enlace…'));
   try {
     await invoke('reset_password', { email });
-    setStatus($('auStatus'), 'ok', 'Si el email existe, te hemos enviado un enlace para restablecer la contraseña.');
+    setStatus($('auStatus'), 'ok', tr('Si el email existe, te hemos enviado un enlace para restablecer la contraseña.'));
   } catch (err) { setStatus($('auStatus'), 'err', errMsg(err)); }
 });
 
 // ---------- Catálogo / biblioteca ----------
 async function loadCatalog() {
-  setLib('busy', 'Conectando con STUDIO ECLIPSE…');
+  setLib('busy', tr('Conectando con STUDIO ECLIPSE…'));
   $('btnAction').disabled = true;
   try {
     catalog = await invoke('get_catalog');
@@ -284,7 +489,7 @@ async function loadCatalog() {
     // sin conexión: usa lo cacheado para poder JUGAR y ver noticias
     try { catalog = await invoke('get_catalog_offline'); } catch { catalog = null; }
     setLib(catalog && catalog.installed ? '' : 'err',
-      catalog && catalog.installed ? 'Sin conexión. Puedes jugar a la versión instalada.' : 'Sin conexión con el servidor. ' + errMsg(err));
+      catalog && catalog.installed ? tr('Sin conexión. Puedes jugar a la versión instalada.') : tr('Sin conexión con el servidor. ') + errMsg(err));
     setOnline(false);
   }
   renderCatalog();
@@ -296,38 +501,41 @@ function renderChangelog() {
   const box = $('changelog');
   const news = (catalog && catalog.news) || [];
   if (!news.length) { box.classList.add('hidden'); return; }
-  $('changelogHead').textContent = 'Novedades' + (catalog && catalog.version ? ' · v' + catalog.version : '');
+  $('changelogHead').textContent = (catalog && catalog.version) ? trf('Novedades · v{v}', { v: catalog.version }) : tr('Novedades');
   $('changelogBody').innerHTML = news.slice(0, 4).map((n) =>
     `<div class="cl-item"><div class="cl-title">${esc(n.title)}</div>${n.body ? `<div class="cl-body">${esc(n.body)}</div>` : ''}</div>`).join('');
   box.classList.remove('hidden');
 }
 
 function setOnline(ok) {
+  onlineState = ok;
   $('statusbar').classList.toggle('offline', !ok);
-  $('sbState').textContent = ok ? 'En línea' : 'Sin conexión';
+  $('sbState').textContent = ok ? tr('En línea') : tr('Sin conexión');
 }
 
 function renderCatalog() {
   const inst = catalog && catalog.installed;
   if (catalog && catalog.version) $('verLine').textContent =
-    (inst ? `Instalado: v${inst.version}` : 'No instalado') +
-    (catalog.size ? ` · Descarga: ${fmtBytes(catalog.size)}` : '') +
-    (catalog.update_available ? ` · ¡Actualización a v${catalog.version}!` : '');
-  else $('verLine').textContent = inst ? `Instalado: v${inst.version}` : 'Versión no disponible';
+    (inst ? trf('Instalado: v{v}', { v: inst.version }) : tr('No instalado')) +
+    (catalog.size ? trf(' · Descarga: {s}', { s: fmtBytes(catalog.size) }) : '') +
+    (catalog.update_available ? trf(' · ¡Actualización a v{v}!', { v: catalog.version }) : '');
+  else $('verLine').textContent = inst ? trf('Instalado: v{v}', { v: inst.version }) : tr('Versión no disponible');
 
   const btn = $('btnAction');
   btn.disabled = false;
   $('btnUninstall').classList.toggle('hidden', !inst);
-  if (inst && catalog && catalog.update_available) { btn.textContent = 'ACTUALIZAR'; btn.dataset.act = 'install'; }
-  else if (inst) { btn.textContent = 'JUGAR'; btn.dataset.act = 'play'; }
-  else if (catalog && catalog.version) { btn.textContent = 'INSTALAR'; btn.dataset.act = 'install'; }
-  else { btn.textContent = 'NO DISPONIBLE'; btn.disabled = true; }
+  if (inst && catalog && catalog.update_available) { btn.textContent = tr('ACTUALIZAR'); btn.dataset.act = 'install'; }
+  else if (inst) { btn.textContent = tr('JUGAR'); btn.dataset.act = 'play'; }
+  else if (catalog && catalog.version) { btn.textContent = tr('INSTALAR'); btn.dataset.act = 'install'; }
+  else { btn.textContent = tr('NO DISPONIBLE'); btn.disabled = true; }
 
   // Aviso discreto de nueva versión del juego
   const hasUpdate = !!(inst && catalog && catalog.update_available);
   $('libBadge').classList.toggle('hidden', !hasUpdate);
   if (hasUpdate && !updateDismissed) {
-    $('updateNoteText').textContent = 'Nueva versión de ECLIPSE disponible' + (catalog.version ? ` (v${catalog.version})` : '') + '.';
+    $('updateNoteText').textContent = catalog.version
+      ? trf('Nueva versión de ECLIPSE disponible (v{v}).', { v: catalog.version })
+      : tr('Nueva versión de ECLIPSE disponible.');
     $('updateNote').classList.remove('hidden');
   } else {
     $('updateNote').classList.add('hidden');
@@ -353,7 +561,7 @@ function renderNews() {
   const annCards = anns.map((a) => `<article class="news-card">
     <div class="nc-top">
       <div class="nc-date">${a.created_at ? esc(fmtDate(a.created_at)) : ''}</div>
-      ${canEditNews ? `<span class="nc-actions"><button class="nc-edit" data-edit="${a.id}" title="Editar">✎</button><button class="nc-del" data-ann="${a.id}" title="Borrar">×</button></span>` : ''}
+      ${canEditNews ? `<span class="nc-actions"><button class="nc-edit" data-edit="${a.id}" title="${tr('Editar') || 'Editar'}">✎</button><button class="nc-del" data-ann="${a.id}" title="${tr('Borrar')}">×</button></span>` : ''}
     </div>
     <div class="nc-title">${esc(a.title)}</div>
     ${a.body ? `<div class="nc-body">${esc(a.body)}</div>` : ''}
@@ -363,11 +571,11 @@ function renderNews() {
     ${n.date ? `<div class="nc-date">${esc(n.date)}</div>` : ''}
     <div class="nc-title">${esc(n.title)}</div>
     ${n.body ? `<div class="nc-body">${esc(n.body)}</div>` : ''}
-    <div class="nc-cta"><span>¿Has probado esta versión? Cuéntanos qué tal</span><button class="btn ghost sm" data-fb="idea">Dar feedback</button></div>
+    <div class="nc-cta"><span>${tr('¿Has probado esta versión? Cuéntanos qué tal')}</span><button class="btn ghost sm" data-fb="idea">${tr('Dar feedback')}</button></div>
   </article>`).join('');
 
   const all = annCards + verCards;
-  list.innerHTML = all || '<div class="news-empty">No hay noticias por ahora.</div>';
+  list.innerHTML = all || `<div class="news-empty">${tr('No hay noticias por ahora.')}</div>`;
   const total = anns.length + news.length;
   if (total) { $('newsBadge').textContent = total; $('newsBadge').classList.remove('hidden'); }
 }
@@ -377,7 +585,7 @@ function openComposer(ann) {
   editingAnnId = ann ? ann.id : null;
   $('ncTitle').value = ann ? ann.title : '';
   $('ncBody').value = ann && ann.body ? ann.body : '';
-  $('btnNewsPublish').textContent = ann ? 'Guardar cambios' : 'Publicar';
+  $('btnNewsPublish').textContent = ann ? tr('Guardar cambios') : tr('Publicar');
   $('newsComposer').classList.remove('hidden');
   $('ncTitle').focus();
 }
@@ -385,15 +593,15 @@ $('btnNewsAdd').addEventListener('click', () => { if ($('newsComposer').classLis
 $('btnNewsCancel').addEventListener('click', () => { $('newsComposer').classList.add('hidden'); editingAnnId = null; $('ncTitle').value = ''; $('ncBody').value = ''; });
 $('btnNewsPublish').addEventListener('click', async () => {
   const title = $('ncTitle').value.trim(), body = $('ncBody').value.trim();
-  if (!title) return setStatus($('ncStatus'), 'err', 'Ponle un título.');
-  setStatus($('ncStatus'), 'busy', 'Guardando…');
+  if (!title) return setStatus($('ncStatus'), 'err', tr('Ponle un título.'));
+  setStatus($('ncStatus'), 'busy', tr('Guardando…'));
   try {
     if (editingAnnId) await invoke('edit_announcement', { id: Number(editingAnnId), title, body });
     else await invoke('post_announcement', { title, body });
     editingAnnId = null;
     $('ncTitle').value = ''; $('ncBody').value = ''; $('newsComposer').classList.add('hidden');
     setStatus($('ncStatus'), '', '');
-    toast('Noticia guardada', 'ok');
+    toast(tr('Noticia guardada'), 'ok');
     loadAnnouncements();
   } catch (err) { setStatus($('ncStatus'), 'err', errMsg(err)); }
 });
@@ -406,7 +614,7 @@ $('newsList').addEventListener('click', async (e) => {
     return;
   }
   if (del) {
-    if (!confirm('¿Borrar esta noticia?')) return;
+    if (!confirm(tr('¿Borrar esta noticia?'))) return;
     try { await invoke('delete_announcement', { id: Number(del.dataset.ann) }); loadAnnouncements(); }
     catch (err) { toast(errMsg(err), 'err'); }
   }
@@ -415,8 +623,8 @@ $('newsList').addEventListener('click', async (e) => {
 const setLib = (k, t) => setStatus($('libStatus'), k, t);
 function setProgress(phase, done, total, speed) {
   $('progWrap').classList.remove('hidden');
-  const labels = { download: 'Descargando', verify: 'Verificando integridad', decrypt: 'Descifrando', install: 'Instalando' };
-  $('progLabel').textContent = labels[phase] || 'Trabajando';
+  const labels = { download: tr('Descargando'), verify: tr('Verificando integridad'), decrypt: tr('Descifrando'), install: tr('Instalando') };
+  $('progLabel').textContent = labels[phase] || tr('Trabajando');
   const p = total > 0 ? Math.min(100, (done / total) * 100) : 0;
   $('pfill').style.width = p.toFixed(1) + '%';
   $('progPct').textContent = Math.round(p) + '%';
@@ -424,7 +632,7 @@ function setProgress(phase, done, total, speed) {
     $('progSize').textContent = `${fmtBytes(done)} / ${fmtBytes(total)}`;
     $('progSpeed').textContent = speed > 0 ? fmtBytes(speed) + '/s' : '';
   } else if (phase === 'install') {
-    $('progSize').textContent = `${done} / ${total} archivos`;
+    $('progSize').textContent = trf('{a} / {b} archivos', { a: done, b: total });
     $('progSpeed').textContent = '';
   } else { $('progSpeed').textContent = ''; }
 }
@@ -442,14 +650,14 @@ async function installGame() {
   $('btnAction').disabled = true;
   $('btnPause').classList.remove('hidden');
   $('btnUninstall').classList.add('hidden');
-  setLib('busy', 'Preparando la descarga…');
+  setLib('busy', tr('Preparando la descarga…'));
   try {
     await invoke('install_game');
     catalog = await invoke('get_catalog').catch(() => catalog);
-    setLib('ok', 'ECLIPSE está instalado y listo para jugar.');
-    toast('ECLIPSE instalado y listo', 'ok');
+    setLib('ok', tr('ECLIPSE está instalado y listo para jugar.'));
+    toast(tr('ECLIPSE instalado y listo'), 'ok');
   } catch (err) {
-    if (err && err.code === 'PAUSED') setLib('', 'Descarga en pausa. Pulsa INSTALAR para reanudar.');
+    if (err && err.code === 'PAUSED') setLib('', tr('Descarga en pausa. Pulsa INSTALAR para reanudar.'));
     else setLib('err', errMsg(err));
   } finally {
     busy = false;
@@ -461,8 +669,8 @@ async function installGame() {
 
 async function playGame() {
   $('btnAction').disabled = true;
-  setLib('busy', 'Iniciando ECLIPSE…');
-  try { await invoke('play_game'); setLib('ok', 'ECLIPSE en ejecución. ¡Disfruta!'); }
+  setLib('busy', tr('Iniciando ECLIPSE…'));
+  try { await invoke('play_game'); setLib('ok', tr('ECLIPSE en ejecución. ¡Disfruta!')); }
   catch (err) {
     if (err && err.code === 'NOT_INSTALLED') { catalog.installed = null; renderCatalog(); }
     setLib('err', errMsg(err));
@@ -470,8 +678,8 @@ async function playGame() {
 }
 
 $('btnUninstall').addEventListener('click', async () => {
-  if (!confirm('¿Desinstalar ECLIPSE? Se borrarán los archivos del juego de este equipo.')) return;
-  try { await invoke('uninstall_game'); catalog.installed = null; setLib('', 'ECLIPSE desinstalado.'); renderCatalog(); }
+  if (!confirm(tr('¿Desinstalar ECLIPSE? Se borrarán los archivos del juego de este equipo.'))) return;
+  try { await invoke('uninstall_game'); catalog.installed = null; setLib('', tr('ECLIPSE desinstalado.')); renderCatalog(); }
   catch (err) { setLib('err', errMsg(err)); }
 });
 
@@ -479,7 +687,7 @@ $('btnUninstall').addEventListener('click', async () => {
 $('btnAdmLogin').addEventListener('click', adminLogin);
 $('admPw').addEventListener('keydown', (e) => { if (e.key === 'Enter') adminLogin(); });
 async function adminLogin() {
-  setStatus($('admGateStatus'), 'busy', 'Comprobando…');
+  setStatus($('admGateStatus'), 'busy', tr('Comprobando…'));
   try {
     await invoke('admin_unlock', { password: $('admPw').value });
     $('admPw').value = '';
@@ -497,7 +705,7 @@ $('btnAdmLock').addEventListener('click', async () => {
   if (isAdminAccount) {
     // La cuenta admin sigue viendo el panel; solo se vuelve a bloquear la firma.
     updateSignLock();
-    toast('Firma bloqueada. El panel sigue disponible.', 'ok');
+    toast(tr('Firma bloqueada. El panel sigue disponible.'), 'ok');
     return;
   }
   adminUnlocked = false;
@@ -507,12 +715,12 @@ $('btnAdmLock').addEventListener('click', async () => {
 });
 // Desbloquear la firma (meter la contraseña) solo cuando se va a publicar.
 $('btnSignUnlock').addEventListener('click', async () => {
-  setStatus($('signStatus'), 'busy', 'Comprobando…');
+  setStatus($('signStatus'), 'busy', tr('Comprobando…'));
   try {
     await invoke('admin_unlock', { password: $('signPw').value });
     $('signPw').value = '';
     signingUnlocked = true; updateSignLock();
-    setStatus($('signStatus'), 'ok', 'Firma desbloqueada. Ya puedes publicar.');
+    setStatus($('signStatus'), 'ok', tr('Firma desbloqueada. Ya puedes publicar.'));
   } catch (err) { setStatus($('signStatus'), 'err', errMsg(err)); }
 });
 $('signPw').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btnSignUnlock').click(); });
@@ -524,18 +732,18 @@ function fmtPlaytime(secs) {
   return secs < 3600 ? (Math.round(secs / 60) + ' min') : ((secs / 3600).toFixed(1) + ' h');
 }
 function fmtDate(s) {
-  if (!s) return 'Nunca';
+  if (!s) return tr('Nunca');
   const d = new Date(s);
-  return isNaN(d.getTime()) ? '—' : d.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' });
+  return isNaN(d.getTime()) ? '—' : d.toLocaleDateString(dLocale(), { day: 'numeric', month: 'short', year: 'numeric' });
 }
 async function loadPlayerStats() {
   const box = $('playerStats');
-  box.innerHTML = '<span class="muted">Cargando…</span>';
+  box.innerHTML = `<span class="muted">${tr('Cargando…')}</span>`;
   try {
     const rows = await invoke('admin_all_stats');
-    if (!rows || !rows.length) { box.innerHTML = '<span class="muted">Todavía no hay partidas registradas.</span>'; return; }
+    if (!rows || !rows.length) { box.innerHTML = `<span class="muted">${tr('Todavía no hay partidas registradas.')}</span>`; return; }
     box.innerHTML = `<table class="pstats-table">
-      <thead><tr><th>Jugador</th><th>Horas</th><th>Veces</th><th>Última vez</th></tr></thead>
+      <thead><tr><th>${tr('Jugador')}</th><th>${tr('Horas')}</th><th>${tr('Veces')}</th><th>${tr('Última vez')}</th></tr></thead>
       <tbody>${rows.map((r) => `<tr><td>${esc(r.name)}</td><td>${fmtPlaytime(r.total_seconds)}</td><td>${r.times_played || 0}</td><td>${fmtDate(r.last_played)}</td></tr>`).join('')}</tbody>
     </table>`;
   } catch (err) { box.innerHTML = `<span class="muted">${esc(errMsg(err))}</span>`; }
@@ -550,10 +758,10 @@ $('onlineList').addEventListener('click', async (e) => {
   const name = row.dataset.name;
   const det = $('onlineStat');
   det.classList.remove('hidden');
-  det.innerHTML = 'Cargando…';
+  det.innerHTML = tr('Cargando…');
   try {
     const s = await invoke('admin_player_stats', { name });
-    det.innerHTML = `<b>${esc(name)}</b> · ${fmtPlaytime(s.total_seconds)} jugadas · ${s.times_played || 0} veces · última vez ${fmtDate(s.last_played)}`;
+    det.innerHTML = `<b>${esc(name)}</b> · ${trf('{t} jugadas · {n} veces · última vez {d}', { t: fmtPlaytime(s.total_seconds), n: (s.times_played || 0), d: fmtDate(s.last_played) })}`;
   } catch (err) { det.innerHTML = esc(errMsg(err)); }
 });
 
@@ -586,17 +794,17 @@ async function loadFriends() {
   const outgoing = friendsCache.filter((f) => !f.incoming && f.status === 'pending');
   $('friendReqs').innerHTML = reqs.length ? reqs.map((f) =>
     `<div class="friend-row"><span class="friend-name">${esc(f.username)}</span>
-      <button class="btn gold sm" data-acc="${f.friendship_id}">Aceptar</button>
-      <button class="link danger" data-rej="${f.friendship_id}">Rechazar</button></div>`).join('')
-    : '<span class="muted">No tienes solicitudes.</span>';
+      <button class="btn gold sm" data-acc="${f.friendship_id}">${tr('Aceptar')}</button>
+      <button class="link danger" data-rej="${f.friendship_id}">${tr('Rechazar')}</button></div>`).join('')
+    : `<span class="muted">${tr('No tienes solicitudes.')}</span>`;
   const rows = accepted.map((f) => {
     const on = online.has(f.username);
     return `<div class="friend-row"><span class="online-dot${on ? '' : ' off'}"></span><span class="friend-name">${esc(f.username)}</span>
-      <button class="btn ghost sm" data-dm="${esc(f.other_id)}" data-dmname="${esc(f.username)}">Chat</button>
-      <button class="link danger" data-del="${esc(f.username)}">Quitar</button></div>`;
+      <button class="btn ghost sm" data-dm="${esc(f.other_id)}" data-dmname="${esc(f.username)}">${tr('Chat')}</button>
+      <button class="link danger" data-del="${esc(f.username)}">${tr('Quitar')}</button></div>`;
   });
-  const out = outgoing.map((f) => `<div class="friend-row"><span class="friend-name">${esc(f.username)}</span><span class="muted sm">solicitud enviada</span></div>`);
-  $('friendList').innerHTML = (rows.join('') + out.join('')) || '<span class="muted">Aún no tienes amigos. Añade a alguien por su nombre.</span>';
+  const out = outgoing.map((f) => `<div class="friend-row"><span class="friend-name">${esc(f.username)}</span><span class="muted sm">${tr('solicitud enviada')}</span></div>`);
+  $('friendList').innerHTML = (rows.join('') + out.join('')) || `<span class="muted">${tr('Aún no tienes amigos. Añade a alguien por su nombre.')}</span>`;
   refreshFriendBadge(reqs.length);
 }
 function refreshFriendBadge(n) {
@@ -607,12 +815,12 @@ async function currentOnlineNames() { try { return new Set(await invoke('online_
 function friendIdOf(username) { const f = friendsCache.find((x) => x.username === username); return f ? f.friendship_id : 0; }
 $('btnFriendAdd').addEventListener('click', async () => {
   const u = $('friendUser').value.trim();
-  if (!u) return setStatus($('friendStatus'), 'err', 'Escribe un nombre de usuario.');
-  setStatus($('friendStatus'), 'busy', 'Enviando…');
+  if (!u) return setStatus($('friendStatus'), 'err', tr('Escribe un nombre de usuario.'));
+  setStatus($('friendStatus'), 'busy', tr('Enviando…'));
   try {
     const r = await invoke('friend_request', { username: u });
     if (typeof r === 'string' && r !== 'ok') { setStatus($('friendStatus'), 'err', r); return; }
-    setStatus($('friendStatus'), 'ok', 'Solicitud enviada.');
+    setStatus($('friendStatus'), 'ok', tr('Solicitud enviada.'));
     $('friendUser').value = '';
     loadFriends();
   } catch (err) { setStatus($('friendStatus'), 'err', errMsg(err)); }
@@ -625,7 +833,7 @@ $('friendReqs').addEventListener('click', async (e) => {
 $('friendList').addEventListener('click', async (e) => {
   const dm = e.target.closest('button[data-dm]'); const del = e.target.closest('button[data-del]');
   if (dm) openDm(dm.dataset.dm, dm.dataset.dmname);
-  if (del) { if (!confirm(`¿Quitar a ${del.dataset.del} de tus amigos?`)) return; try { await invoke('friend_respond', { id: friendIdOf(del.dataset.del), accept: false }); loadFriends(); } catch (err) { toast(errMsg(err), 'err'); } }
+  if (del) { if (!confirm(trf('¿Quitar a {u} de tus amigos?', { u: del.dataset.del }))) return; try { await invoke('friend_respond', { id: friendIdOf(del.dataset.del), accept: false }); loadFriends(); } catch (err) { toast(errMsg(err), 'err'); } }
 });
 
 // ---------- Chat global ----------
@@ -638,11 +846,11 @@ function renderChatBox(box, rows, global) {
   const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
   const canMod = isOwner() || perms.can_moderate;
   box.innerHTML = rows.map((m) => {
-    if (m.deleted) return `<div class="msg deleted"><i>mensaje borrado</i></div>`;
-    const who = global ? `<span class="msg-who">${esc(m.username || 'Jugador')}</span>` : '';
-    const mod = (global && canMod) ? `<span class="msg-mod"><button data-delmsg="${m.id}" title="Borrar">×</button><button data-ban="${esc(m.username)}" title="Silenciar 10 min">🔇</button></span>` : '';
+    if (m.deleted) return `<div class="msg deleted"><i>${tr('mensaje borrado')}</i></div>`;
+    const who = global ? `<span class="msg-who">${esc(m.username || tr('Jugador'))}</span>` : '';
+    const mod = (global && canMod) ? `<span class="msg-mod"><button data-delmsg="${m.id}" title="${tr('Borrar')}">×</button><button data-ban="${esc(m.username)}" title="${tr('Silenciar 10 min')}">🔇</button></span>` : '';
     return `<div class="msg${m.mine ? ' mine' : ''}">${who}<span class="msg-body">${esc(m.body)}</span>${mod}</div>`;
-  }).join('') || '<span class="muted">Sé el primero en escribir.</span>';
+  }).join('') || `<span class="muted">${tr('Sé el primero en escribir.')}</span>`;
   if (atBottom) box.scrollTop = box.scrollHeight;
 }
 $('btnChatSend').addEventListener('click', sendChat);
@@ -655,7 +863,7 @@ async function sendChat() {
 $('chatBox').addEventListener('click', async (e) => {
   const del = e.target.closest('button[data-delmsg]'); const ban = e.target.closest('button[data-ban]');
   if (del) { try { await invoke('community_delete', { id: Number(del.dataset.delmsg) }); loadChat(); } catch (err) { toast(errMsg(err), 'err'); } }
-  if (ban) { if (!confirm(`¿Silenciar a ${ban.dataset.ban} 10 minutos?`)) return; try { await invoke('chat_ban', { username: ban.dataset.ban, minutes: 10 }); toast('Usuario silenciado 10 min', 'ok'); } catch (err) { toast(errMsg(err), 'err'); } }
+  if (ban) { if (!confirm(trf('¿Silenciar a {u} 10 minutos?', { u: ban.dataset.ban }))) return; try { await invoke('chat_ban', { username: ban.dataset.ban, minutes: 10 }); toast(tr('Usuario silenciado 10 min'), 'ok'); } catch (err) { toast(errMsg(err), 'err'); } }
 });
 
 // ---------- Chat privado (DM) ----------
@@ -698,7 +906,7 @@ async function pickPath(opts) {
   return typeof r === 'string' ? r : null;
 }
 $('btnPickFile').addEventListener('click', async () => {
-  const p = await pickPath({ multiple: false, directory: false, filters: [{ name: 'Ejecutable', extensions: ['exe'] }] });
+  const p = await pickPath({ multiple: false, directory: false, filters: [{ name: tr('Ejecutable') || 'Ejecutable', extensions: ['exe'] }] });
   if (p) { $('pkSource').value = p; if (!$('pkExe').value) $('pkExe').value = p.split(/[\\/]/).pop(); refreshPackBtn(); }
 });
 $('btnPickDir').addEventListener('click', async () => { const p = await pickPath({ directory: true }); if (p) { $('pkSource').value = p; refreshPackBtn(); } });
@@ -710,12 +918,14 @@ $('btnAddNews').addEventListener('click', () => addNewsRow());
 function addNewsRow(title = '', body = '') {
   const tpl = $('newsRowTpl').content.cloneNode(true);
   tpl.querySelector('.nr-title').value = title;
+  tpl.querySelector('.nr-title').placeholder = tr('Título de la noticia');
   tpl.querySelector('.nr-body').value = body;
+  tpl.querySelector('.nr-body').placeholder = tr('Texto…');
   tpl.querySelector('.nr-del').addEventListener('click', (e) => e.target.closest('.news-row').remove());
   $('newsRows').appendChild(tpl);
 }
 function collectNews() {
-  const today = new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
+  const today = new Date().toLocaleDateString(dLocale(), { day: 'numeric', month: 'long', year: 'numeric' });
   return [...$('newsRows').querySelectorAll('.news-row')]
     .map((r) => ({ date: today, title: r.querySelector('.nr-title').value.trim(), body: r.querySelector('.nr-body').value.trim() }))
     .filter((n) => n.title);
@@ -727,7 +937,7 @@ $('btnPackage').addEventListener('click', async () => {
   $('btnPackage').disabled = true;
   $('packResult').classList.add('hidden');
   $('packWrap').classList.remove('hidden');
-  setStatus($('packStatus'), 'busy', 'Generando el paquete cifrado…');
+  setStatus($('packStatus'), 'busy', tr('Generando el paquete cifrado…'));
   try {
     const r = await invoke('admin_package', {
       source: $('pkSource').value,
@@ -736,12 +946,12 @@ $('btnPackage').addEventListener('click', async () => {
       exeName: $('pkExe').value.trim(),
       news: collectNews(),
     });
-    setStatus($('packStatus'), 'ok', 'Paquete generado correctamente.');
+    setStatus($('packStatus'), 'ok', tr('Paquete generado correctamente.'));
     $('packResult').classList.remove('hidden');
-    $('packResult').innerHTML = `Se han creado estos <b>2 archivos</b> en:<br><code>${esc(r.out_dir)}</code>
-      <br><br>• <code>${esc(r.pak)}</code> &nbsp;(${fmtBytes(r.size)}) — el juego cifrado
-      <br>• <code>catalog.json</code> — versión, noticias y firma SHA-256
-      <br><br><b>Sube los dos a una Release de GitHub</b> con la etiqueta <code>v${esc($('pkVersion').value.trim())}</code>.`;
+    $('packResult').innerHTML = `${tr('Se han creado estos <b>2 archivos</b> en:')}<br><code>${esc(r.out_dir)}</code>
+      <br><br>• <code>${esc(r.pak)}</code> &nbsp;(${fmtBytes(r.size)}) — ${tr('el juego cifrado')}
+      <br>• <code>catalog.json</code> — ${tr('versión, noticias y firma SHA-256')}
+      <br><br>${tr('<b>Sube los dos a una Release de GitHub</b> con la etiqueta')} <code>v${esc($('pkVersion').value.trim())}</code>.`;
   } catch (err) {
     setStatus($('packStatus'), 'err', errMsg(err));
   } finally {
@@ -761,31 +971,31 @@ function openFeedback(kind) {
 function setFbKind(kind) {
   fbKind = kind === 'idea' ? 'idea' : 'bug';
   document.querySelectorAll('.fb-kind').forEach((b) => b.classList.toggle('on', b.dataset.kind === fbKind));
-  $('fbLabel').textContent = fbKind === 'bug' ? 'DESCRIBE EL FALLO' : 'DESCRIBE TU SUGERENCIA';
+  $('fbLabel').textContent = fbKind === 'bug' ? tr('DESCRIBE EL FALLO') : tr('DESCRIBE TU SUGERENCIA');
   $('fbMessage').placeholder = fbKind === 'bug'
-    ? 'Cuéntanos con el mayor detalle posible: qué pasó, qué esperabas, y cómo reproducirlo…'
-    : 'Cuéntanos tu idea: qué te gustaría ver o mejorar en el juego o en el launcher…';
+    ? tr('Cuéntanos con el mayor detalle posible: qué pasó, qué esperabas, y cómo reproducirlo…')
+    : tr('Cuéntanos tu idea: qué te gustaría ver o mejorar en el juego o en el launcher…');
 }
 document.querySelectorAll('.fb-kind').forEach((b) => b.addEventListener('click', () => setFbKind(b.dataset.kind)));
 
 $('btnFbShot').addEventListener('click', async () => {
-  const p = await pickPath({ multiple: false, directory: false, filters: [{ name: 'Imagen', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'] }] });
+  const p = await pickPath({ multiple: false, directory: false, filters: [{ name: tr('Imagen') || 'Imagen', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'] }] });
   if (p) { fbShot = p; $('fbShot').value = p.split(/[\\/]/).pop(); $('btnFbShotClear').classList.remove('hidden'); }
 });
 $('btnFbShotClear').addEventListener('click', () => { fbShot = null; $('fbShot').value = ''; $('btnFbShotClear').classList.add('hidden'); });
 
 $('btnFbSend').addEventListener('click', async () => {
   if (busy) return;
-  if (!feedbackEnabled) return setStatus($('fbStatus'), 'err', 'El envío de feedback no está disponible en esta versión del launcher.');
+  if (!feedbackEnabled) return setStatus($('fbStatus'), 'err', tr('El envío de feedback no está disponible en esta versión del launcher.'));
   const message = $('fbMessage').value.trim();
-  if (!message) return setStatus($('fbStatus'), 'err', 'Escribe tu mensaje antes de enviar.');
+  if (!message) return setStatus($('fbStatus'), 'err', tr('Escribe tu mensaje antes de enviar.'));
   busy = true;
   $('btnFbSend').disabled = true;
-  setStatus($('fbStatus'), 'busy', 'Enviando…');
+  setStatus($('fbStatus'), 'busy', tr('Enviando…'));
   try {
     await invoke('send_feedback', { kind: fbKind, message, screenshot: fbShot });
-    setStatus($('fbStatus'), 'ok', '¡Gracias! Tu mensaje se ha enviado al estudio.');
-    toast('Mensaje enviado. ¡Gracias!', 'ok');
+    setStatus($('fbStatus'), 'ok', tr('¡Gracias! Tu mensaje se ha enviado al estudio.'));
+    toast(tr('Mensaje enviado. ¡Gracias!'), 'ok');
     $('fbMessage').value = '';
     fbShot = null; $('fbShot').value = ''; $('btnFbShotClear').classList.add('hidden');
   } catch (err) {
@@ -809,10 +1019,10 @@ async function loadProfile() {
     const name = p.username || me || '—';
     $('profName').textContent = name;
     if (!hasAvatar) $('profAvatar').textContent = name.charAt(0).toUpperCase();
-    $('profMail').textContent = p.email || '(sesión no recordada en este equipo)';
+    $('profMail').textContent = p.email || tr('(sesión no recordada en este equipo)');
     if (p.created_at) {
       const d = new Date(p.created_at);
-      $('profSince').textContent = isNaN(d.getTime()) ? '' : 'Miembro desde ' + d.toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
+      $('profSince').textContent = isNaN(d.getTime()) ? '' : trf('Miembro desde {d}', { d: d.toLocaleDateString(dLocale(), { day: 'numeric', month: 'long', year: 'numeric' }) });
     } else $('profSince').textContent = '';
   } catch { /* sin sesión */ }
   loadStats();
@@ -820,9 +1030,9 @@ async function loadProfile() {
 
 $('btnChangeUser').addEventListener('click', async () => {
   const n = $('unNew').value.trim();
-  if (!n) return setStatus($('unStatus'), 'err', 'Escribe el nuevo nombre.');
+  if (!n) return setStatus($('unStatus'), 'err', tr('Escribe el nuevo nombre.'));
   $('btnChangeUser').disabled = true;
-  setStatus($('unStatus'), 'busy', 'Guardando…');
+  setStatus($('unStatus'), 'busy', tr('Guardando…'));
   try {
     const nn = await invoke('change_username', { newUsername: n });
     me = nn;
@@ -830,8 +1040,8 @@ $('btnChangeUser').addEventListener('click', async () => {
     $('profName').textContent = nn;
     $('pName').textContent = nn;
     if (!hasAvatar) applyAvatar(null);
-    setStatus($('unStatus'), 'ok', 'Nombre actualizado.');
-    toast('Nombre cambiado a ' + nn, 'ok');
+    setStatus($('unStatus'), 'ok', tr('Nombre actualizado.'));
+    toast(trf('Nombre cambiado a {n}', { n: nn }), 'ok');
   } catch (err) { setStatus($('unStatus'), 'err', errMsg(err)); }
   finally { $('btnChangeUser').disabled = false; }
 });
@@ -844,35 +1054,35 @@ async function loadStats() {
     $('stTimes').textContent = s.times_played || 0;
     if (s.last_played) {
       const d = new Date(s.last_played);
-      $('stLast').textContent = isNaN(d.getTime()) ? '—' : d.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' });
-    } else $('stLast').textContent = 'Nunca';
+      $('stLast').textContent = isNaN(d.getTime()) ? '—' : d.toLocaleDateString(dLocale(), { day: 'numeric', month: 'short', year: 'numeric' });
+    } else $('stLast').textContent = tr('Nunca');
   } catch {
     $('stHours').textContent = '—'; $('stTimes').textContent = '—'; $('stLast').textContent = '—';
   }
 }
 
 $('btnAvatar').addEventListener('click', async () => {
-  const p = await pickPath({ multiple: false, directory: false, filters: [{ name: 'Imagen', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'] }] });
+  const p = await pickPath({ multiple: false, directory: false, filters: [{ name: tr('Imagen') || 'Imagen', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'] }] });
   if (!p) return;
-  try { applyAvatar(await invoke('set_avatar', { path: p })); toast('Foto de perfil actualizada', 'ok'); }
+  try { applyAvatar(await invoke('set_avatar', { path: p })); toast(tr('Foto de perfil actualizada'), 'ok'); }
   catch (err) { toast(errMsg(err), 'err'); }
 });
 $('btnAvatarRemove').addEventListener('click', async () => {
-  try { await invoke('remove_avatar'); applyAvatar(null); toast('Foto quitada', 'ok'); }
+  try { await invoke('remove_avatar'); applyAvatar(null); toast(tr('Foto quitada'), 'ok'); }
   catch (err) { toast(errMsg(err), 'err'); }
 });
 
 $('btnChangePw').addEventListener('click', async () => {
   const p1 = $('cpNew').value, p2 = $('cpNew2').value;
-  if (p1.length < 6) return setStatus($('cpStatus'), 'err', 'La nueva contraseña debe tener al menos 6 caracteres.');
-  if (p1 !== p2) return setStatus($('cpStatus'), 'err', 'Las contraseñas no coinciden.');
+  if (p1.length < 6) return setStatus($('cpStatus'), 'err', tr('La nueva contraseña debe tener al menos 6 caracteres.'));
+  if (p1 !== p2) return setStatus($('cpStatus'), 'err', tr('Las contraseñas no coinciden.'));
   $('btnChangePw').disabled = true;
-  setStatus($('cpStatus'), 'busy', 'Guardando…');
+  setStatus($('cpStatus'), 'busy', tr('Guardando…'));
   try {
     await invoke('change_password', { newPassword: p1 });
-    setStatus($('cpStatus'), 'ok', 'Contraseña actualizada.');
+    setStatus($('cpStatus'), 'ok', tr('Contraseña actualizada.'));
     $('cpNew').value = ''; $('cpNew2').value = '';
-    toast('Contraseña actualizada', 'ok');
+    toast(tr('Contraseña actualizada'), 'ok');
   } catch (err) { setStatus($('cpStatus'), 'err', errMsg(err)); }
   finally { $('btnChangePw').disabled = false; }
 });
@@ -886,28 +1096,28 @@ async function loadSettings() {
 $('setPublic').addEventListener('change', () => {
   const on = $('setPublic').checked;
   localStorage.setItem('publicProfile', on ? '1' : '0');
-  toast(on ? 'Aparecerás en Conectados' : 'No aparecerás por nombre en Conectados', 'ok');
+  toast(on ? tr('Aparecerás en Conectados') : tr('No aparecerás por nombre en Conectados'), 'ok');
   pingPresence();
 });
 async function refreshGameInfo() {
   try {
     const v = await invoke('verify_game');
     $('gameInfo').innerHTML = v.installed
-      ? `<b>${v.ok ? 'ECLIPSE instalado' : 'Instalado (con avisos)'}</b><br><span class="muted">Tamaño en disco: ${fmtBytes(v.size)}</span>`
-      : '<span class="muted">El juego no está instalado.</span>';
+      ? `<b>${v.ok ? tr('ECLIPSE instalado') : tr('Instalado (con avisos)')}</b><br><span class="muted">${trf('Tamaño en disco: {s}', { s: fmtBytes(v.size) })}</span>`
+      : `<span class="muted">${tr('El juego no está instalado.')}</span>`;
     $('btnRepair').classList.toggle('hidden', v.ok || !v.installed);
   } catch { $('gameInfo').innerHTML = '<span class="muted">—</span>'; }
 }
 $('setAutostart').addEventListener('change', async () => {
   const on = $('setAutostart').checked;
-  try { await invoke('autostart_set', { on }); toast(on ? 'Se abrirá con Windows' : 'Inicio automático desactivado', 'ok'); }
+  try { await invoke('autostart_set', { on }); toast(on ? tr('Se abrirá con Windows') : tr('Inicio automático desactivado'), 'ok'); }
   catch (err) { $('setAutostart').checked = !on; toast(errMsg(err), 'err'); }
 });
 $('btnOpenFolder').addEventListener('click', async () => {
   try { await invoke('open_game_folder'); } catch (err) { toast(errMsg(err), 'err'); }
 });
 $('btnVerify').addEventListener('click', async () => {
-  setStatus($('setStatus'), 'busy', 'Verificando…');
+  setStatus($('setStatus'), 'busy', tr('Verificando…'));
   try {
     const v = await invoke('verify_game');
     setStatus($('setStatus'), v.ok ? 'ok' : 'err', v.message);
@@ -919,13 +1129,13 @@ $('btnRepair').addEventListener('click', () => { switchView('library'); installG
 
 // ======================= ADMIN: recuento de usuarios =======================
 $('btnUserCount').addEventListener('click', async () => {
-  setStatus($('countStatus'), 'busy', 'Consultando…');
+  setStatus($('countStatus'), 'busy', tr('Consultando…'));
   try {
     const n = await invoke('admin_user_count');
     $('userCount').textContent = n;
     setStatus($('countStatus'), '', '');
   } catch (err) {
-    if (err && err.code === 'COUNT_UNAVAILABLE') setStatus($('countStatus'), 'err', 'Aún no está activado el contador (hace falta pegar 1 línea en Supabase).');
+    if (err && err.code === 'COUNT_UNAVAILABLE') setStatus($('countStatus'), 'err', tr('Aún no está activado el contador (hace falta pegar 1 línea en Supabase).'));
     else setStatus($('countStatus'), 'err', errMsg(err));
   }
 });
@@ -942,7 +1152,7 @@ async function boot() {
   await T.event.listen('progress', ({ payload: p }) => {
     if (p.phase === 'pack') {
       $('packWrap').classList.remove('hidden');
-      $('packLabel').textContent = p.message || 'Trabajando…';
+      $('packLabel').textContent = p.message || tr('Trabajando…');
       const pct = p.total > 0 ? (p.done / p.total) * 100 : 0;
       $('packFill').style.width = pct + '%'; $('packPct').textContent = Math.round(pct) + '%';
     } else {
@@ -956,14 +1166,15 @@ async function boot() {
     if (info.app_version) {
       appVersion = info.app_version;
       $('sbVersion').textContent = 'v' + info.app_version;
-      $('fbVer').textContent = 'Versión detectada: v' + info.app_version;
+      $('fbVer').textContent = trf('Versión detectada: v{v}', { v: info.app_version });
     }
     feedbackEnabled = !!info.feedback_enabled;
-    if (!feedbackEnabled) setStatus($('fbStatus'), '', 'El envío de feedback se activará en la próxima versión.');
+    if (!feedbackEnabled) setStatus($('fbStatus'), '', tr('El envío de feedback se activará en la próxima versión.'));
     if (info.user) { me = info.user; enterShell(); }
   } catch { /* primera ejecución: se queda en la pantalla de cuenta */ }
 
   // Auto-actualización del launcher: si hay versión nueva, se instala y reinicia solo.
   invoke('check_update').catch(() => {});
 }
+applyLang();
 boot();
