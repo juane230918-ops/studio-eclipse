@@ -1,0 +1,30 @@
+name: Compilar STUDIO ECLIPSE
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["ui/**", "src-tauri/**", ".github/workflows/**"]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      # Repositorio donde publicas las Releases del juego. Por defecto, este mismo.
+      ECLIPSE_GITHUB_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - name: Compilar launcher e instalador
+        working-directory: src-tauri
+        run: npx --yes @tauri-apps/cli@2 build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: STUDIO_ECLIPSE
+          path: |
+            src-tauri/target/release/STUDIO_ECLIPSE.exe
+            src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error
