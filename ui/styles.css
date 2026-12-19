@@ -169,34 +169,88 @@ body {
   content: ""; position: absolute; top: 0; left: 0; right: 0; height: 1px; z-index: 3;
   background: linear-gradient(90deg, transparent, rgba(232,200,121,.5) 40%, rgba(232,200,121,.5) 60%, transparent);
 }
-.hero-art { position: absolute; inset: 0; background: radial-gradient(900px 540px at 72% 14%, #2a2215, #0c0a07 68%); }
-.hero-art::before { /* campo de estrellas tenue */
-  content: ""; position: absolute; inset: 0; opacity: .5;
-  background-image:
-    radial-gradient(1px 1px at 18% 30%, rgba(255,245,220,.7), transparent),
-    radial-gradient(1px 1px at 42% 18%, rgba(255,245,220,.5), transparent),
-    radial-gradient(1px 1px at 61% 42%, rgba(255,245,220,.45), transparent),
-    radial-gradient(1px 1px at 83% 26%, rgba(255,245,220,.6), transparent),
-    radial-gradient(1px 1px at 33% 62%, rgba(255,245,220,.4), transparent),
-    radial-gradient(1px 1px at 90% 58%, rgba(255,245,220,.5), transparent);
+/* Cielo nocturno (menos negro): azul profundo con calidez dorada hacia el eclipse */
+.hero-art { position: absolute; inset: 0;
+  background:
+    radial-gradient(760px 520px at 74% 16%, rgba(201,162,75,.20), transparent 60%),
+    radial-gradient(1200px 700px at 60% -10%, #1c2436, #141a28 45%, #0e1018 75%, #0b0c12 100%);
 }
+/* Campo de estrellas que titila */
+.starfield { position: absolute; inset: 0; animation: twinkle 5s ease-in-out infinite;
+  background-image:
+    radial-gradient(1.4px 1.4px at 12% 24%, rgba(255,250,235,.95), transparent),
+    radial-gradient(1px 1px at 22% 58%, rgba(255,250,235,.7), transparent),
+    radial-gradient(1.3px 1.3px at 34% 16%, rgba(255,250,235,.85), transparent),
+    radial-gradient(1px 1px at 46% 40%, rgba(255,250,235,.6), transparent),
+    radial-gradient(1.5px 1.5px at 56% 72%, rgba(255,250,235,.9), transparent),
+    radial-gradient(1px 1px at 64% 28%, rgba(255,250,235,.65), transparent),
+    radial-gradient(1.2px 1.2px at 78% 52%, rgba(255,250,235,.8), transparent),
+    radial-gradient(1px 1px at 88% 34%, rgba(255,250,235,.7), transparent),
+    radial-gradient(1px 1px at 40% 84%, rgba(255,250,235,.55), transparent),
+    radial-gradient(1.3px 1.3px at 92% 68%, rgba(255,250,235,.8), transparent);
+}
+.starfield::after { /* segunda capa de estrellas más pequeñas, desfasada */
+  content: ""; position: absolute; inset: 0; opacity: .6; animation: twinkle 7s ease-in-out infinite reverse;
+  background-image:
+    radial-gradient(1px 1px at 18% 44%, rgba(255,250,235,.6), transparent),
+    radial-gradient(1px 1px at 30% 70%, rgba(255,250,235,.5), transparent),
+    radial-gradient(1px 1px at 52% 22%, rgba(255,250,235,.55), transparent),
+    radial-gradient(1px 1px at 70% 80%, rgba(255,250,235,.5), transparent),
+    radial-gradient(1px 1px at 84% 18%, rgba(255,250,235,.6), transparent);
+}
+@keyframes twinkle { 0%,100% { opacity: .55; } 50% { opacity: 1; } }
+
+/* Lluvia de estrellas fugaces */
+.shooting { position: absolute; inset: 0; overflow: hidden; }
+.shooting i { position: absolute; width: 140px; height: 1.5px; border-radius: 2px;
+  background: linear-gradient(90deg, rgba(255,250,235,0), rgba(255,250,235,.9));
+  filter: drop-shadow(0 0 4px rgba(255,250,235,.7)); opacity: 0;
+  transform: rotate(18deg); animation: shoot 6s linear infinite;
+}
+.shooting i:nth-child(1) { top: -4%; left: 8%;  animation-delay: 0s;   }
+.shooting i:nth-child(2) { top: 6%;  left: 36%; animation-delay: 2.4s; }
+.shooting i:nth-child(3) { top: -6%; left: 58%; animation-delay: 4.1s; }
+.shooting i:nth-child(4) { top: 10%; left: 72%; animation-delay: 1.3s; animation-duration: 7s; }
+.shooting i:nth-child(5) { top: 2%;  left: 20%; animation-delay: 5.2s; animation-duration: 8s; }
+@keyframes shoot {
+  0%   { opacity: 0; transform: translate(0,0) rotate(18deg); }
+  4%   { opacity: 1; }
+  18%  { opacity: 1; }
+  28%  { opacity: 0; transform: translate(-360px, 118px) rotate(18deg); }
+  100% { opacity: 0; transform: translate(-360px, 118px) rotate(18deg); }
+}
+
+/* Eclipse: disco oscuro con el anillo de fuego dorado brillando alrededor */
 .hero-eclipse {
   position: absolute; top: 8%; right: 12%; width: 280px; height: 280px; border-radius: 50%;
-  background: radial-gradient(circle at 42% 38%, #141009, #0a0806 70%);
-  box-shadow: 0 0 0 2px rgba(232,200,121,.55), 0 0 60px 10px rgba(201,162,75,.35), 0 0 160px 40px rgba(201,162,75,.12);
+  background: radial-gradient(circle, #050403 0%, #090705 62%, #0b0907 100%);
+  box-shadow: 0 0 90px 18px rgba(201,162,75,.30), 0 0 210px 64px rgba(201,162,75,.12);
   animation: eclipseBreathe 7s ease-in-out infinite;
 }
-.hero-eclipse::after { /* corona exterior que gira muy lento */
-  content: ""; position: absolute; inset: -14px; border-radius: 50%;
-  background: conic-gradient(from 0deg, transparent, rgba(232,200,121,.22), transparent 30%, transparent 60%, rgba(232,200,121,.16), transparent);
-  animation: coronaSpin 26s linear infinite;
+.hero-eclipse::before { /* anillo de fuego en el borde del disco */
+  content: ""; position: absolute; inset: -7px; border-radius: 50%;
+  background: radial-gradient(circle,
+    transparent 56%,
+    rgba(255,246,220,.98) 61%,
+    rgba(248,214,146,.92) 64%,
+    rgba(201,162,75,.55) 69%,
+    rgba(201,162,75,.16) 78%,
+    transparent 90%);
+  filter: drop-shadow(0 0 12px rgba(255,240,200,.65));
+}
+.hero-eclipse::after { /* corona/resplandor exterior que gira muy lento (detrás del disco) */
+  content: ""; position: absolute; inset: -44px; border-radius: 50%; z-index: -1;
+  background: conic-gradient(from 0deg,
+    transparent, rgba(255,240,200,.20), transparent 24%,
+    transparent 52%, rgba(232,200,121,.16), transparent 78%);
+  animation: coronaSpin 24s linear infinite;
 }
 @keyframes eclipseBreathe {
-  0%,100% { box-shadow: 0 0 0 2px rgba(232,200,121,.5), 0 0 55px 8px rgba(201,162,75,.28), 0 0 150px 36px rgba(201,162,75,.10); }
-  50%     { box-shadow: 0 0 0 2px rgba(232,200,121,.7), 0 0 80px 14px rgba(201,162,75,.42), 0 0 190px 48px rgba(201,162,75,.16); }
+  0%,100% { box-shadow: 0 0 80px 16px rgba(201,162,75,.26), 0 0 190px 56px rgba(201,162,75,.10); }
+  50%     { box-shadow: 0 0 110px 22px rgba(201,162,75,.40), 0 0 230px 68px rgba(201,162,75,.16); }
 }
 @keyframes coronaSpin { to { transform: rotate(360deg); } }
-.hero-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 28%, rgba(8,7,5,.72) 76%, var(--bg) 100%); }
+.hero-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 34%, rgba(11,12,18,.55) 72%, var(--bg) 100%); }
 .hero-overlay { position: relative; display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; padding: 30px 34px; flex-wrap: wrap; }
 .hero-meta { max-width: 460px; }
 .tag { display: inline-block; font: 600 9.5px var(--sans); letter-spacing: .26em; color: var(--gold); border: 1px solid var(--gold-dk); border-radius: 20px; padding: 4px 12px; margin-bottom: 14px; }
