@@ -1,0 +1,22 @@
+name: Mantener Supabase activo
+
+# Supabase (plan gratis) pausa el proyecto tras ~1 semana sin actividad.
+# Este "ping" lo visita cada 3 días para mantenerlo despierto. No gasta nada relevante.
+on:
+  schedule:
+    - cron: "41 7 */3 * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping a Supabase
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL || 'https://qbwajniopuuhzhnavgbj.supabase.co' }}
+          SUPABASE_KEY: ${{ vars.SUPABASE_KEY || 'sb_publishable_KTnCxvnIY9-RJw9kPvS79w_bAjzHno1' }}
+        run: |
+          echo "Auth health:"
+          curl -sS -o /dev/null -w "  %{http_code}\n" -H "apikey: $SUPABASE_KEY" "$SUPABASE_URL/auth/v1/health" || true
+          echo "REST (toca la base de datos):"
+          curl -sS -o /dev/null -w "  %{http_code}\n" -H "apikey: $SUPABASE_KEY" "$SUPABASE_URL/rest/v1/" || true

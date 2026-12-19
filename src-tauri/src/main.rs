@@ -1,5 +1,5 @@
 // STUDIO ECLIPSE — plataforma de distribución del juego ECLIPSE.
-// Cuentas locales (offline tras el registro), catálogo y noticias desde GitHub Releases,
+// Cuentas online (Supabase), catálogo y noticias desde GitHub Releases,
 // paquetes cifrados (AES-256-GCM) con verificación de integridad, y panel de administración.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -57,6 +57,17 @@ const PAK_KEY_HEX: &str = match option_env!("ECLIPSE_PAK_KEY") {
 const FEEDBACK_WEBHOOK: &str = match option_env!("ECLIPSE_FEEDBACK_WEBHOOK") {
     Some(v) => v,
     None => "",
+};
+
+// Cuentas online (Supabase). La URL y la clave "publishable" son PÚBLICAS por diseño
+// (están pensadas para ir dentro del cliente), así que no son secretos sensibles.
+const SUPABASE_URL: &str = match option_env!("SUPABASE_URL") {
+    Some(v) => v,
+    None => "https://qbwajniopuuhzhnavgbj.supabase.co",
+};
+const SUPABASE_KEY: &str = match option_env!("SUPABASE_KEY") {
+    Some(v) => v,
+    None => "sb_publishable_KTnCxvnIY9-RJw9kPvS79w_bAjzHno1",
 };
 
 fn aes_key() -> [u8; 32] {
@@ -124,30 +135,18 @@ struct AppState {
     user: Mutex<Option<String>>,
 }
 
-// ---------- Cuentas locales ----------
-#[derive(Serialize, Deserialize, Default)]
-struct Accounts {
-    users: Vec<Account>,
-}
-#[derive(Serialize, Deserialize, Clone)]
-struct Account {
-    username: String,
-    salt: String,
-    hash: String,
-    created_at: u64,
-}
+// ---------- Cuentas online (Supabase) ----------
+// La sesión recordada se guarda localmente para entrar sin reescribir la contraseña
+// y para poder JUGAR sin conexión una vez dentro.
 #[derive(Serialize, Deserialize, Default)]
 struct Session {
+    email: Option<String>,
     username: Option<String>,
+    refresh_token: Option<String>,
 }
 
 fn now() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs()
-}
-fn pbkdf2_hash(password: &str, salt: &[u8]) -> String {
-    let mut out = [0u8; 32];
-    pbkdf2::pbkdf2_hmac::<Sha256>(password.as_bytes(), salt, 100_000, &mut out);
-    hex::encode(out)
 }
 fn verify_admin(password: &str) -> bool {
     let salt = hex::decode(ADMIN_SALT_HEX.trim()).unwrap();
@@ -315,66 +314,117 @@ struct BootInfo {
 fn boot(app: AppHandle, state: State<'_, AppState>) -> Res<BootInfo> {
     let base = base_dir(&app)?;
     let session: Session = read_json(&base.join("session.json")).unwrap_or_default();
-    let accounts: Accounts = read_json(&base.join("accounts.json")).unwrap_or_default();
-    // sesión recordada solo si la cuenta sigue existiendo
-    let user = session
-        .username
-        .filter(|u| accounts.users.iter().any(|a| &a.username == u));
+    // Sesión recordada: se restaura tal cual para poder entrar y jugar sin conexión.
+    let user = session.username.clone();
     *state.user.lock().unwrap() = user.clone();
     Ok(BootInfo { app_version: APP_VERSION, user, installed: installed_ok(&base), feedback_enabled: !FEEDBACK_WEBHOOK.trim().is_empty() })
 }
 
-fn norm_user(u: &str) -> String {
-    u.trim().to_lowercase()
+// ---------- Llamadas de autenticación a Supabase ----------
+fn auth_error(status: u16, raw: &str) -> AppError {
+    let low = raw.to_lowercase();
+    let msg = if low.contains("already registered") || low.contains("already been registered") || low.contains("user already exists") {
+        "Ya existe una cuenta con ese email.".to_string()
+    } else if low.contains("invalid login") || low.contains("invalid credentials") || low.contains("invalid grant") {
+        "Email o contraseña incorrectos.".to_string()
+    } else if low.contains("email not confirmed") {
+        "Tienes que confirmar tu email antes de entrar.".to_string()
+    } else if low.contains("password") && (low.contains("should be") || low.contains("at least") || low.contains("6")) {
+        "La contraseña debe tener al menos 6 caracteres.".to_string()
+    } else if low.contains("email") && low.contains("invalid") {
+        "El email no es válido.".to_string()
+    } else if status == 429 || low.contains("rate limit") {
+        "Demasiados intentos. Espera un momento e inténtalo de nuevo.".to_string()
+    } else {
+        format!("No se pudo completar: {raw}")
+    };
+    AppError::new("AUTH_FAILED", msg)
+}
+
+async fn supabase_auth(path: &str, body: serde_json::Value) -> Res<serde_json::Value> {
+    let url = format!("{}/auth/v1/{}", SUPABASE_URL.trim_end_matches('/'), path);
+    let resp = client()?
+        .post(&url)
+        .header("apikey", SUPABASE_KEY)
+        .header(reqwest::header::AUTHORIZATION, format!("Bearer {SUPABASE_KEY}"))
+        .json(&body)
+        .timeout(Duration::from_secs(30))
+        .send()
+        .await
+        .map_err(net_err)?;
+    let status = resp.status();
+    let val: serde_json::Value = resp.json().await.unwrap_or(serde_json::Value::Null);
+    if status.is_success() {
+        Ok(val)
+    } else {
+        let raw = val
+            .get("error_description")
+            .or_else(|| val.get("msg"))
+            .or_else(|| val.get("message"))
+            .or_else(|| val.get("error"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("No se pudo completar la operación.");
+        Err(auth_error(status.as_u16(), raw))
+    }
+}
+
+fn extract_username(val: &serde_json::Value) -> Option<String> {
+    val.get("user")
+        .and_then(|u| u.get("user_metadata"))
+        .or_else(|| val.get("user_metadata"))
+        .and_then(|m| m.get("username"))
+        .and_then(|v| v.as_str())
+        .map(String::from)
 }
 
 #[tauri::command]
-fn register(app: AppHandle, state: State<'_, AppState>, username: String, password: String, remember: bool) -> Res<String> {
+async fn register(app: AppHandle, state: State<'_, AppState>, email: String, username: String, password: String, remember: bool) -> Res<String> {
+    let email = email.trim().to_lowercase();
     let uname = username.trim().to_string();
+    if !email.contains('@') || email.len() < 5 {
+        return Err(AppError::new("BAD_EMAIL", "Escribe un email válido."));
+    }
     if uname.chars().count() < 3 || uname.chars().count() > 20 || !uname.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '-') {
         return Err(AppError::new("BAD_USERNAME", "El usuario debe tener entre 3 y 20 caracteres (letras, números, _ o -)."));
     }
     if password.chars().count() < 6 {
         return Err(AppError::new("BAD_PASSWORD", "La contraseña debe tener al menos 6 caracteres."));
     }
-    let base = base_dir(&app)?;
-    let mut accounts: Accounts = read_json(&base.join("accounts.json")).unwrap_or_default();
-    if accounts.users.iter().any(|a| norm_user(&a.username) == norm_user(&uname)) {
-        return Err(AppError::new("USER_EXISTS", "Ya existe una cuenta con ese nombre en este equipo."));
+    let body = serde_json::json!({ "email": email, "password": password, "data": { "username": uname } });
+    let val = supabase_auth("signup", body).await?;
+    let refresh = val.get("refresh_token").and_then(|v| v.as_str()).map(String::from);
+    let uname_final = extract_username(&val).unwrap_or(uname);
+    // Si "Confirm email" está activado en Supabase, el registro no devuelve sesión.
+    if refresh.is_none() {
+        return Err(AppError::new("CONFIRM_EMAIL", "Cuenta creada. Revisa tu correo para confirmarla y luego inicia sesión."));
     }
-    let mut salt = [0u8; 16];
-    getrandom::getrandom(&mut salt).map_err(|_| AppError::new("IO_ERROR", "Error interno."))?;
-    accounts.users.push(Account {
-        username: uname.clone(),
-        salt: hex::encode(salt),
-        hash: pbkdf2_hash(&password, &salt),
-        created_at: now(),
-    });
-    write_json(&base.join("accounts.json"), &accounts)?;
-    finish_login(&base, state, &uname, remember)?;
-    Ok(uname)
+    let base = base_dir(&app)?;
+    finish_login(&base, &state, &email, &uname_final, refresh.as_deref(), remember)?;
+    Ok(uname_final)
 }
 
 #[tauri::command]
-fn login(app: AppHandle, state: State<'_, AppState>, username: String, password: String, remember: bool) -> Res<String> {
-    let base = base_dir(&app)?;
-    let accounts: Accounts = read_json(&base.join("accounts.json")).unwrap_or_default();
-    let acc = accounts
-        .users
-        .iter()
-        .find(|a| norm_user(&a.username) == norm_user(&username))
-        .ok_or_else(|| AppError::new("BAD_CREDENTIALS", "Usuario o contraseña incorrectos."))?;
-    let salt = hex::decode(&acc.salt).unwrap_or_default();
-    if pbkdf2_hash(&password, &salt) != acc.hash {
-        return Err(AppError::new("BAD_CREDENTIALS", "Usuario o contraseña incorrectos."));
+async fn login(app: AppHandle, state: State<'_, AppState>, email: String, password: String, remember: bool) -> Res<String> {
+    let email = email.trim().to_lowercase();
+    if !email.contains('@') {
+        return Err(AppError::new("BAD_EMAIL", "Introduce tu email."));
     }
-    finish_login(&base, state, &acc.username, remember)?;
-    Ok(acc.username.clone())
+    let body = serde_json::json!({ "email": email, "password": password });
+    let val = supabase_auth("token?grant_type=password", body).await?;
+    let refresh = val.get("refresh_token").and_then(|v| v.as_str()).map(String::from);
+    let uname = extract_username(&val).unwrap_or_else(|| email.split('@').next().unwrap_or("jugador").to_string());
+    let base = base_dir(&app)?;
+    finish_login(&base, &state, &email, &uname, refresh.as_deref(), remember)?;
+    Ok(uname)
 }
 
-fn finish_login(base: &Path, state: State<'_, AppState>, username: &str, remember: bool) -> Res<()> {
+fn finish_login(base: &Path, state: &State<'_, AppState>, email: &str, username: &str, refresh: Option<&str>, remember: bool) -> Res<()> {
     *state.user.lock().unwrap() = Some(username.to_string());
-    let session = Session { username: remember.then(|| username.to_string()) };
+    let session = if remember {
+        Session { email: Some(email.to_string()), username: Some(username.to_string()), refresh_token: refresh.map(String::from) }
+    } else {
+        Session::default()
+    };
     write_json(&base.join("session.json"), &session)
 }
 

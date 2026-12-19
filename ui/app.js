@@ -30,29 +30,42 @@ function setStatus(el, kind, text) { el.className = 'status' + (el.classList.con
 document.querySelectorAll('.auth-tab').forEach((t) => t.addEventListener('click', () => {
   authMode = t.dataset.mode;
   document.querySelectorAll('.auth-tab').forEach((x) => x.classList.toggle('on', x === t));
-  $('auPass2Field').classList.toggle('hidden', authMode === 'login');
-  $('auSubmit').textContent = authMode === 'login' ? 'ENTRAR' : 'CREAR CUENTA';
-  setStatus($('auStatus'), '', authMode === 'login'
-    ? 'Introduce tu usuario y contraseña.'
-    : 'Crea una cuenta. Se guarda en este equipo y funciona sin conexión.');
+  const isLogin = authMode === 'login';
+  $('auUserField').classList.toggle('hidden', isLogin);
+  $('auPass2Field').classList.toggle('hidden', isLogin);
+  $('auSubmit').textContent = isLogin ? 'ENTRAR' : 'CREAR CUENTA';
+  setStatus($('auStatus'), '', isLogin
+    ? 'Introduce tu email y contraseña.'
+    : 'Crea tu cuenta: se guarda online y podrás entrar desde cualquier equipo.');
 }));
 
 $('authForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   if (busy) return;
+  const email = $('auEmail').value.trim();
   const user = $('auUser').value.trim();
   const pass = $('auPass').value;
   const remember = $('auRemember').checked;
-  if (!user || !pass) return setStatus($('auStatus'), 'err', 'Completa usuario y contraseña.');
-  if (authMode === 'register' && pass !== $('auPass2').value) return setStatus($('auStatus'), 'err', 'Las contraseñas no coinciden.');
+  const isLogin = authMode === 'login';
+  if (!email || !pass) return setStatus($('auStatus'), 'err', 'Completa el email y la contraseña.');
+  if (!isLogin && !user) return setStatus($('auStatus'), 'err', 'Elige un nombre de usuario.');
+  if (!isLogin && pass !== $('auPass2').value) return setStatus($('auStatus'), 'err', 'Las contraseñas no coinciden.');
   busy = true;
   $('auSubmit').disabled = true;
-  setStatus($('auStatus'), 'busy', authMode === 'login' ? 'Accediendo…' : 'Creando cuenta…');
+  setStatus($('auStatus'), 'busy', isLogin ? 'Accediendo…' : 'Creando cuenta…');
   try {
-    me = await invoke(authMode === 'login' ? 'login' : 'register', { username: user, password: pass, remember });
+    me = isLogin
+      ? await invoke('login', { email, password: pass, remember })
+      : await invoke('register', { email, username: user, password: pass, remember });
     enterShell();
   } catch (err) {
-    setStatus($('auStatus'), 'err', errMsg(err));
+    // Si el registro requiere confirmar email, no es un fallo: informamos y pasamos a login.
+    if (err && err.code === 'CONFIRM_EMAIL') {
+      setStatus($('auStatus'), 'ok', errMsg(err));
+      document.querySelector('.auth-tab[data-mode="login"]').click();
+    } else {
+      setStatus($('auStatus'), 'err', errMsg(err));
+    }
   } finally {
     busy = false;
     $('auSubmit').disabled = false;
@@ -64,7 +77,7 @@ $('btnLogout').addEventListener('click', async () => {
   me = null; catalog = null;
   $('shell').classList.add('hidden');
   $('auth').classList.remove('hidden');
-  $('auPass').value = ''; $('auPass2').value = '';
+  $('auPass').value = ''; $('auPass2').value = ''; $('auEmail').value = ''; $('auUser').value = '';
 });
 
 // ======================= SHELL =======================

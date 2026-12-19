@@ -38,12 +38,13 @@
     </div>
 
     <form id="authForm" autocomplete="off">
-      <label class="field"><span>USUARIO</span><input id="auUser" maxlength="20" spellcheck="false" autocomplete="off"></label>
+      <label class="field"><span>EMAIL</span><input id="auEmail" type="email" spellcheck="false" autocomplete="off"></label>
+      <label class="field hidden" id="auUserField"><span>NOMBRE DE USUARIO</span><input id="auUser" maxlength="20" spellcheck="false" autocomplete="off"></label>
       <label class="field"><span>CONTRASEÑA</span><input id="auPass" type="password" autocomplete="off"></label>
       <label class="field hidden" id="auPass2Field"><span>REPETIR CONTRASEÑA</span><input id="auPass2" type="password" autocomplete="off"></label>
       <label class="check"><input type="checkbox" id="auRemember" checked><span>Recordar sesión en este equipo</span></label>
       <button class="btn gold wide" id="auSubmit" type="submit">ENTRAR</button>
-      <div class="status" id="auStatus"><span class="dot"></span><span class="text">Las cuentas se guardan en este equipo. Funcionan sin conexión tras el registro.</span></div>
+      <div class="status" id="auStatus"><span class="dot"></span><span class="text">Tu cuenta se guarda online: podrás entrar desde cualquier equipo. Necesitas conexión para iniciar sesión.</span></div>
     </form>
   </div>
   <p class="auth-foot">STUDIO ECLIPSE · Plataforma de distribución</p>
