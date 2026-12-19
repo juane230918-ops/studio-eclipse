@@ -28,8 +28,17 @@ const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 const MAX_RETRIES: u32 = 4;
 
 // Credenciales de administrador (contraseña nunca incrustada: solo su verificador PBKDF2).
-const ADMIN_SALT_HEX: &str = "a03350b020965ef20f6aa613b965db0b";
-const ADMIN_HASH_HEX: &str = "2ea4d710554e2e39f05be4981dd84267d434c16026f2ed68d2be3f542ced1ce3";
+// En las compilaciones oficiales llegan como SECRETOS (ECLIPSE_ADMIN_SALT / ECLIPSE_ADMIN_HASH)
+// y no aparecen en el código público. Los valores por defecto son solo de desarrollo
+// (contraseña de admin "dev") y no sirven en las compilaciones reales.
+const ADMIN_SALT_HEX: &str = match option_env!("ECLIPSE_ADMIN_SALT") {
+    Some(v) => v,
+    None => "00112233445566778899aabbccddeeff",
+};
+const ADMIN_HASH_HEX: &str = match option_env!("ECLIPSE_ADMIN_HASH") {
+    Some(v) => v,
+    None => "7e364fadf168e67e0bb35846db46e121f21a0bb05b8af533a5c8a984e6ea2b0a",
+};
 // Clave pública de firma (Ed25519). Deriva de la contraseña de admin; la privada nunca se guarda.
 const SIGN_PUBKEY_HEX: &str = "d122e64af0a8788a29dbe36a48ab63cacd204a9a7b4bb7c0589176f194861fcb";
 const SIGN_SALT: &[u8] = b"STUDIO-ECLIPSE-sign-v1";
@@ -134,11 +143,11 @@ fn pbkdf2_hash(password: &str, salt: &[u8]) -> String {
     hex::encode(out)
 }
 fn verify_admin(password: &str) -> bool {
-    let salt = hex::decode(ADMIN_SALT_HEX).unwrap();
+    let salt = hex::decode(ADMIN_SALT_HEX.trim()).unwrap();
     let mut out = [0u8; 32];
     pbkdf2::pbkdf2_hmac::<Sha256>(password.as_bytes(), &salt, 200_000, &mut out);
     // comparación en tiempo constante
-    let want = hex::decode(ADMIN_HASH_HEX).unwrap();
+    let want = hex::decode(ADMIN_HASH_HEX.trim()).unwrap();
     out.iter().zip(want.iter()).fold(0u8, |a, (x, y)| a | (x ^ y)) == 0
 }
 

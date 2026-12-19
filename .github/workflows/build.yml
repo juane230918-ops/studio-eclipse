@@ -18,13 +18,25 @@ jobs:
       # Clave AES de cifrado del juego. Se guarda como secreto del repositorio
       # (Settings > Secrets and variables > Actions > New repository secret: ECLIPSE_PAK_KEY).
       ECLIPSE_PAK_KEY: ${{ secrets.ECLIPSE_PAK_KEY }}
+      # Verificador de la contraseña de administrador (salt + huella PBKDF2). Secretos:
+      # ECLIPSE_ADMIN_SALT y ECLIPSE_ADMIN_HASH. Así no aparecen en el código público.
+      ECLIPSE_ADMIN_SALT: ${{ secrets.ECLIPSE_ADMIN_SALT }}
+      ECLIPSE_ADMIN_HASH: ${{ secrets.ECLIPSE_ADMIN_HASH }}
     steps:
       - uses: actions/checkout@v4
-      - name: Comprobar la clave de cifrado
+      - name: Comprobar los secretos
         shell: bash
         run: |
           if [[ ! "$ECLIPSE_PAK_KEY" =~ ^[0-9a-fA-F]{64}$ ]]; then
             echo "::error::Falta el secreto ECLIPSE_PAK_KEY (64 caracteres hex). Añádelo en Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          if [[ ! "$ECLIPSE_ADMIN_SALT" =~ ^[0-9a-fA-F]{32}$ ]]; then
+            echo "::error::Falta el secreto ECLIPSE_ADMIN_SALT (32 caracteres hex)."
+            exit 1
+          fi
+          if [[ ! "$ECLIPSE_ADMIN_HASH" =~ ^[0-9a-fA-F]{64}$ ]]; then
+            echo "::error::Falta el secreto ECLIPSE_ADMIN_HASH (64 caracteres hex)."
             exit 1
           fi
       - uses: dtolnay/rust-toolchain@stable
