@@ -985,6 +985,101 @@ async fn admin_user_count(state: State<'_, AppState>) -> Res<u64> {
     }
 }
 
+// ---------- Foto de perfil (local) ----------
+const AVATAR_EXTS: [&str; 6] = ["png", "jpg", "jpeg", "webp", "gif", "bmp"];
+fn avatar_mime(ext: &str) -> &'static str {
+    match ext {
+        "jpg" | "jpeg" => "image/jpeg",
+        "webp" => "image/webp",
+        "gif" => "image/gif",
+        "bmp" => "image/bmp",
+        _ => "image/png",
+    }
+}
+fn avatar_data_url(ext: &str, bytes: &[u8]) -> String {
+    use base64::Engine;
+    format!("data:{};base64,{}", avatar_mime(ext), base64::engine::general_purpose::STANDARD.encode(bytes))
+}
+
+#[tauri::command]
+fn set_avatar(app: AppHandle, state: State<'_, AppState>, path: String) -> Res<String> {
+    require_user(&state)?;
+    let src = PathBuf::from(&path);
+    let ext = src.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+    if !AVATAR_EXTS.contains(&ext.as_str()) {
+        return Err(AppError::new("BAD_INPUT", "Elige una imagen (PNG, JPG, WEBP, GIF…)."));
+    }
+    let bytes = fs::read(&src).map_err(io_err)?;
+    if bytes.len() > 4 * 1024 * 1024 {
+        return Err(AppError::new("BAD_INPUT", "La imagen es demasiado grande (máximo 4 MB)."));
+    }
+    let base = base_dir(&app)?;
+    for e in AVATAR_EXTS {
+        let _ = fs::remove_file(base.join(format!("avatar.{e}")));
+    }
+    fs::write(base.join(format!("avatar.{ext}")), &bytes).map_err(io_err)?;
+    Ok(avatar_data_url(&ext, &bytes))
+}
+
+#[tauri::command]
+fn get_avatar(app: AppHandle) -> Res<Option<String>> {
+    let base = base_dir(&app)?;
+    for e in AVATAR_EXTS {
+        let p = base.join(format!("avatar.{e}"));
+        if p.is_file() {
+            if let Ok(b) = fs::read(&p) {
+                return Ok(Some(avatar_data_url(e, &b)));
+            }
+        }
+    }
+    Ok(None)
+}
+
+#[tauri::command]
+fn remove_avatar(app: AppHandle, state: State<'_, AppState>) -> Res<()> {
+    require_user(&state)?;
+    let base = base_dir(&app)?;
+    for e in AVATAR_EXTS {
+        let _ = fs::remove_file(base.join(format!("avatar.{e}")));
+    }
+    Ok(())
+}
+
+// ---------- Jugadores conectados (presencia vía Supabase) ----------
+async fn supabase_rpc(name: &str, body: serde_json::Value) -> Res<serde_json::Value> {
+    let url = format!("{}/rest/v1/rpc/{}", SUPABASE_URL.trim_end_matches('/'), name);
+    let resp = client()?
+        .post(&url)
+        .header("apikey", SUPABASE_KEY)
+        .header(reqwest::header::AUTHORIZATION, format!("Bearer {SUPABASE_KEY}"))
+        .header("Content-Type", "application/json")
+        .json(&body)
+        .timeout(Duration::from_secs(15))
+        .send()
+        .await
+        .map_err(net_err)?;
+    if resp.status().is_success() {
+        resp.json().await.map_err(net_err)
+    } else {
+        Err(AppError::new("RPC_FAILED", "No disponible."))
+    }
+}
+
+#[tauri::command]
+async fn heartbeat(state: State<'_, AppState>, sid: String) -> Res<()> {
+    if state.user.lock().unwrap().is_none() {
+        return Ok(());
+    }
+    let _ = supabase_rpc("heartbeat", serde_json::json!({ "sid": sid })).await;
+    Ok(())
+}
+
+#[tauri::command]
+async fn online_count() -> Res<u64> {
+    let v = supabase_rpc("online_count", serde_json::json!({})).await?;
+    Ok(v.as_u64().or_else(|| v.get(0).and_then(|x| x.as_u64())).unwrap_or(0))
+}
+
 // ---------- Utilidades del juego ----------
 fn dir_size(p: &Path) -> u64 {
     let mut total = 0u64;
@@ -1158,7 +1253,12 @@ fn main() {
             open_game_folder,
             verify_game,
             autostart_get,
-            autostart_set
+            autostart_set,
+            set_avatar,
+            get_avatar,
+            remove_avatar,
+            heartbeat,
+            online_count
         ])
         .run(tauri::generate_context!())
         .expect("error al iniciar STUDIO ECLIPSE");

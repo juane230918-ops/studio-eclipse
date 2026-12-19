@@ -211,6 +211,10 @@
             <div class="prof-since" id="profSince"></div>
           </div>
         </div>
+        <div class="action-row">
+          <button class="btn ghost sm" id="btnAvatar">Cambiar foto</button>
+          <button class="btn ghost sm hidden" id="btnAvatarRemove">Quitar foto</button>
+        </div>
       </div>
       <div class="card">
         <h3>Cambiar contraseña</h3>
@@ -253,6 +257,11 @@
   <div class="statusbar" id="statusbar">
     <span class="sb-dot" id="sbDot"></span>
     <span id="sbState">En línea</span>
+    <span class="sb-sep">·</span>
+    <span class="sb-players" id="sbPlayers" title="Jugadores conectados ahora">
+      <svg viewBox="0 0 16 16"><circle cx="6" cy="5.5" r="2.4"/><path d="M1.5 13c0-2.2 2-3.6 4.5-3.6s4.5 1.4 4.5 3.6"/><path d="M11 4.2a2.2 2.2 0 0 1 0 4.1M11.5 9.6c1.8.2 3 1.5 3 3.4"/></svg>
+      <b id="sbPlayersN">—</b>
+    </span>
     <span class="sb-sep">·</span>
     <span id="sbVersion">v1.0.0</span>
   </div>

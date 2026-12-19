@@ -14,6 +14,9 @@ let appVersion = '';    // versión del launcher
 let feedbackEnabled = false;
 let fbKind = 'bug';     // tipo de feedback seleccionado
 let fbShot = null;      // ruta de la captura adjunta (opcional)
+let hasAvatar = false;  // si el usuario tiene foto de perfil
+let presenceTimer = null;
+const sessionId = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'sid-' + Math.random().toString(36).slice(2) + Date.now();
 
 // ---------- Utilidades ----------
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -86,8 +89,9 @@ $('authForm').addEventListener('submit', async (e) => {
 });
 
 $('btnLogout').addEventListener('click', async () => {
+  stopPresence();
   await invoke('logout');
-  me = null; catalog = null;
+  me = null; catalog = null; hasAvatar = false;
   $('shell').classList.add('hidden');
   $('auth').classList.remove('hidden');
   $('auPass').value = ''; $('auPass2').value = ''; $('auEmail').value = ''; $('auUser').value = '';
@@ -98,9 +102,46 @@ function enterShell() {
   $('auth').classList.add('hidden');
   $('shell').classList.remove('hidden');
   $('pName').textContent = me;
-  $('avatar').textContent = me.charAt(0).toUpperCase();
+  applyAvatar(null); // letra por defecto hasta cargar la foto
   switchView('library');
   loadCatalog();
+  loadAvatar();
+  startPresence();
+}
+
+// ---------- Foto de perfil ----------
+function applyAvatar(dataUrl) {
+  hasAvatar = !!dataUrl;
+  const letter = (me || 'E').charAt(0).toUpperCase();
+  [['avatar'], ['profAvatar']].forEach(([id]) => {
+    const el = $(id);
+    if (!el) return;
+    if (dataUrl) { el.style.backgroundImage = `url("${dataUrl}")`; el.classList.add('has-img'); el.textContent = ''; }
+    else { el.style.backgroundImage = ''; el.classList.remove('has-img'); el.textContent = letter; }
+  });
+  const rm = $('btnAvatarRemove');
+  if (rm) rm.classList.toggle('hidden', !dataUrl);
+}
+async function loadAvatar() {
+  try { applyAvatar(await invoke('get_avatar')); } catch { /* ignore */ }
+}
+
+// ---------- Presencia (jugadores conectados) ----------
+async function pingPresence() {
+  try { await invoke('heartbeat', { sid: sessionId }); } catch { /* ignore */ }
+  try {
+    const n = await invoke('online_count');
+    $('sbPlayersN').textContent = n;
+    $('sbPlayers').classList.remove('hidden');
+  } catch { $('sbPlayersN').textContent = '—'; }
+}
+function startPresence() {
+  stopPresence();
+  pingPresence();
+  presenceTimer = setInterval(pingPresence, 30000);
+}
+function stopPresence() {
+  if (presenceTimer) { clearInterval(presenceTimer); presenceTimer = null; }
 }
 
 document.querySelectorAll('.nav-item').forEach((n) => n.addEventListener('click', () => switchView(n.dataset.view)));
@@ -388,7 +429,7 @@ async function loadProfile() {
     const p = await invoke('get_profile');
     const name = p.username || me || '—';
     $('profName').textContent = name;
-    $('profAvatar').textContent = name.charAt(0).toUpperCase();
+    if (!hasAvatar) $('profAvatar').textContent = name.charAt(0).toUpperCase();
     $('profMail').textContent = p.email || '(sesión no recordada en este equipo)';
     if (p.created_at) {
       const d = new Date(p.created_at);
@@ -396,6 +437,17 @@ async function loadProfile() {
     } else $('profSince').textContent = '';
   } catch { /* sin sesión */ }
 }
+
+$('btnAvatar').addEventListener('click', async () => {
+  const p = await pickPath({ multiple: false, directory: false, filters: [{ name: 'Imagen', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'] }] });
+  if (!p) return;
+  try { applyAvatar(await invoke('set_avatar', { path: p })); toast('Foto de perfil actualizada', 'ok'); }
+  catch (err) { toast(errMsg(err), 'err'); }
+});
+$('btnAvatarRemove').addEventListener('click', async () => {
+  try { await invoke('remove_avatar'); applyAvatar(null); toast('Foto quitada', 'ok'); }
+  catch (err) { toast(errMsg(err), 'err'); }
+});
 
 $('btnChangePw').addEventListener('click', async () => {
   const p1 = $('cpNew').value, p2 = $('cpNew2').value;

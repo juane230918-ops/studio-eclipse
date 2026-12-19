@@ -3531,6 +3531,7 @@ name = "studio-eclipse"
 version = "1.0.0"
 dependencies = [
  "aes-gcm",
+ "base64 0.22.1",
  "ed25519-dalek",
  "futures-util",
  "getrandom 0.2.17",

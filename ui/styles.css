@@ -407,3 +407,11 @@ button.profile .pstatus { color: var(--gold); }
 .cl-item:first-child { border-top: 0; padding-top: 0; }
 .cl-title { font-weight: 600; font-size: 13.5px; color: var(--text); }
 .cl-body { color: #c6bca8; font-size: 13px; line-height: 1.55; margin-top: 3px; white-space: pre-wrap; }
+
+/* ---------- Foto de perfil ---------- */
+.avatar.has-img { background: #0c0a07 center/cover no-repeat; color: transparent; }
+
+/* ---------- Contador de jugadores conectados ---------- */
+.sb-players { display: inline-flex; align-items: center; gap: 5px; }
+.sb-players svg { width: 13px; height: 13px; stroke: var(--gold); stroke-width: 1.2; fill: none; stroke-linecap: round; stroke-linejoin: round; opacity: .9; }
+.sb-players b { color: #cabfa8; font-weight: 600; font-variant-numeric: tabular-nums; }
