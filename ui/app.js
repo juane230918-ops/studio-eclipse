@@ -151,14 +151,28 @@ async function pingPresence() {
   if (cv && !cv.classList.contains('hidden')) loadOnlineList();
 }
 
+function isStaff() { return isOwner() || perms.can_stats || perms.can_news || perms.can_moderate; }
 async function loadOnlineList() {
   const box = $('onlineList');
   try {
-    const names = await invoke('online_list');
-    $('comCount').textContent = names.length;
-    if (!names.length) { box.innerHTML = '<span class="muted">No hay nadie conectado ahora mismo.</span>'; return; }
-    box.innerHTML = names.map((n) =>
-      `<div class="online-row${(isAdminAccount || adminUnlocked) ? ' clickable' : ''}" data-name="${esc(n)}"><span class="online-dot"></span><span class="online-name">${esc(n)}</span></div>`).join('');
+    const staff = isStaff();
+    // El staff ve nombres reales (incluso de quienes ocultan su perfil); los demás, anónimos.
+    let items; // [{name, hidden}]
+    if (staff) {
+      const rows = await invoke('online_list_admin');
+      items = (Array.isArray(rows) ? rows : []).map((r) => ({ name: r.name || 'Jugador', hidden: !!r.hidden }));
+    } else {
+      const names = await invoke('online_list');
+      items = (names || []).map((n) => ({ name: n, hidden: false }));
+    }
+    $('comCount').textContent = items.length;
+    if (!items.length) { box.innerHTML = '<span class="muted">No hay nadie conectado ahora mismo.</span>'; return; }
+    const canClick = isOwner() || adminUnlocked || perms.can_stats;
+    box.innerHTML = items.map((it) =>
+      `<div class="online-row${canClick ? ' clickable' : ''}" data-name="${esc(it.name)}">
+        <span class="online-dot"></span><span class="online-name">${esc(it.name)}</span>
+        ${it.hidden ? '<span class="online-hidden">oculto</span>' : ''}
+      </div>`).join('');
   } catch {
     box.innerHTML = '<span class="muted">No se pudo cargar la lista.</span>';
   }
@@ -339,7 +353,7 @@ function renderNews() {
   const annCards = anns.map((a) => `<article class="news-card">
     <div class="nc-top">
       <div class="nc-date">${a.created_at ? esc(fmtDate(a.created_at)) : ''}</div>
-      ${canEditNews ? `<button class="nc-del" data-ann="${a.id}" title="Borrar">×</button>` : ''}
+      ${canEditNews ? `<span class="nc-actions"><button class="nc-edit" data-edit="${a.id}" title="Editar">✎</button><button class="nc-del" data-ann="${a.id}" title="Borrar">×</button></span>` : ''}
     </div>
     <div class="nc-title">${esc(a.title)}</div>
     ${a.body ? `<div class="nc-body">${esc(a.body)}</div>` : ''}
@@ -357,27 +371,45 @@ function renderNews() {
   const total = anns.length + news.length;
   if (total) { $('newsBadge').textContent = total; $('newsBadge').classList.remove('hidden'); }
 }
-// Publicar / borrar noticias
-$('btnNewsAdd').addEventListener('click', () => { $('newsComposer').classList.toggle('hidden'); $('ncTitle').focus(); });
-$('btnNewsCancel').addEventListener('click', () => { $('newsComposer').classList.add('hidden'); $('ncTitle').value = ''; $('ncBody').value = ''; });
+// Publicar / editar / borrar noticias
+let editingAnnId = null;
+function openComposer(ann) {
+  editingAnnId = ann ? ann.id : null;
+  $('ncTitle').value = ann ? ann.title : '';
+  $('ncBody').value = ann && ann.body ? ann.body : '';
+  $('btnNewsPublish').textContent = ann ? 'Guardar cambios' : 'Publicar';
+  $('newsComposer').classList.remove('hidden');
+  $('ncTitle').focus();
+}
+$('btnNewsAdd').addEventListener('click', () => { if ($('newsComposer').classList.contains('hidden')) openComposer(null); else $('newsComposer').classList.add('hidden'); });
+$('btnNewsCancel').addEventListener('click', () => { $('newsComposer').classList.add('hidden'); editingAnnId = null; $('ncTitle').value = ''; $('ncBody').value = ''; });
 $('btnNewsPublish').addEventListener('click', async () => {
   const title = $('ncTitle').value.trim(), body = $('ncBody').value.trim();
   if (!title) return setStatus($('ncStatus'), 'err', 'Ponle un título.');
-  setStatus($('ncStatus'), 'busy', 'Publicando…');
+  setStatus($('ncStatus'), 'busy', 'Guardando…');
   try {
-    await invoke('post_announcement', { title, body });
+    if (editingAnnId) await invoke('edit_announcement', { id: Number(editingAnnId), title, body });
+    else await invoke('post_announcement', { title, body });
+    editingAnnId = null;
     $('ncTitle').value = ''; $('ncBody').value = ''; $('newsComposer').classList.add('hidden');
     setStatus($('ncStatus'), '', '');
-    toast('Noticia publicada', 'ok');
+    toast('Noticia guardada', 'ok');
     loadAnnouncements();
   } catch (err) { setStatus($('ncStatus'), 'err', errMsg(err)); }
 });
 $('newsList').addEventListener('click', async (e) => {
   const del = e.target.closest('button[data-ann]');
-  if (!del) return;
-  if (!confirm('¿Borrar esta noticia?')) return;
-  try { await invoke('delete_announcement', { id: Number(del.dataset.ann) }); loadAnnouncements(); }
-  catch (err) { toast(errMsg(err), 'err'); }
+  const edit = e.target.closest('button[data-edit]');
+  if (edit) {
+    const a = (announcements || []).find((x) => String(x.id) === edit.dataset.edit);
+    if (a) openComposer(a);
+    return;
+  }
+  if (del) {
+    if (!confirm('¿Borrar esta noticia?')) return;
+    try { await invoke('delete_announcement', { id: Number(del.dataset.ann) }); loadAnnouncements(); }
+    catch (err) { toast(errMsg(err), 'err'); }
+  }
 });
 
 const setLib = (k, t) => setStatus($('libStatus'), k, t);
@@ -785,6 +817,24 @@ async function loadProfile() {
   } catch { /* sin sesión */ }
   loadStats();
 }
+
+$('btnChangeUser').addEventListener('click', async () => {
+  const n = $('unNew').value.trim();
+  if (!n) return setStatus($('unStatus'), 'err', 'Escribe el nuevo nombre.');
+  $('btnChangeUser').disabled = true;
+  setStatus($('unStatus'), 'busy', 'Guardando…');
+  try {
+    const nn = await invoke('change_username', { newUsername: n });
+    me = nn;
+    $('unNew').value = '';
+    $('profName').textContent = nn;
+    $('pName').textContent = nn;
+    if (!hasAvatar) applyAvatar(null);
+    setStatus($('unStatus'), 'ok', 'Nombre actualizado.');
+    toast('Nombre cambiado a ' + nn, 'ok');
+  } catch (err) { setStatus($('unStatus'), 'err', errMsg(err)); }
+  finally { $('btnChangeUser').disabled = false; }
+});
 
 async function loadStats() {
   try {

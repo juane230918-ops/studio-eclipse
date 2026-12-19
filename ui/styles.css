@@ -566,3 +566,11 @@ button.profile .pstatus { color: var(--gold); }
 .dm-panel { position: relative; }
 .dm-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
 .dm-head b { color: var(--gold); font-size: 16px; }
+
+/* ---------- Conectados: etiqueta "oculto" (vista staff) ---------- */
+.online-hidden { font-size: 11px; color: #9a8f78; background: rgba(255,255,255,.06); padding: 1px 7px; border-radius: 999px; }
+
+/* ---------- Noticias: acciones editar/borrar ---------- */
+.nc-actions { display: inline-flex; gap: 6px; }
+.nc-edit { background: none; border: none; color: #9a8f78; font-size: 14px; cursor: pointer; }
+.nc-edit:hover { color: var(--gold); }

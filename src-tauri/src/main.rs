@@ -1095,6 +1095,12 @@ async fn delete_announcement(app: AppHandle, state: State<'_, AppState>, id: i64
     supabase_rpc_user(&access, "delete_announcement", serde_json::json!({ "p_id": id })).await?;
     Ok(())
 }
+#[tauri::command]
+async fn edit_announcement(app: AppHandle, state: State<'_, AppState>, id: i64, title: String, body: String) -> Res<()> {
+    let access = user_access(&app, &state).await?;
+    supabase_rpc_user(&access, "edit_announcement", serde_json::json!({ "p_id": id, "p_title": title, "p_body": body })).await?;
+    Ok(())
+}
 
 // ---------- Comandos: social (amigos, chat privado, chat global) ----------
 #[tauri::command]
@@ -1175,6 +1181,42 @@ async fn change_password(app: AppHandle, state: State<'_, AppState>, new_passwor
         let raw = v.get("msg").or_else(|| v.get("message")).or_else(|| v.get("error_description")).and_then(|x| x.as_str()).unwrap_or("No se pudo cambiar la contraseña.");
         Err(auth_error(400, raw))
     }
+}
+
+#[tauri::command]
+async fn change_username(app: AppHandle, state: State<'_, AppState>, new_username: String) -> Res<String> {
+    require_user(&state)?;
+    let uname = new_username.trim().to_string();
+    if uname.chars().count() < 3 || uname.chars().count() > 20 || !uname.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '-') {
+        return Err(AppError::new("BAD_USERNAME", "El nombre debe tener entre 3 y 20 caracteres (letras, números, _ o -)."));
+    }
+    let access = user_access(&app, &state).await?;
+    // 1) Actualiza el nombre en la base de datos (controla que no esté cogido).
+    let r = supabase_rpc_user(&access, "set_username", serde_json::json!({ "p_new": uname })).await?;
+    if let Some(msg) = r.as_str() {
+        if msg != "ok" {
+            return Err(AppError::new("USERNAME_TAKEN", msg));
+        }
+    }
+    // 2) Actualiza los metadatos de la cuenta (para que al volver a entrar salga el nuevo nombre).
+    let url = format!("{}/auth/v1/user", SUPABASE_URL.trim_end_matches('/'));
+    let _ = client()?
+        .put(&url)
+        .header("apikey", SUPABASE_KEY)
+        .header(reqwest::header::AUTHORIZATION, format!("Bearer {access}"))
+        .json(&serde_json::json!({ "data": { "username": uname } }))
+        .timeout(Duration::from_secs(30))
+        .send()
+        .await;
+    // 3) Actualiza el estado local y la sesión recordada.
+    *state.user.lock().unwrap() = Some(uname.clone());
+    let base = base_dir(&app)?;
+    let mut s: Session = read_json(&base.join("session.json")).unwrap_or_default();
+    if s.username.is_some() {
+        s.username = Some(uname.clone());
+        let _ = write_json(&base.join("session.json"), &s);
+    }
+    Ok(uname)
 }
 
 #[tauri::command]
@@ -1296,9 +1338,9 @@ async fn heartbeat(state: State<'_, AppState>, sid: String, public: bool) -> Res
         Some(n) => n,
         None => return Ok(()),
     };
-    // Si el perfil no es público, se cuenta en el total pero sin mostrar el nombre.
-    let name = if public { serde_json::Value::String(user) } else { serde_json::Value::Null };
-    let _ = supabase_rpc("heartbeat", serde_json::json!({ "sid": sid, "name": name })).await;
+    // Siempre se guarda el nombre real + si el perfil es público. Los jugadores ven
+    // "Jugador anónimo" para los no públicos; el staff ve el nombre real igualmente.
+    let _ = supabase_rpc("heartbeat", serde_json::json!({ "sid": sid, "name": user, "is_public": public })).await;
     Ok(())
 }
 
@@ -1321,6 +1363,13 @@ async fn online_list() -> Res<Vec<String>> {
         })
         .unwrap_or_default();
     Ok(names)
+}
+
+// Conectados con nombre real (solo staff): incluye a quienes ocultan su perfil.
+#[tauri::command]
+async fn online_list_admin(app: AppHandle, state: State<'_, AppState>) -> Res<serde_json::Value> {
+    let access = user_access(&app, &state).await?;
+    supabase_rpc_user(&access, "online_list_admin", serde_json::json!({})).await
 }
 
 // Estadísticas de juego del usuario actual.
@@ -1568,6 +1617,9 @@ fn main() {
             get_announcements,
             post_announcement,
             delete_announcement,
+            edit_announcement,
+            change_username,
+            online_list_admin,
             friend_request,
             friend_respond,
             my_friends,
