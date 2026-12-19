@@ -18,6 +18,10 @@
 <header class="titlebar" data-tauri-drag-region>
   <div class="tb-brand" data-tauri-drag-region>STUDIO <span>ECLIPSE</span></div>
   <div class="tb-actions">
+    <button id="bellBtn" class="bell-btn hidden" aria-label="Avisos" title="Avisos" data-i18n-title="Avisos">
+      <svg viewBox="0 0 16 16"><path d="M8 2a3.5 3.5 0 0 0-3.5 3.5c0 3-1.2 4-1.7 4.6-.2.2 0 .6.3.6h9.8c.3 0 .5-.4.3-.6-.5-.6-1.7-1.6-1.7-4.6A3.5 3.5 0 0 0 8 2z"/><path d="M6.5 12.5a1.5 1.5 0 0 0 3 0"/></svg>
+      <span class="bell-badge hidden" id="bellBadge"></span>
+    </button>
     <div class="lang-switch" id="langSwitch" title="Idioma / Language">
       <button class="lang-opt on" data-lang="es">ES</button>
       <button class="lang-opt" data-lang="en">EN</button>
@@ -27,6 +31,27 @@
     <button id="btnClose" class="tb-btn close" aria-label="Cerrar" data-i18n-aria="Cerrar"><svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6"/></svg></button>
   </div>
 </header>
+
+<!-- Panel de avisos (campana) -->
+<div class="bell-panel hidden" id="bellPanel">
+  <div class="bell-head" data-i18n="Avisos">Avisos</div>
+  <div id="bellList" class="bell-list"></div>
+</div>
+
+<!-- Bienvenida (primera vez) -->
+<div class="welcome-overlay hidden" id="welcomeOverlay">
+  <div class="welcome-box">
+    <div class="emblem" aria-hidden="true"></div>
+    <h2 class="welcome-title" data-i18n="¡Bienvenido a STUDIO ECLIPSE!">¡Bienvenido a STUDIO ECLIPSE!</h2>
+    <p class="welcome-sub" data-i18n="Gracias por unirte y apoyar el proyecto. Aquí tienes tu casa para jugar a ECLIPSE y estar al día.">Gracias por unirte y apoyar el proyecto. Aquí tienes tu casa para jugar a ECLIPSE y estar al día.</p>
+    <ul class="welcome-tips">
+      <li data-i18n="Instala y juega a ECLIPSE desde la Biblioteca.">Instala y juega a ECLIPSE desde la Biblioteca.</li>
+      <li data-i18n="Haz amigos y charla en la Comunidad.">Haz amigos y charla en la Comunidad.</li>
+      <li data-i18n="Gana logros y monedas, y gástalas en la Tienda.">Gana logros y monedas, y gástalas en la Tienda.</li>
+    </ul>
+    <button class="btn gold" id="btnWelcomeClose" data-i18n="¡Empezar!">¡Empezar!</button>
+  </div>
+</div>
 
 <!-- ======================= PANTALLA DE CUENTA ======================= -->
 <main id="auth" class="auth">
@@ -63,6 +88,7 @@
       <button class="nav-item on" data-view="library"><svg viewBox="0 0 16 16"><path d="M2 3h12v10H2z"/><path d="M2 6h12"/></svg><span data-i18n="Biblioteca">Biblioteca</span> <span class="dot-badge hidden" id="libBadge"></span></button>
       <button class="nav-item" data-view="news"><svg viewBox="0 0 16 16"><path d="M2 3h9v10H2z"/><path d="M11 6h3v5a2 2 0 0 1-3 0z"/><path d="M4 6h5M4 9h5"/></svg><span data-i18n="Noticias">Noticias</span> <span class="badge hidden" id="newsBadge"></span></button>
       <button class="nav-item" data-view="community"><svg viewBox="0 0 16 16"><circle cx="6" cy="6" r="2.1"/><path d="M1.5 13.5c0-2.3 2-3.8 4.5-3.8s4.5 1.5 4.5 3.8"/><path d="M11 4.3a2.1 2.1 0 0 1 0 4M12 10c1.8.2 3 1.6 3 3.5"/></svg><span data-i18n="Comunidad">Comunidad</span></button>
+      <button class="nav-item" data-view="shop"><svg viewBox="0 0 16 16"><path d="M3 5h10l-.8 7.5a1 1 0 0 1-1 .9H4.8a1 1 0 0 1-1-.9z"/><path d="M5.5 5V4a2.5 2.5 0 0 1 5 0v1"/></svg><span data-i18n="Tienda">Tienda</span></button>
       <button class="nav-item" data-view="feedback"><svg viewBox="0 0 16 16"><path d="M2 3h12v8H6l-3 3V11H2z"/><path d="M5 6h6M5 8h4"/></svg><span data-i18n="Feedback">Feedback</span></button>
       <button class="nav-item" data-view="settings"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M12.6 3.4l-1.4 1.4M4.8 11.2l-1.4 1.4"/></svg><span data-i18n="Ajustes">Ajustes</span></button>
       <button class="nav-item" data-view="admin"><svg viewBox="0 0 16 16"><path d="M8 2l5 2v4c0 3-2 5-5 6-3-1-5-3-5-6V4z"/></svg><span data-i18n="Administración">Administración</span></button>
@@ -199,6 +225,25 @@
           <button class="btn gold sm" id="btnDmSend" data-i18n="Enviar">Enviar</button>
         </div>
       </div>
+    </section>
+
+    <!-- TIENDA -->
+    <section class="view hidden" data-view="shop">
+      <div class="view-head"><h2 data-i18n="Tienda">Tienda</h2>
+        <span class="coins-pill"><span class="coin">◉</span> <b id="shopCoins">0</b></span>
+      </div>
+      <div class="card">
+        <p class="muted" data-i18n="Gana monedas desbloqueando logros y gástalas en cosméticos. El color de nombre se ve en el chat y en Conectados.">Gana monedas desbloqueando logros y gástalas en cosméticos. El color de nombre se ve en el chat y en Conectados.</p>
+      </div>
+      <div class="card">
+        <h3 data-i18n="Color de nombre">Color de nombre</h3>
+        <div class="shop-grid" id="shopColors"></div>
+      </div>
+      <div class="card">
+        <h3 data-i18n="Marcos de avatar">Marcos de avatar</h3>
+        <div class="shop-grid" id="shopFrames"></div>
+      </div>
+      <div class="status" id="shopStatus"><span class="dot"></span><span class="text"></span></div>
     </section>
 
     <!-- FEEDBACK -->
@@ -347,6 +392,13 @@
         </div>
       </div>
       <div class="card">
+        <div class="ach-head">
+          <h3 data-i18n="Logros">Logros</h3>
+          <span class="coins-pill"><span class="coin">◉</span> <b id="profCoins">0</b> <span class="coins-lbl" data-i18n="monedas">monedas</span></span>
+        </div>
+        <div id="achList" class="ach-grid"><span class="muted" data-i18n="Cargando…">Cargando…</span></div>
+      </div>
+      <div class="card">
         <h3 data-i18n="Cambiar nombre de usuario">Cambiar nombre de usuario</h3>
         <div class="field-row">
           <input id="unNew" class="in" placeholder="Nuevo nombre de usuario" data-i18n-ph="Nuevo nombre de usuario" maxlength="20">
@@ -389,6 +441,10 @@
         <label class="toggle-row">
           <span><b data-i18n="Perfil público">Perfil público</b><small data-i18n="Muestra tu nombre en &quot;Conectados&quot; de la Comunidad. Si lo apagas, sigues contando pero sin aparecer por nombre.">Muestra tu nombre en "Conectados" de la Comunidad. Si lo apagas, sigues contando pero sin aparecer por nombre.</small></span>
           <input type="checkbox" id="setPublic" class="switch">
+        </label>
+        <label class="toggle-row">
+          <span><b data-i18n="Minimizar a la bandeja">Minimizar a la bandeja</b><small data-i18n="Al cerrar la ventana, STUDIO ECLIPSE sigue abierto en la bandeja del sistema (junto al reloj). Para salir del todo, usa el menú de la bandeja.">Al cerrar la ventana, STUDIO ECLIPSE sigue abierto en la bandeja del sistema (junto al reloj). Para salir del todo, usa el menú de la bandeja.</small></span>
+          <input type="checkbox" id="setTray" class="switch">
         </label>
       </div>
       <div class="card">

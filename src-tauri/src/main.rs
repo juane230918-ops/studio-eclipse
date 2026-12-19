@@ -13,8 +13,10 @@ use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::io::AsyncWriteExt;
 
@@ -150,6 +152,8 @@ struct AppState {
     user: Mutex<Option<String>>,
     admin_account: Mutex<bool>, // true si la cuenta con sesión es la cuenta administradora
     token: Mutex<Option<(String, u64)>>, // token de acceso cacheado (valor, caduca_en_epoch)
+    in_game: Arc<AtomicBool>, // true mientras ECLIPSE está en ejecución ("jugando ahora")
+    tray_on: AtomicBool, // true = al cerrar la ventana, se minimiza a la bandeja en vez de salir
 }
 
 // ---------- Cuentas online (Supabase) ----------
@@ -810,6 +814,10 @@ fn play_game(app: AppHandle, state: State<'_, AppState>) -> Res<()> {
         .spawn()
         .map_err(|e| AppError::new("LAUNCH_FAILED", format!("No se pudo iniciar ECLIPSE: {e}")))?;
 
+    // "Jugando ahora": marca presencia en juego mientras el proceso esté vivo.
+    state.in_game.store(true, Ordering::SeqCst);
+    let in_game = state.in_game.clone();
+
     // Estadísticas: cuenta la partida al lanzar y suma el tiempo jugado al cerrar el juego.
     if let Some(name) = state.user.lock().unwrap().clone() {
         let n_inc = name.clone();
@@ -825,9 +833,21 @@ fn play_game(app: AppHandle, state: State<'_, AppState>) -> Res<()> {
             })
             .await
             .unwrap_or(0);
+            in_game.store(false, Ordering::SeqCst); // el juego se cerró
             if secs > 0 {
                 let _ = supabase_rpc("add_playtime", serde_json::json!({ "p_name": name, "secs": secs })).await;
             }
+        });
+    } else {
+        // Sin sesión no debería ocurrir (require_user), pero por si acaso: espera y apaga el flag.
+        let in_game = state.in_game.clone();
+        tauri::async_runtime::spawn(async move {
+            let _ = tauri::async_runtime::spawn_blocking(move || {
+                let mut c = child;
+                let _ = c.wait();
+            })
+            .await;
+            in_game.store(false, Ordering::SeqCst);
         });
     }
     Ok(())
@@ -1154,6 +1174,61 @@ async fn chat_ban(app: AppHandle, state: State<'_, AppState>, username: String, 
     Ok(())
 }
 
+// ---------- Comandos: progreso (logros, monedas, cosméticos) ----------
+// Progreso del jugador: monedas, logros desbloqueados, cosméticos y lo equipado.
+#[tauri::command]
+async fn my_progress(app: AppHandle, state: State<'_, AppState>) -> Res<serde_json::Value> {
+    let access = user_access(&app, &state).await?;
+    supabase_rpc_user(&access, "my_progress", serde_json::json!({})).await
+}
+// Desbloquea un logro (el servidor decide las monedas; ignora si ya lo tenía).
+#[tauri::command]
+async fn award_achievement(app: AppHandle, state: State<'_, AppState>, code: String) -> Res<serde_json::Value> {
+    let access = user_access(&app, &state).await?;
+    supabase_rpc_user(&access, "award_achievement", serde_json::json!({ "p_code": code })).await
+}
+// Compra un cosmético con monedas.
+#[tauri::command]
+async fn buy_cosmetic(app: AppHandle, state: State<'_, AppState>, code: String) -> Res<serde_json::Value> {
+    let access = user_access(&app, &state).await?;
+    supabase_rpc_user(&access, "buy_cosmetic", serde_json::json!({ "p_code": code })).await
+}
+// Equipa (o quita, con code vacío) un cosmético del tipo indicado.
+#[tauri::command]
+async fn equip_cosmetic(app: AppHandle, state: State<'_, AppState>, kind: String, code: String) -> Res<serde_json::Value> {
+    let access = user_access(&app, &state).await?;
+    supabase_rpc_user(&access, "equip_cosmetic", serde_json::json!({ "p_kind": kind, "p_code": code })).await
+}
+// Marca como leídos los DMs recibidos de un usuario.
+#[tauri::command]
+async fn dm_mark_read(app: AppHandle, state: State<'_, AppState>, with: String) -> Res<()> {
+    let access = user_access(&app, &state).await?;
+    supabase_rpc_user(&access, "dm_mark_read", serde_json::json!({ "p_with": with })).await?;
+    Ok(())
+}
+// Resumen de DMs sin leer (total y por remitente), para la campana de avisos.
+#[tauri::command]
+async fn unread_dms(app: AppHandle, state: State<'_, AppState>) -> Res<serde_json::Value> {
+    let access = user_access(&app, &state).await?;
+    supabase_rpc_user(&access, "unread_dms", serde_json::json!({})).await
+}
+
+// ---------- Bandeja del sistema ----------
+// El frontend sincroniza la preferencia "cerrar a la bandeja" (guardada en localStorage).
+#[tauri::command]
+fn tray_set(state: State<'_, AppState>, on: bool) {
+    state.tray_on.store(on, Ordering::SeqCst);
+}
+#[tauri::command]
+fn tray_get(state: State<'_, AppState>) -> bool {
+    state.tray_on.load(Ordering::SeqCst)
+}
+// Sale del todo (desde el botón "Salir" del launcher).
+#[tauri::command]
+fn quit_app(app: AppHandle) {
+    app.exit(0);
+}
+
 #[tauri::command]
 async fn change_password(app: AppHandle, state: State<'_, AppState>, new_password: String) -> Res<()> {
     require_user(&state)?;
@@ -1340,7 +1415,9 @@ async fn heartbeat(state: State<'_, AppState>, sid: String, public: bool) -> Res
     };
     // Siempre se guarda el nombre real + si el perfil es público. Los jugadores ven
     // "Jugador anónimo" para los no públicos; el staff ve el nombre real igualmente.
-    let _ = supabase_rpc("heartbeat", serde_json::json!({ "sid": sid, "name": user, "is_public": public })).await;
+    // "playing" indica si el jugador está dentro del juego ahora mismo.
+    let playing = state.in_game.load(Ordering::SeqCst);
+    let _ = supabase_rpc("heartbeat", serde_json::json!({ "sid": sid, "name": user, "is_public": public, "playing": playing })).await;
     Ok(())
 }
 
@@ -1350,19 +1427,10 @@ async fn online_count() -> Res<u64> {
     Ok(v.as_u64().or_else(|| v.get(0).and_then(|x| x.as_u64())).unwrap_or(0))
 }
 
-// Lista de nombres de quienes están conectados ahora mismo.
+// Lista de conectados ahora mismo: [{ name, playing, color }].
 #[tauri::command]
-async fn online_list() -> Res<Vec<String>> {
-    let v = supabase_rpc("online_list", serde_json::json!({})).await?;
-    let names = v
-        .as_array()
-        .map(|arr| {
-            arr.iter()
-                .filter_map(|x| x.as_str().map(String::from).or_else(|| x.get("name").and_then(|n| n.as_str()).map(String::from)))
-                .collect()
-        })
-        .unwrap_or_default();
-    Ok(names)
+async fn online_list() -> Res<serde_json::Value> {
+    supabase_rpc("online_list", serde_json::json!({})).await
 }
 
 // Conectados con nombre real (solo staff): incluye a quienes ocultan su perfil.
@@ -1558,6 +1626,40 @@ fn add_dir_to_zip<W: Write + std::io::Seek>(zw: &mut zip::ZipWriter<W>, root: &P
     Ok(())
 }
 
+// Crea el icono de la bandeja del sistema con menú (Abrir / Salir) y clic para mostrar.
+fn build_tray(app: &AppHandle) -> tauri::Result<()> {
+    let open = MenuItem::with_id(app, "tray_open", "Abrir STUDIO ECLIPSE", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "tray_quit", "Salir", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&open, &quit])?;
+    let mut builder = TrayIconBuilder::with_id("eclipse-tray")
+        .tooltip("STUDIO ECLIPSE")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            "tray_open" => show_main(app),
+            "tray_quit" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
+                show_main(tray.app_handle());
+            }
+        });
+    if let Some(icon) = app.default_window_icon() {
+        builder = builder.icon(icon.clone());
+    }
+    builder.build(app)?;
+    Ok(())
+}
+// Muestra y enfoca la ventana principal (desde la bandeja).
+fn show_main(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+    }
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -1576,6 +1678,22 @@ fn main() {
             user: Mutex::new(None),
             admin_account: Mutex::new(false),
             token: Mutex::new(None),
+            in_game: Arc::new(AtomicBool::new(false)),
+            tray_on: AtomicBool::new(true),
+        })
+        .setup(|app| {
+            build_tray(app.handle())?;
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            // Al cerrar la ventana: si la bandeja está activada, se oculta en vez de salir.
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                let state = window.state::<AppState>();
+                if state.tray_on.load(Ordering::SeqCst) {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
         })
         .invoke_handler(tauri::generate_handler![
             boot,
@@ -1629,6 +1747,15 @@ fn main() {
             community_history,
             community_delete,
             chat_ban,
+            my_progress,
+            award_achievement,
+            buy_cosmetic,
+            equip_cosmetic,
+            dm_mark_read,
+            unread_dms,
+            tray_set,
+            tray_get,
+            quit_app,
             open_discord,
             check_update
         ])

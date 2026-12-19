@@ -200,6 +200,46 @@ const EN = {
   // Barra inferior / otros
   'Jugadores conectados ahora': 'Players online now', 'Texto…': 'Text…',
   'Editar': 'Edit', 'Ejecutable': 'Executable',
+  // --- v1.0.8: campana, bienvenida, tienda, logros, cosméticos, bandeja ---
+  'Avisos': 'Notifications',
+  '¡Bienvenido a STUDIO ECLIPSE!': 'Welcome to STUDIO ECLIPSE!',
+  'Gracias por unirte y apoyar el proyecto. Aquí tienes tu casa para jugar a ECLIPSE y estar al día.': 'Thanks for joining and supporting the project. This is your home to play ECLIPSE and stay up to date.',
+  'Instala y juega a ECLIPSE desde la Biblioteca.': 'Install and play ECLIPSE from the Library.',
+  'Haz amigos y charla en la Comunidad.': 'Make friends and chat in the Community.',
+  'Gana logros y monedas, y gástalas en la Tienda.': 'Earn achievements and coins, and spend them in the Shop.',
+  '¡Empezar!': "Let's go!",
+  'Tienda': 'Shop',
+  'Gana monedas desbloqueando logros y gástalas en cosméticos. El color de nombre se ve en el chat y en Conectados.': 'Earn coins by unlocking achievements and spend them on cosmetics. Your name color shows in chat and Online.',
+  'Color de nombre': 'Name color', 'Marcos de avatar': 'Avatar frames',
+  'Logros': 'Achievements', 'monedas': 'coins',
+  'Minimizar a la bandeja': 'Minimize to tray',
+  'Al cerrar la ventana, STUDIO ECLIPSE sigue abierto en la bandeja del sistema (junto al reloj). Para salir del todo, usa el menú de la bandeja.': 'When you close the window, STUDIO ECLIPSE stays open in the system tray (next to the clock). To quit completely, use the tray menu.',
+  'Jugando ahora': 'Playing now',
+  '🏆 ¡Logro: {a}! +{c} monedas': '🏆 Achievement: {a}! +{c} coins',
+  '{a}/{b} logros': '{a}/{b} achievements',
+  'Equipar': 'Equip', 'Comprar': 'Buy', '¡Comprado!': 'Purchased!',
+  'No tienes monedas suficientes.': "You don't have enough coins.",
+  'Ya lo tienes.': 'You already have it.', 'No se pudo comprar.': "Couldn't buy it.",
+  '{n} solicitud(es) de amistad': '{n} friend request(s)',
+  '{n} mensaje(s) de {u}': '{n} message(s) from {u}',
+  '{n} noticia(s) nueva(s)': '{n} new post(s)',
+  'No tienes avisos.': 'You have no notifications.',
+  'Se minimizará a la bandeja al cerrar': 'It will minimize to the tray on close',
+  'Se cerrará del todo al cerrar la ventana': 'It will fully close when you close the window',
+  // logros (título / descripción)
+  'Bienvenido': 'Welcome', 'Instala ECLIPSE': 'Install ECLIPSE',
+  'Primer paso': 'First step', 'Juega por primera vez': 'Play for the first time',
+  'Explorador': 'Explorer', 'Juega 1 hora en total': 'Play 1 hour in total',
+  'Veterano': 'Veteran', 'Juega 5 horas en total': 'Play 5 hours in total',
+  'Constante': 'Steady', 'Juega 10 partidas': 'Play 10 sessions',
+  'Social': 'Social', 'Añade tu primer amigo': 'Add your first friend',
+  'Saludo': 'Hello', 'Escribe en el chat global': 'Write in the global chat',
+  'Cara visible': 'Visible face', 'Activa tu perfil público': 'Enable your public profile',
+  'Tu rostro': 'Your face', 'Pon una foto de perfil': 'Set a profile photo',
+  'Identidad': 'Identity', 'Cambia tu nombre de usuario': 'Change your username',
+  // cosméticos
+  'Dorado': 'Gold', 'Carmesí': 'Crimson', 'Azul': 'Azure', 'Esmeralda': 'Emerald', 'Violeta': 'Violet', 'Arcoíris': 'Rainbow',
+  'Aro dorado': 'Gold ring', 'Resplandor': 'Glow', 'Llamas': 'Flames', 'Aurora': 'Aurora',
 };
 function tr(s) { return (lang === 'en' && EN[s] != null) ? EN[s] : s; }
 function trf(s, vars) { let o = tr(s); for (const k in vars) o = o.split('{' + k + '}').join(vars[k]); return o; }
@@ -241,6 +281,7 @@ function relocalizeDynamic() {
     if (isOwner()) loadTeam();
     if (isOwner() || perms.can_stats) loadPlayerStats();
   }
+  renderCoins(); renderAchievements(); renderShop(); renderBell();
 }
 document.querySelectorAll('.lang-switch .lang-opt').forEach((b) => b.addEventListener('click', () => setLang(b.dataset.lang)));
 
@@ -299,6 +340,9 @@ $('btnLogout').addEventListener('click', async () => {
   stopPresence();
   await invoke('logout');
   me = null; catalog = null; hasAvatar = false; isAdminAccount = false;
+  progress = { coins: 0, name_color: null, avatar_frame: null, achievements: [], cosmetics: [] };
+  closeBell();
+  $('bellBtn').classList.add('hidden');
   $('shell').classList.add('hidden');
   $('auth').classList.remove('hidden');
   $('auPass').value = ''; $('auPass2').value = ''; $('auEmail').value = ''; $('auUser').value = '';
@@ -315,6 +359,11 @@ function enterShell() {
   loadAvatar();
   startPresence();
   refreshAdminStatus().then(loadAnnouncements);
+  $('bellBtn').classList.remove('hidden');
+  loadProgress();
+  loadNotifications();
+  syncTray();
+  maybeWelcome();
 }
 async function refreshAdminStatus() {
   try { isAdminAccount = await invoke('admin_status'); } catch { isAdminAccount = false; }
@@ -352,6 +401,8 @@ async function pingPresence() {
   // Si la vista Comunidad está abierta, refresca la lista de nombres
   const cv = document.querySelector('.view[data-view="community"]');
   if (cv && !cv.classList.contains('hidden')) loadOnlineList();
+  // Refresca la campana de avisos (solicitudes y DMs sin leer)
+  if (me) loadNotifications();
 }
 
 function isStaff() { return isOwner() || perms.can_stats || perms.can_news || perms.can_moderate; }
@@ -360,21 +411,20 @@ async function loadOnlineList() {
   try {
     const staff = isStaff();
     // El staff ve nombres reales (incluso de quienes ocultan su perfil); los demás, anónimos.
-    let items; // [{name, hidden}]
-    if (staff) {
-      const rows = await invoke('online_list_admin');
-      items = (Array.isArray(rows) ? rows : []).map((r) => ({ name: r.name || tr('Jugador'), hidden: !!r.hidden }));
-    } else {
-      const names = await invoke('online_list');
-      items = (names || []).map((n) => ({ name: n, hidden: false }));
-    }
+    let items; // [{name, hidden, playing, color}]
+    const rows = staff ? await invoke('online_list_admin') : await invoke('online_list');
+    items = (Array.isArray(rows) ? rows : []).map((r) =>
+      (typeof r === 'string')
+        ? { name: r, hidden: false, playing: false, color: null }
+        : { name: r.name || tr('Jugador'), hidden: !!r.hidden, playing: !!r.playing, color: r.color || null });
     $('comCount').textContent = items.length;
     if (!items.length) { box.innerHTML = `<span class="muted">${tr('No hay nadie conectado ahora mismo.')}</span>`; return; }
     const canClick = isOwner() || adminUnlocked || perms.can_stats;
     box.innerHTML = items.map((it) => {
       const disp = it.name === 'Jugador anónimo' ? tr('Jugador anónimo') : it.name;
       return `<div class="online-row${canClick ? ' clickable' : ''}" data-name="${esc(it.name)}">
-        <span class="online-dot"></span><span class="online-name">${esc(disp)}</span>
+        <span class="online-dot"></span>${colorSpan('online-name', disp, it.color)}
+        ${it.playing ? `<span class="playing-badge" title="${tr('Jugando ahora')}">🎮</span>` : ''}
         ${it.hidden ? `<span class="online-hidden">${tr('oculto')}</span>` : ''}
       </div>`;
     }).join('');
@@ -396,12 +446,13 @@ $('profileBtn').addEventListener('click', () => switchView('profile'));
 function switchView(view) {
   document.querySelectorAll('.nav-item').forEach((n) => n.classList.toggle('on', n.dataset.view === view));
   document.querySelectorAll('.content .view').forEach((v) => v.classList.toggle('hidden', v.dataset.view !== view));
-  if (view === 'news') { $('newsBadge').classList.add('hidden'); loadAnnouncements(); }
+  if (view === 'news') { $('newsBadge').classList.add('hidden'); markNewsSeen(); loadAnnouncements(); }
   if (view !== 'community') { stopComTimer(); closeDm(); }
-  if (view === 'profile') loadProfile();
+  if (view === 'profile') { loadProfile(); loadProgress(); }
   if (view === 'settings') loadSettings();
   if (view === 'community') enterCommunity();
   if (view === 'admin') enterAdmin();
+  if (view === 'shop') loadProgress();
 }
 // Al abrir Administración: el owner y los desarrolladores con permiso entran sin contraseña.
 function enterAdmin() {
@@ -656,6 +707,7 @@ async function installGame() {
     catalog = await invoke('get_catalog').catch(() => catalog);
     setLib('ok', tr('ECLIPSE está instalado y listo para jugar.'));
     toast(tr('ECLIPSE instalado y listo'), 'ok');
+    award('ach_install');
   } catch (err) {
     if (err && err.code === 'PAUSED') setLib('', tr('Descarga en pausa. Pulsa INSTALAR para reanudar.'));
     else setLib('err', errMsg(err));
@@ -670,7 +722,7 @@ async function installGame() {
 async function playGame() {
   $('btnAction').disabled = true;
   setLib('busy', tr('Iniciando ECLIPSE…'));
-  try { await invoke('play_game'); setLib('ok', tr('ECLIPSE en ejecución. ¡Disfruta!')); }
+  try { await invoke('play_game'); setLib('ok', tr('ECLIPSE en ejecución. ¡Disfruta!')); pingPresence(); award('ach_firstplay'); }
   catch (err) {
     if (err && err.code === 'NOT_INSTALLED') { catalog.installed = null; renderCatalog(); }
     setLib('err', errMsg(err));
@@ -798,8 +850,9 @@ async function loadFriends() {
       <button class="link danger" data-rej="${f.friendship_id}">${tr('Rechazar')}</button></div>`).join('')
     : `<span class="muted">${tr('No tienes solicitudes.')}</span>`;
   const rows = accepted.map((f) => {
-    const on = online.has(f.username);
+    const on = online.has(f.username) || f.playing;
     return `<div class="friend-row"><span class="online-dot${on ? '' : ' off'}"></span><span class="friend-name">${esc(f.username)}</span>
+      ${f.playing ? `<span class="playing-badge" title="${tr('Jugando ahora')}">🎮</span>` : ''}
       <button class="btn ghost sm" data-dm="${esc(f.other_id)}" data-dmname="${esc(f.username)}">${tr('Chat')}</button>
       <button class="link danger" data-del="${esc(f.username)}">${tr('Quitar')}</button></div>`;
   });
@@ -811,7 +864,12 @@ function refreshFriendBadge(n) {
   if (n === undefined) n = friendsCache.filter((f) => f.incoming && f.status === 'pending').length;
   $('friendBadge').classList.toggle('hidden', !n);
 }
-async function currentOnlineNames() { try { return new Set(await invoke('online_list')); } catch { return new Set(); } }
+async function currentOnlineNames() {
+  try {
+    const arr = await invoke('online_list');
+    return new Set((arr || []).map((o) => (typeof o === 'string' ? o : o.name)));
+  } catch { return new Set(); }
+}
 function friendIdOf(username) { const f = friendsCache.find((x) => x.username === username); return f ? f.friendship_id : 0; }
 $('btnFriendAdd').addEventListener('click', async () => {
   const u = $('friendUser').value.trim();
@@ -822,6 +880,7 @@ $('btnFriendAdd').addEventListener('click', async () => {
     if (typeof r === 'string' && r !== 'ok') { setStatus($('friendStatus'), 'err', r); return; }
     setStatus($('friendStatus'), 'ok', tr('Solicitud enviada.'));
     $('friendUser').value = '';
+    award('ach_friend');
     loadFriends();
   } catch (err) { setStatus($('friendStatus'), 'err', errMsg(err)); }
 });
@@ -847,7 +906,7 @@ function renderChatBox(box, rows, global) {
   const canMod = isOwner() || perms.can_moderate;
   box.innerHTML = rows.map((m) => {
     if (m.deleted) return `<div class="msg deleted"><i>${tr('mensaje borrado')}</i></div>`;
-    const who = global ? `<span class="msg-who">${esc(m.username || tr('Jugador'))}</span>` : '';
+    const who = global ? colorSpan('msg-who', m.username || tr('Jugador'), m.color) : '';
     const mod = (global && canMod) ? `<span class="msg-mod"><button data-delmsg="${m.id}" title="${tr('Borrar')}">×</button><button data-ban="${esc(m.username)}" title="${tr('Silenciar 10 min')}">🔇</button></span>` : '';
     return `<div class="msg${m.mine ? ' mine' : ''}">${who}<span class="msg-body">${esc(m.body)}</span>${mod}</div>`;
   }).join('') || `<span class="muted">${tr('Sé el primero en escribir.')}</span>`;
@@ -858,7 +917,7 @@ $('chatInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendC
 async function sendChat() {
   const t = $('chatInput').value.trim(); if (!t) return;
   $('chatInput').value = '';
-  try { await invoke('community_send', { body: t }); loadChat(); } catch (err) { toast(errMsg(err), 'err'); }
+  try { await invoke('community_send', { body: t }); loadChat(); award('ach_chat'); } catch (err) { toast(errMsg(err), 'err'); }
 }
 $('chatBox').addEventListener('click', async (e) => {
   const del = e.target.closest('button[data-delmsg]'); const ban = e.target.closest('button[data-ban]');
@@ -875,6 +934,8 @@ function openDm(id, name) {
   $('dmPanel').classList.remove('hidden');
   stopComTimer();
   loadDm();
+  // Marca como leídos los mensajes de este amigo y refresca la campana.
+  invoke('dm_mark_read', { with: id }).then(loadNotifications).catch(() => {});
   comTimer = setInterval(loadDm, 4000);
 }
 function closeDm() {
@@ -1042,6 +1103,7 @@ $('btnChangeUser').addEventListener('click', async () => {
     if (!hasAvatar) applyAvatar(null);
     setStatus($('unStatus'), 'ok', tr('Nombre actualizado.'));
     toast(trf('Nombre cambiado a {n}', { n: nn }), 'ok');
+    award('ach_name');
   } catch (err) { setStatus($('unStatus'), 'err', errMsg(err)); }
   finally { $('btnChangeUser').disabled = false; }
 });
@@ -1056,6 +1118,10 @@ async function loadStats() {
       const d = new Date(s.last_played);
       $('stLast').textContent = isNaN(d.getTime()) ? '—' : d.toLocaleDateString(dLocale(), { day: 'numeric', month: 'short', year: 'numeric' });
     } else $('stLast').textContent = tr('Nunca');
+    // Logros por tiempo de juego / partidas (el servidor ignora los ya desbloqueados).
+    if (secs >= 3600) award('ach_play1h');
+    if (secs >= 18000) award('ach_play5h');
+    if ((s.times_played || 0) >= 10) award('ach_times10');
   } catch {
     $('stHours').textContent = '—'; $('stTimes').textContent = '—'; $('stLast').textContent = '—';
   }
@@ -1064,7 +1130,7 @@ async function loadStats() {
 $('btnAvatar').addEventListener('click', async () => {
   const p = await pickPath({ multiple: false, directory: false, filters: [{ name: tr('Imagen') || 'Imagen', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'] }] });
   if (!p) return;
-  try { applyAvatar(await invoke('set_avatar', { path: p })); toast(tr('Foto de perfil actualizada'), 'ok'); }
+  try { applyAvatar(await invoke('set_avatar', { path: p })); applyCosmetics(); toast(tr('Foto de perfil actualizada'), 'ok'); award('ach_avatar'); }
   catch (err) { toast(errMsg(err), 'err'); }
 });
 $('btnAvatarRemove').addEventListener('click', async () => {
@@ -1091,12 +1157,14 @@ $('btnChangePw').addEventListener('click', async () => {
 async function loadSettings() {
   try { $('setAutostart').checked = await invoke('autostart_get'); } catch { /* ignore */ }
   $('setPublic').checked = isPublicProfile();
+  $('setTray').checked = localStorage.getItem('trayOnClose') !== '0';
   await refreshGameInfo();
 }
 $('setPublic').addEventListener('change', () => {
   const on = $('setPublic').checked;
   localStorage.setItem('publicProfile', on ? '1' : '0');
   toast(on ? tr('Aparecerás en Conectados') : tr('No aparecerás por nombre en Conectados'), 'ok');
+  if (on) award('ach_public');
   pingPresence();
 });
 async function refreshGameInfo() {
@@ -1176,5 +1244,261 @@ async function boot() {
   // Auto-actualización del launcher: si hay versión nueva, se instala y reinicia solo.
   invoke('check_update').catch(() => {});
 }
+// ======================= PROGRESO: LOGROS, MONEDAS, TIENDA =======================
+let progress = { coins: 0, name_color: null, avatar_frame: null, achievements: [], cosmetics: [] };
+
+// Catálogo de logros (los textos se traducen; las monedas las decide el servidor).
+const ACHS = [
+  { code: 'ach_install',   icon: '📥', coins: 50 },
+  { code: 'ach_firstplay', icon: '🎮', coins: 50 },
+  { code: 'ach_play1h',    icon: '⏱️', coins: 100 },
+  { code: 'ach_play5h',    icon: '🏆', coins: 250 },
+  { code: 'ach_times10',   icon: '🔥', coins: 150 },
+  { code: 'ach_friend',    icon: '🤝', coins: 50 },
+  { code: 'ach_chat',      icon: '💬', coins: 30 },
+  { code: 'ach_public',    icon: '👤', coins: 20 },
+  { code: 'ach_avatar',    icon: '🖼️', coins: 40 },
+  { code: 'ach_name',      icon: '✏️', coins: 30 },
+];
+const ACH_TEXT = {
+  ach_install:   { t: 'Bienvenido', d: 'Instala ECLIPSE' },
+  ach_firstplay: { t: 'Primer paso', d: 'Juega por primera vez' },
+  ach_play1h:    { t: 'Explorador', d: 'Juega 1 hora en total' },
+  ach_play5h:    { t: 'Veterano', d: 'Juega 5 horas en total' },
+  ach_times10:   { t: 'Constante', d: 'Juega 10 partidas' },
+  ach_friend:    { t: 'Social', d: 'Añade tu primer amigo' },
+  ach_chat:      { t: 'Saludo', d: 'Escribe en el chat global' },
+  ach_public:    { t: 'Cara visible', d: 'Activa tu perfil público' },
+  ach_avatar:    { t: 'Tu rostro', d: 'Pon una foto de perfil' },
+  ach_name:      { t: 'Identidad', d: 'Cambia tu nombre de usuario' },
+};
+// Catálogo de cosméticos (precio y valor coinciden con cosmetic_defs en Supabase).
+const COSMETICS = {
+  nc_gold:    { kind: 'name_color', price: 200, value: '#e8c879' },
+  nc_crimson: { kind: 'name_color', price: 200, value: '#e24b4b' },
+  nc_azure:   { kind: 'name_color', price: 200, value: '#4ba3e2' },
+  nc_emerald: { kind: 'name_color', price: 250, value: '#49c57e' },
+  nc_violet:  { kind: 'name_color', price: 250, value: '#a06cf0' },
+  nc_rainbow: { kind: 'name_color', price: 800, value: 'rainbow' },
+  af_gold:    { kind: 'avatar_frame', price: 300, value: 'gold' },
+  af_glow:    { kind: 'avatar_frame', price: 400, value: 'glow' },
+  af_flames:  { kind: 'avatar_frame', price: 700, value: 'flames' },
+  af_aurora:  { kind: 'avatar_frame', price: 900, value: 'aurora' },
+};
+const COSMETIC_TEXT = {
+  nc_gold: 'Dorado', nc_crimson: 'Carmesí', nc_azure: 'Azul', nc_emerald: 'Esmeralda', nc_violet: 'Violeta', nc_rainbow: 'Arcoíris',
+  af_gold: 'Aro dorado', af_glow: 'Resplandor', af_flames: 'Llamas', af_aurora: 'Aurora',
+};
+
+// Span con color de nombre: hex -> estilo; token (rainbow…) -> clase nc-<token>.
+function colorSpan(cls, text, color) {
+  let extra = '', style = '';
+  if (color) {
+    if (String(color).charAt(0) === '#') style = ` style="color:${esc(color)}"`;
+    else extra = ' nc-' + String(color).replace(/[^a-z0-9]/gi, '');
+  }
+  return `<span class="${cls}${extra}"${style}>${esc(text)}</span>`;
+}
+
+async function loadProgress() {
+  if (!invoke) return;
+  try {
+    const p = await invoke('my_progress');
+    progress = {
+      coins: p.coins || 0,
+      name_color: p.name_color || null,
+      avatar_frame: p.avatar_frame || null,
+      achievements: Array.isArray(p.achievements) ? p.achievements : [],
+      cosmetics: Array.isArray(p.cosmetics) ? p.cosmetics : [],
+    };
+  } catch { /* sin "recordar sesión" no hay JWT: progreso en blanco */ }
+  applyCosmetics(); renderCoins(); renderAchievements(); renderShop();
+}
+
+// Desbloquea un logro (idempotente en el servidor). Avisa con un toast y suma monedas.
+async function award(code) {
+  if (!invoke) return;
+  if (progress.achievements && progress.achievements.includes(code)) return;
+  try {
+    const r = await invoke('award_achievement', { code });
+    if (r && r.granted) {
+      if (!progress.achievements) progress.achievements = [];
+      progress.achievements.push(code);
+      if (typeof r.coins === 'number') progress.coins = r.coins;
+      const t = ACH_TEXT[code] ? tr(ACH_TEXT[code].t) : code;
+      toast(trf('🏆 ¡Logro: {a}! +{c} monedas', { a: t, c: r.awarded || 0 }), 'ok');
+      renderCoins(); renderAchievements(); renderShop();
+    }
+  } catch { /* sin JWT: se ignora */ }
+}
+
+function renderCoins() {
+  const c = progress.coins || 0;
+  if ($('profCoins')) $('profCoins').textContent = c;
+  if ($('shopCoins')) $('shopCoins').textContent = c;
+}
+
+function renderAchievements() {
+  const box = $('achList'); if (!box) return;
+  const have = new Set(progress.achievements || []);
+  const got = ACHS.filter((a) => have.has(a.code)).length;
+  box.innerHTML = ACHS.map((a) => {
+    const unlocked = have.has(a.code);
+    const txt = ACH_TEXT[a.code] || { t: a.code, d: '' };
+    return `<div class="ach${unlocked ? ' on' : ''}">
+      <div class="ach-ico">${a.icon}</div>
+      <div class="ach-info"><div class="ach-t">${esc(tr(txt.t))}</div><div class="ach-d">${esc(tr(txt.d))}</div></div>
+      <div class="ach-reward">${unlocked ? '✓' : '+' + a.coins}</div>
+    </div>`;
+  }).join('') + `<div class="ach-count">${trf('{a}/{b} logros', { a: got, b: ACHS.length })}</div>`;
+}
+
+function renderShop() {
+  const colors = $('shopColors'); const frames = $('shopFrames');
+  if (!colors || !frames) return;
+  const owned = new Set(progress.cosmetics || []);
+  const item = (code) => {
+    const c = COSMETICS[code]; const name = tr(COSMETIC_TEXT[code] || code);
+    const isOwned = owned.has(code);
+    const equipped = (c.kind === 'name_color' ? progress.name_color : progress.avatar_frame) === code;
+    const preview = c.kind === 'name_color'
+      ? colorSpan('shop-name', 'ECLIPSE', c.value)
+      : `<span class="avatar sm frame-${c.value}">E</span>`;
+    let btn;
+    if (equipped) btn = `<button class="btn ghost sm" data-unequip="${c.kind}">${tr('Quitar')}</button>`;
+    else if (isOwned) btn = `<button class="btn gold sm" data-equip="${code}" data-kind="${c.kind}">${tr('Equipar')}</button>`;
+    else btn = `<button class="btn gold sm" data-buy="${code}">${tr('Comprar')} · ${c.price} ◉</button>`;
+    return `<div class="shop-item${equipped ? ' equipped' : ''}">
+      <div class="shop-preview">${preview}</div>
+      <div class="shop-name-lbl">${esc(name)}</div>
+      ${btn}
+    </div>`;
+  };
+  colors.innerHTML = Object.keys(COSMETICS).filter((k) => COSMETICS[k].kind === 'name_color').map(item).join('');
+  frames.innerHTML = Object.keys(COSMETICS).filter((k) => COSMETICS[k].kind === 'avatar_frame').map(item).join('');
+}
+
+async function onShopClick(e) {
+  const buy = e.target.closest('[data-buy]'), eq = e.target.closest('[data-equip]'), un = e.target.closest('[data-unequip]');
+  if (!buy && !eq && !un) return;
+  setStatus($('shopStatus'), '', '');
+  try {
+    if (buy) {
+      const r = await invoke('buy_cosmetic', { code: buy.dataset.buy });
+      if (r && r.ok) {
+        progress.coins = r.coins;
+        if (!progress.cosmetics) progress.cosmetics = [];
+        progress.cosmetics.push(buy.dataset.buy);
+        toast(tr('¡Comprado!'), 'ok'); renderCoins(); renderShop();
+      } else {
+        const reason = r && r.reason;
+        setStatus($('shopStatus'), 'err', reason === 'coins' ? tr('No tienes monedas suficientes.') : reason === 'owned' ? tr('Ya lo tienes.') : tr('No se pudo comprar.'));
+      }
+      return;
+    }
+    if (eq) {
+      const r = await invoke('equip_cosmetic', { kind: eq.dataset.kind, code: eq.dataset.equip });
+      if (r && r.ok) { if (eq.dataset.kind === 'name_color') progress.name_color = eq.dataset.equip; else progress.avatar_frame = eq.dataset.equip; applyCosmetics(); renderShop(); }
+      return;
+    }
+    if (un) {
+      const r = await invoke('equip_cosmetic', { kind: un.dataset.unequip, code: '' });
+      if (r && r.ok) { if (un.dataset.unequip === 'name_color') progress.name_color = null; else progress.avatar_frame = null; applyCosmetics(); renderShop(); }
+      return;
+    }
+  } catch (err) { setStatus($('shopStatus'), 'err', errMsg(err)); }
+}
+['shopColors', 'shopFrames'].forEach((id) => { const el = $(id); if (el) el.addEventListener('click', onShopClick); });
+
+// Aplica los cosméticos equipados a TU propia interfaz (nombre y avatar).
+const NC_CLASSES = ['nc-rainbow'];
+const FRAME_CLASSES = ['frame-gold', 'frame-glow', 'frame-flames', 'frame-aurora'];
+function applyCosmetics() {
+  const ncVal = progress.name_color ? (COSMETICS[progress.name_color] || {}).value : null;
+  ['pName', 'profName'].forEach((id) => {
+    const el = $(id); if (!el) return;
+    el.style.color = ''; NC_CLASSES.forEach((c) => el.classList.remove(c));
+    if (ncVal) { if (String(ncVal).charAt(0) === '#') el.style.color = ncVal; else el.classList.add('nc-' + ncVal); }
+  });
+  const frVal = progress.avatar_frame ? (COSMETICS[progress.avatar_frame] || {}).value : null;
+  ['avatar', 'profAvatar'].forEach((id) => {
+    const el = $(id); if (!el) return;
+    FRAME_CLASSES.forEach((c) => el.classList.remove(c));
+    if (frVal) el.classList.add('frame-' + frVal);
+  });
+}
+
+// ======================= CAMPANA DE AVISOS =======================
+let notif = { friendReqs: 0, dms: [], dmTotal: 0, news: 0 };
+async function loadNotifications() {
+  if (!invoke || !me) return;
+  try { const fr = await invoke('my_friends') || []; friendsCache = fr; notif.friendReqs = fr.filter((f) => f.incoming && f.status === 'pending').length; } catch { notif.friendReqs = 0; }
+  try { const u = await invoke('unread_dms'); notif.dmTotal = (u && u.total) || 0; notif.dms = (u && u.senders) || []; } catch { notif.dmTotal = 0; notif.dms = []; }
+  notif.news = newNewsCount();
+  renderBell();
+}
+function newNewsCount() {
+  const ids = (announcements || []).map((a) => Number(a.id)).filter((n) => !isNaN(n));
+  if (!ids.length) return 0;
+  const seen = Number(localStorage.getItem('seenAnnId') || 0);
+  return ids.filter((id) => id > seen).length;
+}
+function markNewsSeen() {
+  const ids = (announcements || []).map((a) => Number(a.id)).filter((n) => !isNaN(n));
+  if (ids.length) localStorage.setItem('seenAnnId', String(Math.max.apply(null, ids)));
+  notif.news = 0; renderBell();
+}
+function renderBell() {
+  const total = (notif.friendReqs || 0) + (notif.dmTotal || 0) + (notif.news || 0);
+  const b = $('bellBadge');
+  if (b) { if (total > 0) { b.textContent = total > 9 ? '9+' : total; b.classList.remove('hidden'); } else b.classList.add('hidden'); }
+  const list = $('bellList'); if (!list) return;
+  const rows = [];
+  if (notif.friendReqs > 0) rows.push(`<button class="bell-item" data-go="friends"><span class="bi-ico">🤝</span>${trf('{n} solicitud(es) de amistad', { n: notif.friendReqs })}</button>`);
+  (notif.dms || []).forEach((s) => rows.push(`<button class="bell-item" data-dm="${esc(s.id)}" data-dmname="${esc(s.username)}"><span class="bi-ico">✉️</span>${trf('{n} mensaje(s) de {u}', { n: s.n, u: s.username })}</button>`));
+  if (notif.news > 0) rows.push(`<button class="bell-item" data-go="news"><span class="bi-ico">📰</span>${trf('{n} noticia(s) nueva(s)', { n: notif.news })}</button>`);
+  list.innerHTML = rows.join('') || `<div class="bell-empty">${tr('No tienes avisos.')}</div>`;
+}
+function closeBell() { const p = $('bellPanel'); if (p) p.classList.add('hidden'); }
+$('bellBtn').addEventListener('click', (e) => {
+  e.stopPropagation();
+  const p = $('bellPanel');
+  if (p.classList.contains('hidden')) { loadNotifications(); p.classList.remove('hidden'); } else p.classList.add('hidden');
+});
+document.addEventListener('click', (e) => {
+  const p = $('bellPanel');
+  if (p && !p.classList.contains('hidden') && !p.contains(e.target) && !e.target.closest('#bellBtn')) p.classList.add('hidden');
+});
+$('bellList').addEventListener('click', (e) => {
+  const go = e.target.closest('[data-go]'), dm = e.target.closest('[data-dm]');
+  if (!go && !dm) return;
+  closeBell();
+  if (go) { if (go.dataset.go === 'news') switchView('news'); else { switchView('community'); comSwitch('friends'); } return; }
+  if (dm) { switchView('community'); comSwitch('friends'); openDm(dm.dataset.dm, dm.dataset.dmname); }
+});
+
+// ======================= BIENVENIDA (primera vez) =======================
+function maybeWelcome() {
+  if (localStorage.getItem('welcomed') === '1') return;
+  const o = $('welcomeOverlay'); if (o) o.classList.remove('hidden');
+}
+$('btnWelcomeClose').addEventListener('click', () => {
+  localStorage.setItem('welcomed', '1');
+  $('welcomeOverlay').classList.add('hidden');
+});
+
+// ======================= BANDEJA DEL SISTEMA =======================
+function syncTray() {
+  const on = localStorage.getItem('trayOnClose') !== '0'; // activado por defecto
+  if ($('setTray')) $('setTray').checked = on;
+  if (invoke) invoke('tray_set', { on }).catch(() => {});
+}
+$('setTray').addEventListener('change', () => {
+  const on = $('setTray').checked;
+  localStorage.setItem('trayOnClose', on ? '1' : '0');
+  if (invoke) invoke('tray_set', { on }).catch(() => {});
+  toast(on ? tr('Se minimizará a la bandeja al cerrar') : tr('Se cerrará del todo al cerrar la ventana'), 'ok');
+});
+
 applyLang();
 boot();
