@@ -127,8 +127,9 @@ async function loadAvatar() {
 }
 
 // ---------- Presencia (jugadores conectados) ----------
+function isPublicProfile() { return localStorage.getItem('publicProfile') !== '0'; } // público por defecto
 async function pingPresence() {
-  try { await invoke('heartbeat', { sid: sessionId }); } catch { /* ignore */ }
+  try { await invoke('heartbeat', { sid: sessionId, public: isPublicProfile() }); } catch { /* ignore */ }
   try {
     const n = await invoke('online_count');
     $('sbPlayersN').textContent = n;
@@ -146,7 +147,7 @@ async function loadOnlineList() {
     $('comCount').textContent = names.length;
     if (!names.length) { box.innerHTML = '<span class="muted">No hay nadie conectado ahora mismo.</span>'; return; }
     box.innerHTML = names.map((n) =>
-      `<div class="online-row"><span class="online-dot"></span><span class="online-name">${esc(n)}</span></div>`).join('');
+      `<div class="online-row${adminUnlocked ? ' clickable' : ''}" data-name="${esc(n)}"><span class="online-dot"></span><span class="online-name">${esc(n)}</span></div>`).join('');
   } catch {
     box.innerHTML = '<span class="muted">No se pudo cargar la lista.</span>';
   }
@@ -174,7 +175,6 @@ function switchView(view) {
 // ---------- Discord ----------
 async function openDiscord() { try { await invoke('open_discord'); } catch (e) { toast(errMsg(e), 'err'); } }
 $('btnDiscord').addEventListener('click', openDiscord);
-$('btnDiscord2').addEventListener('click', openDiscord);
 $('btnComRefresh').addEventListener('click', loadOnlineList);
 
 // ---------- Recuperar contraseña (desde la pantalla de inicio) ----------
@@ -339,14 +339,57 @@ async function adminLogin() {
     $('admPw').value = '';
     $('adminGate').classList.add('hidden');
     $('adminTools').classList.remove('hidden');
+    adminUnlocked = true;
     if (!$('newsRows').children.length) addNewsRow();
+    loadPlayerStats();
   } catch (err) { setStatus($('admGateStatus'), 'err', errMsg(err)); }
 }
 $('btnAdmLock').addEventListener('click', async () => {
   await invoke('admin_lock');
+  adminUnlocked = false;
   $('adminTools').classList.add('hidden');
   $('adminGate').classList.remove('hidden');
   setStatus($('admGateStatus'), '', '');
+});
+
+// ---------- Estadísticas de jugadores (admin) ----------
+let adminUnlocked = false;
+function fmtPlaytime(secs) {
+  secs = secs || 0;
+  return secs < 3600 ? (Math.round(secs / 60) + ' min') : ((secs / 3600).toFixed(1) + ' h');
+}
+function fmtDate(s) {
+  if (!s) return 'Nunca';
+  const d = new Date(s);
+  return isNaN(d.getTime()) ? '—' : d.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+async function loadPlayerStats() {
+  const box = $('playerStats');
+  box.innerHTML = '<span class="muted">Cargando…</span>';
+  try {
+    const rows = await invoke('admin_all_stats');
+    if (!rows || !rows.length) { box.innerHTML = '<span class="muted">Todavía no hay partidas registradas.</span>'; return; }
+    box.innerHTML = `<table class="pstats-table">
+      <thead><tr><th>Jugador</th><th>Horas</th><th>Veces</th><th>Última vez</th></tr></thead>
+      <tbody>${rows.map((r) => `<tr><td>${esc(r.name)}</td><td>${fmtPlaytime(r.total_seconds)}</td><td>${r.times_played || 0}</td><td>${fmtDate(r.last_played)}</td></tr>`).join('')}</tbody>
+    </table>`;
+  } catch (err) { box.innerHTML = `<span class="muted">${esc(errMsg(err))}</span>`; }
+}
+$('btnPlayerStats').addEventListener('click', loadPlayerStats);
+
+// Clic en un conectado (solo admin) → ver sus estadísticas
+$('onlineList').addEventListener('click', async (e) => {
+  if (!adminUnlocked) return;
+  const row = e.target.closest('.online-row');
+  if (!row || !row.dataset.name) return;
+  const name = row.dataset.name;
+  const det = $('onlineStat');
+  det.classList.remove('hidden');
+  det.innerHTML = 'Cargando…';
+  try {
+    const s = await invoke('admin_player_stats', { name });
+    det.innerHTML = `<b>${esc(name)}</b> · ${fmtPlaytime(s.total_seconds)} jugadas · ${s.times_played || 0} veces · última vez ${fmtDate(s.last_played)}`;
+  } catch (err) { det.innerHTML = esc(errMsg(err)); }
 });
 
 async function pickPath(opts) {
@@ -519,8 +562,15 @@ $('btnChangePw').addEventListener('click', async () => {
 // ======================= AJUSTES =======================
 async function loadSettings() {
   try { $('setAutostart').checked = await invoke('autostart_get'); } catch { /* ignore */ }
+  $('setPublic').checked = isPublicProfile();
   await refreshGameInfo();
 }
+$('setPublic').addEventListener('change', () => {
+  const on = $('setPublic').checked;
+  localStorage.setItem('publicProfile', on ? '1' : '0');
+  toast(on ? 'Aparecerás en Conectados' : 'No aparecerás por nombre en Conectados', 'ok');
+  pingPresence();
+});
 async function refreshGameInfo() {
   try {
     const v = await invoke('verify_game');

@@ -1089,11 +1089,13 @@ async fn supabase_rpc(name: &str, body: serde_json::Value) -> Res<serde_json::Va
 }
 
 #[tauri::command]
-async fn heartbeat(state: State<'_, AppState>, sid: String) -> Res<()> {
-    let name = match state.user.lock().unwrap().clone() {
+async fn heartbeat(state: State<'_, AppState>, sid: String, public: bool) -> Res<()> {
+    let user = match state.user.lock().unwrap().clone() {
         Some(n) => n,
         None => return Ok(()),
     };
+    // Si el perfil no es público, se cuenta en el total pero sin mostrar el nombre.
+    let name = if public { serde_json::Value::String(user) } else { serde_json::Value::Null };
     let _ = supabase_rpc("heartbeat", serde_json::json!({ "sid": sid, "name": name })).await;
     Ok(())
 }
@@ -1123,6 +1125,24 @@ async fn online_list() -> Res<Vec<String>> {
 #[tauri::command]
 async fn get_stats(state: State<'_, AppState>) -> Res<serde_json::Value> {
     let name = state.user.lock().unwrap().clone().ok_or_else(|| AppError::new("NO_SESSION", "Inicia sesión."))?;
+    supabase_rpc("get_stats", serde_json::json!({ "p_name": name })).await
+}
+
+// Estadísticas de TODOS los jugadores (solo admin): ranking por horas.
+#[tauri::command]
+async fn admin_all_stats(state: State<'_, AppState>) -> Res<serde_json::Value> {
+    if state.admin.lock().unwrap().is_none() {
+        return Err(AppError::new("UNAUTHORIZED", "Modo administrador bloqueado."));
+    }
+    supabase_rpc("all_stats", serde_json::json!({})).await
+}
+
+// Estadísticas de un jugador concreto por nombre (solo admin).
+#[tauri::command]
+async fn admin_player_stats(state: State<'_, AppState>, name: String) -> Res<serde_json::Value> {
+    if state.admin.lock().unwrap().is_none() {
+        return Err(AppError::new("UNAUTHORIZED", "Modo administrador bloqueado."));
+    }
     supabase_rpc("get_stats", serde_json::json!({ "p_name": name })).await
 }
 
@@ -1338,6 +1358,8 @@ fn main() {
             online_count,
             online_list,
             get_stats,
+            admin_all_stats,
+            admin_player_stats,
             open_discord,
             check_update
         ])
