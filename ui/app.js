@@ -87,14 +87,21 @@ async function loadCatalog() {
   try {
     catalog = await invoke('get_catalog');
     setLib('', '');
+    setOnline(true);
   } catch (err) {
     // sin conexión: usa lo cacheado para poder JUGAR y ver noticias
     try { catalog = await invoke('get_catalog_offline'); } catch { catalog = null; }
     setLib(catalog && catalog.installed ? '' : 'err',
       catalog && catalog.installed ? 'Sin conexión. Puedes jugar a la versión instalada.' : 'Sin conexión con el servidor. ' + errMsg(err));
+    setOnline(false);
   }
   renderCatalog();
   renderNews();
+}
+
+function setOnline(ok) {
+  $('statusbar').classList.toggle('offline', !ok);
+  $('sbState').textContent = ok ? 'En línea' : 'Sin conexión';
 }
 
 function renderCatalog() {
@@ -290,6 +297,7 @@ async function boot() {
 
   try {
     const info = await invoke('boot');
+    if (info.app_version) $('sbVersion').textContent = 'v' + info.app_version;
     if (info.user) { me = info.user; enterShell(); }
   } catch { /* primera ejecución: se queda en la pantalla de cuenta */ }
 }

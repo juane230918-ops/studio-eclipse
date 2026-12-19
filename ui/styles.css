@@ -138,7 +138,7 @@ body {
 /* ======================= APLICACIÓN ======================= */
 .shell { position: relative; z-index: 1; height: 100%; padding-top: 36px; display: flex; }
 
-.sidebar { width: 234px; flex: none; background: var(--bg2); border-right: 1px solid var(--line-soft); display: flex; flex-direction: column; padding: 20px 14px 16px; }
+.sidebar { width: 234px; flex: none; background: rgba(16,14,11,.72); backdrop-filter: blur(3px); border-right: 1px solid var(--line-soft); display: flex; flex-direction: column; padding: 20px 14px 16px; }
 .side-brand { display: flex; align-items: center; gap: 12px; padding: 4px 8px 20px; font: 500 13px var(--serif); letter-spacing: .18em; line-height: 1.25; }
 .side-brand span { color: var(--gold); }
 .side-nav { display: flex; flex-direction: column; gap: 3px; flex: 1; }
@@ -169,12 +169,24 @@ body {
   content: ""; position: absolute; top: 0; left: 0; right: 0; height: 1px; z-index: 3;
   background: linear-gradient(90deg, transparent, rgba(232,200,121,.5) 40%, rgba(232,200,121,.5) 60%, transparent);
 }
-/* Cielo nocturno (menos negro): azul profundo con calidez dorada hacia el eclipse */
+/* La ficha del juego deja ver el cielo global; solo añade brillo cálido tras el eclipse */
 .hero-art { position: absolute; inset: 0;
-  background:
-    radial-gradient(760px 520px at 74% 16%, rgba(201,162,75,.20), transparent 60%),
-    radial-gradient(1200px 700px at 60% -10%, #1c2436, #141a28 45%, #0e1018 75%, #0b0c12 100%);
+  background: radial-gradient(640px 460px at 74% 20%, rgba(201,162,75,.18), transparent 62%);
 }
+/* ---------- Cielo de fondo global ---------- */
+.sky { position: fixed; inset: 0; z-index: 0; overflow: hidden;
+  background:
+    radial-gradient(1100px 680px at 72% 8%, rgba(201,162,75,.08), transparent 60%),
+    radial-gradient(1300px 900px at 55% -15%, #1a1824, #15131c 42%, #100e14 72%, #0b0a0c 100%);
+}
+.clouds { position: absolute; inset: 0; opacity: .5; filter: blur(2px);
+  background:
+    radial-gradient(420px 150px at 20% 30%, rgba(70,66,86,.45), transparent 70%),
+    radial-gradient(520px 170px at 82% 62%, rgba(60,56,74,.4), transparent 72%),
+    radial-gradient(360px 130px at 50% 88%, rgba(54,50,66,.35), transparent 72%);
+  animation: cloudDrift 60s ease-in-out infinite alternate;
+}
+@keyframes cloudDrift { from { transform: translateX(-14px); } to { transform: translateX(14px); } }
 /* Campo de estrellas que titila */
 .starfield { position: absolute; inset: 0; animation: twinkle 5s ease-in-out infinite;
   background-image:
@@ -207,11 +219,12 @@ body {
   filter: drop-shadow(0 0 4px rgba(255,250,235,.7)); opacity: 0;
   transform: rotate(18deg); animation: shoot 6s linear infinite;
 }
-.shooting i:nth-child(1) { top: -4%; left: 8%;  animation-delay: 0s;   }
-.shooting i:nth-child(2) { top: 6%;  left: 36%; animation-delay: 2.4s; }
-.shooting i:nth-child(3) { top: -6%; left: 58%; animation-delay: 4.1s; }
-.shooting i:nth-child(4) { top: 10%; left: 72%; animation-delay: 1.3s; animation-duration: 7s; }
-.shooting i:nth-child(5) { top: 2%;  left: 20%; animation-delay: 5.2s; animation-duration: 8s; }
+.shooting i:nth-child(1) { top: -4%; left: 14%; animation-delay: 0s;   }
+.shooting i:nth-child(2) { top: 8%;  left: 40%; animation-delay: 2.4s; }
+.shooting i:nth-child(3) { top: -6%; left: 66%; animation-delay: 4.1s; }
+.shooting i:nth-child(4) { top: 24%; left: 86%; animation-delay: 1.3s; animation-duration: 7s; }
+.shooting i:nth-child(5) { top: 40%; left: 30%; animation-delay: 5.2s; animation-duration: 8s; }
+.shooting i:nth-child(6) { top: 56%; left: 70%; animation-delay: 3.3s; animation-duration: 7.5s; }
 @keyframes shoot {
   0%   { opacity: 0; transform: translate(0,0) rotate(18deg); }
   4%   { opacity: 1; }
@@ -304,3 +317,19 @@ body {
 .result b { color: var(--text); }
 .steps-list { margin: 6px 0 16px 18px; color: #c6bca8; font-size: 13px; line-height: 1.9; }
 .steps-list code { color: var(--gold-lt); font-family: Consolas, monospace; background: #0c0a07; padding: 1px 6px; border-radius: 3px; }
+
+/* ---------- Barra de estado (abajo a la derecha) ---------- */
+.statusbar {
+  position: fixed; right: 16px; bottom: 12px; z-index: 40;
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 13px; border-radius: 20px;
+  background: rgba(16,14,11,.78); border: 1px solid var(--line);
+  backdrop-filter: blur(4px);
+  font: 500 11.5px var(--sans); letter-spacing: .04em; color: var(--muted);
+  box-shadow: 0 6px 18px -8px rgba(0,0,0,.7);
+}
+.statusbar #sbVersion { color: #cabfa8; font-variant-numeric: tabular-nums; }
+.statusbar .sb-sep { opacity: .5; }
+.sb-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 7px rgba(183,216,160,.7); }
+.statusbar.offline #sbState { color: var(--err); }
+.statusbar.offline .sb-dot { background: var(--err); box-shadow: 0 0 7px rgba(227,154,140,.7); }
