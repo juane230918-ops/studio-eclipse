@@ -5,6 +5,7 @@
 
 use aes_gcm::aead::{Aead, KeyInit};
 use aes_gcm::{Aes256Gcm, Nonce};
+use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
 use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -29,18 +30,35 @@ const MAX_RETRIES: u32 = 4;
 // Credenciales de administrador (contraseña nunca incrustada: solo su verificador PBKDF2).
 const ADMIN_SALT_HEX: &str = "a03350b020965ef20f6aa613b965db0b";
 const ADMIN_HASH_HEX: &str = "2ea4d710554e2e39f05be4981dd84267d434c16026f2ed68d2be3f542ced1ce3";
-// Clave AES ofuscada (XOR con un pad fijo). La ingeniería inversa es más difícil, no imposible.
-const KEY_XOR_HEX: &str = "7645e5baa84d1f52f8a3f0712a3a61d4162e4e140f6aa9dc548fc0e08a3b4bc5";
+// Clave pública de firma (Ed25519). Deriva de la contraseña de admin; la privada nunca se guarda.
+const SIGN_PUBKEY_HEX: &str = "d122e64af0a8788a29dbe36a48ab63cacd204a9a7b4bb7c0589176f194861fcb";
+const SIGN_SALT: &[u8] = b"STUDIO-ECLIPSE-sign-v1";
 const PAK_MAGIC: &[u8; 8] = b"ECLPAK01";
 
+// Clave AES-256 de cifrado del juego. En las compilaciones oficiales llega como SECRETO
+// (ECLIPSE_PAK_KEY) y queda solo dentro del binario, nunca en el código público.
+// El valor por defecto es solo para compilar en local durante el desarrollo.
+const PAK_KEY_HEX: &str = match option_env!("ECLIPSE_PAK_KEY") {
+    Some(v) => v,
+    None => "0000000000000000000000000000000000000000000000000000000000000000",
+};
+
 fn aes_key() -> [u8; 32] {
-    let pad = Sha256::digest(b"STUDIO-ECLIPSE-obfuscation-pad-v1");
-    let x = hex::decode(KEY_XOR_HEX).unwrap();
-    let mut k = [0u8; 32];
-    for i in 0..32 {
-        k[i] = x[i] ^ pad[i];
-    }
-    k
+    hex::decode(PAK_KEY_HEX.trim())
+        .ok()
+        .and_then(|v| <[u8; 32]>::try_from(v).ok())
+        .expect("ECLIPSE_PAK_KEY debe ser una clave hex de 64 caracteres")
+}
+
+/// Clave de firma (Ed25519) derivada de la contraseña de administrador.
+fn signing_key(password: &str) -> SigningKey {
+    let mut seed = [0u8; 32];
+    pbkdf2::pbkdf2_hmac::<Sha256>(password.as_bytes(), SIGN_SALT, 200_000, &mut seed);
+    SigningKey::from_bytes(&seed)
+}
+/// Texto canónico que se firma: ata la versión, el paquete, su tamaño y su hash.
+fn catalog_signed_message(version: &str, pak: &str, size: u64, sha256: &str) -> Vec<u8> {
+    format!("ECLIPSE-CATALOG-v1|{version}|{pak}|{size}|{}", sha256.to_lowercase()).into_bytes()
 }
 
 // ---------- Errores ----------
@@ -86,7 +104,7 @@ fn net_err(e: reqwest::Error) -> AppError {
 struct AppState {
     pause: AtomicBool,
     running: AtomicBool,
-    admin: AtomicBool,
+    admin: Mutex<Option<[u8; 32]>>, // semilla de firma mientras el modo admin está activo
     user: Mutex<Option<String>>,
 }
 
@@ -194,6 +212,8 @@ struct Catalog {
     size: u64,
     sha256: String,
     #[serde(default)]
+    sig: String,
+    #[serde(default)]
     news: Vec<NewsItem>,
 }
 
@@ -252,7 +272,18 @@ async fn fetch_catalog() -> Res<RemoteCatalog> {
     if catalog.sha256.len() != 64 || catalog.size == 0 {
         return Err(AppError::new("BAD_RESPONSE", "El catálogo publicado no es válido."));
     }
+    // Verificación de la firma digital: solo se aceptan versiones firmadas por STUDIO ECLIPSE.
+    verify_catalog_signature(&catalog)?;
     Ok(RemoteCatalog { catalog, pak_url })
+}
+
+fn verify_catalog_signature(c: &Catalog) -> Res<()> {
+    let bad = || AppError::new("BAD_SIGNATURE", "Esta versión no está firmada por STUDIO ECLIPSE. Por seguridad, no se instalará.");
+    let pk = VerifyingKey::from_bytes(&<[u8; 32]>::try_from(hex::decode(SIGN_PUBKEY_HEX).unwrap()).unwrap()).map_err(|_| bad())?;
+    let sig_bytes = hex::decode(c.sig.trim()).map_err(|_| bad())?;
+    let sig = Signature::from_slice(&sig_bytes).map_err(|_| bad())?;
+    pk.verify(&catalog_signed_message(&c.version, &c.pak, c.size, &c.sha256), &sig).map_err(|_| bad())?;
+    Ok(())
 }
 
 // ---------- Comandos: sesión / cuentas ----------
@@ -333,7 +364,7 @@ fn finish_login(base: &Path, state: State<'_, AppState>, username: &str, remembe
 #[tauri::command]
 fn logout(app: AppHandle, state: State<'_, AppState>) -> Res<()> {
     *state.user.lock().unwrap() = None;
-    state.admin.store(false, Ordering::SeqCst);
+    *state.admin.lock().unwrap() = None;
     let _ = fs::remove_file(base_dir(&app)?.join("session.json"));
     Ok(())
 }
@@ -676,20 +707,30 @@ fn uninstall_game(app: AppHandle, state: State<'_, AppState>) -> Res<()> {
 // ---------- Comandos: administración ----------
 #[tauri::command]
 async fn admin_unlock(state: State<'_, AppState>, password: String) -> Res<()> {
-    let ok = tauri::async_runtime::spawn_blocking(move || verify_admin(&password))
-        .await
-        .map_err(|_| AppError::new("IO_ERROR", "Error interno."))?;
-    if !ok {
-        tokio::time::sleep(Duration::from_secs(1)).await;
-        return Err(AppError::new("BAD_PASSWORD", "Contraseña de administrador incorrecta."));
+    // Deriva la verificación y la semilla de firma en un hilo aparte (PBKDF2 es costoso).
+    let seed = tauri::async_runtime::spawn_blocking(move || {
+        if !verify_admin(&password) {
+            return None;
+        }
+        Some(signing_key(&password).to_bytes())
+    })
+    .await
+    .map_err(|_| AppError::new("IO_ERROR", "Error interno."))?;
+    match seed {
+        None => {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            Err(AppError::new("BAD_PASSWORD", "Contraseña de administrador incorrecta."))
+        }
+        Some(s) => {
+            *state.admin.lock().unwrap() = Some(s);
+            Ok(())
+        }
     }
-    state.admin.store(true, Ordering::SeqCst);
-    Ok(())
 }
 
 #[tauri::command]
 fn admin_lock(state: State<'_, AppState>) {
-    state.admin.store(false, Ordering::SeqCst);
+    *state.admin.lock().unwrap() = None;
 }
 
 #[derive(Serialize)]
@@ -712,10 +753,9 @@ fn admin_package(
     exe_name: String,
     news: Vec<NewsItem>,
 ) -> Res<PackResult> {
-    if !state.admin.load(Ordering::SeqCst) {
-        return Err(AppError::new("UNAUTHORIZED", "Modo administrador bloqueado."));
-    }
-    let version = version.trim().to_string();
+    let seed = state.admin.lock().unwrap().ok_or_else(|| AppError::new("UNAUTHORIZED", "Modo administrador bloqueado."))?;
+    // Normaliza la versión: coma -> punto y solo caracteres que GitHub respeta en nombres de archivo.
+    let version: String = version.trim().replace(',', ".").chars().filter(|c| c.is_ascii_alphanumeric() || *c == '.' || *c == '-' || *c == '_').collect();
     if version.is_empty() {
         return Err(AppError::new("BAD_INPUT", "Indica la versión (por ejemplo 1.0.0)."));
     }
@@ -765,7 +805,9 @@ fn admin_package(
     } else {
         exe_name.trim().to_string()
     };
-    let catalog = Catalog { version: version.clone(), pak: pak_name.clone(), exe, size: pak.len() as u64, sha256: sha.clone(), news };
+    // Firma digital del catálogo con la clave derivada de la contraseña de admin.
+    let sig = hex::encode(SigningKey::from_bytes(&seed).sign(&catalog_signed_message(&version, &pak_name, pak.len() as u64, &sha)).to_bytes());
+    let catalog = Catalog { version: version.clone(), pak: pak_name.clone(), exe, size: pak.len() as u64, sha256: sha.clone(), sig, news };
     fs::write(out.join("catalog.json"), serde_json::to_vec_pretty(&catalog).unwrap()).map_err(io_err)?;
     let _ = app.emit("progress", Progress { phase: "pack", done: 3, total: 3, speed: 0.0, message: Some("Listo".into()) });
     let _ = app;
@@ -798,7 +840,7 @@ fn main() {
         .manage(AppState {
             pause: AtomicBool::new(false),
             running: AtomicBool::new(false),
-            admin: AtomicBool::new(false),
+            admin: Mutex::new(None),
             user: Mutex::new(None),
         })
         .invoke_handler(tauri::generate_handler![

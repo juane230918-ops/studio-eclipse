@@ -67,7 +67,8 @@ body {
   background: linear-gradient(180deg, #e8c879 0%, var(--gold) 55%, #a97f32 100%);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 6px 18px -8px rgba(201,162,75,.6);
 }
-.btn.gold:not(:disabled):hover { filter: brightness(1.08); }
+.btn.gold:not(:disabled):hover { filter: brightness(1.1); transform: translateY(-1px); box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 10px 26px -8px rgba(201,162,75,.75); }
+.btn.gold:not(:disabled):active { transform: translateY(0); }
 .btn.ghost { color: var(--text); background: transparent; border: 1px solid var(--line); }
 .btn.ghost:hover { border-color: var(--gold-dk); color: var(--gold-lt); }
 .btn.wide { width: 100%; }
@@ -163,19 +164,47 @@ body {
 .view-head h2 { font: 500 20px var(--serif); letter-spacing: .08em; font-weight: 500; }
 
 /* ---------- Hero biblioteca ---------- */
-.hero { position: relative; margin: 22px 26px 0; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); min-height: 430px; display: flex; flex-direction: column; justify-content: flex-end; }
-.hero-art { position: absolute; inset: 0; background: radial-gradient(900px 500px at 70% 20%, #231d13, #0c0a07 70%); }
+.hero { position: relative; margin: 22px 26px 0; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); min-height: 430px; display: flex; flex-direction: column; justify-content: flex-end; box-shadow: 0 24px 60px -30px rgba(0,0,0,.9), inset 0 1px 0 rgba(255,255,255,.03); }
+.hero::before { /* filo dorado superior */
+  content: ""; position: absolute; top: 0; left: 0; right: 0; height: 1px; z-index: 3;
+  background: linear-gradient(90deg, transparent, rgba(232,200,121,.5) 40%, rgba(232,200,121,.5) 60%, transparent);
+}
+.hero-art { position: absolute; inset: 0; background: radial-gradient(900px 540px at 72% 14%, #2a2215, #0c0a07 68%); }
+.hero-art::before { /* campo de estrellas tenue */
+  content: ""; position: absolute; inset: 0; opacity: .5;
+  background-image:
+    radial-gradient(1px 1px at 18% 30%, rgba(255,245,220,.7), transparent),
+    radial-gradient(1px 1px at 42% 18%, rgba(255,245,220,.5), transparent),
+    radial-gradient(1px 1px at 61% 42%, rgba(255,245,220,.45), transparent),
+    radial-gradient(1px 1px at 83% 26%, rgba(255,245,220,.6), transparent),
+    radial-gradient(1px 1px at 33% 62%, rgba(255,245,220,.4), transparent),
+    radial-gradient(1px 1px at 90% 58%, rgba(255,245,220,.5), transparent);
+}
 .hero-eclipse {
   position: absolute; top: 8%; right: 12%; width: 280px; height: 280px; border-radius: 50%;
-  background: #0a0806;
+  background: radial-gradient(circle at 42% 38%, #141009, #0a0806 70%);
   box-shadow: 0 0 0 2px rgba(232,200,121,.55), 0 0 60px 10px rgba(201,162,75,.35), 0 0 160px 40px rgba(201,162,75,.12);
+  animation: eclipseBreathe 7s ease-in-out infinite;
 }
-.hero-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 30%, rgba(8,7,5,.75) 78%, var(--bg) 100%); }
+.hero-eclipse::after { /* corona exterior que gira muy lento */
+  content: ""; position: absolute; inset: -14px; border-radius: 50%;
+  background: conic-gradient(from 0deg, transparent, rgba(232,200,121,.22), transparent 30%, transparent 60%, rgba(232,200,121,.16), transparent);
+  animation: coronaSpin 26s linear infinite;
+}
+@keyframes eclipseBreathe {
+  0%,100% { box-shadow: 0 0 0 2px rgba(232,200,121,.5), 0 0 55px 8px rgba(201,162,75,.28), 0 0 150px 36px rgba(201,162,75,.10); }
+  50%     { box-shadow: 0 0 0 2px rgba(232,200,121,.7), 0 0 80px 14px rgba(201,162,75,.42), 0 0 190px 48px rgba(201,162,75,.16); }
+}
+@keyframes coronaSpin { to { transform: rotate(360deg); } }
+.hero-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 28%, rgba(8,7,5,.72) 76%, var(--bg) 100%); }
 .hero-overlay { position: relative; display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; padding: 30px 34px; flex-wrap: wrap; }
 .hero-meta { max-width: 460px; }
 .tag { display: inline-block; font: 600 9.5px var(--sans); letter-spacing: .26em; color: var(--gold); border: 1px solid var(--gold-dk); border-radius: 20px; padding: 4px 12px; margin-bottom: 14px; }
-.hero-title { font: 500 52px var(--serif); letter-spacing: .14em; line-height: 1; margin-bottom: 12px;
-  background: linear-gradient(180deg, #fff8ea, #e8c879 55%, #9c7a32); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.hero-title { position: relative; font: 500 52px var(--serif); letter-spacing: .14em; line-height: 1; margin-bottom: 12px;
+  background: linear-gradient(110deg, #9c7a32 0%, #fff8ea 42%, #e8c879 52%, #9c7a32 70%); background-size: 240% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: goldShimmer 6s ease-in-out infinite; }
+@keyframes goldShimmer { 0%,100% { background-position: 0% 0; } 50% { background-position: 100% 0; } }
 .hero-desc { color: #c6bca8; font-size: 14px; line-height: 1.6; margin-bottom: 14px; }
 .hero-sub { color: var(--muted); font-size: 12.5px; letter-spacing: .04em; }
 .hero-action { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; min-width: 300px; }
@@ -186,7 +215,9 @@ body {
 .progress-top { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 7px; color: #cabfa8; }
 .progress-top span:last-child { font: 500 13px var(--serif); color: var(--gold-lt); }
 .pbar { height: 6px; border-radius: 3px; background: #0c0a07; border: 1px solid var(--line-soft); overflow: hidden; }
-.pfill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--gold-dk), var(--gold) 60%, var(--gold-lt)); box-shadow: 0 0 10px rgba(232,200,121,.5); transition: width .25s linear; }
+.pfill { position: relative; height: 100%; width: 0%; overflow: hidden; background: linear-gradient(90deg, var(--gold-dk), var(--gold) 60%, var(--gold-lt)); box-shadow: 0 0 10px rgba(232,200,121,.5); transition: width .25s linear; }
+.pfill::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255,255,255,.4), transparent); transform: translateX(-100%); animation: barSheen 1.8s ease-in-out infinite; }
+@keyframes barSheen { to { transform: translateX(100%); } }
 .progress-meta { display: flex; justify-content: space-between; margin-top: 7px; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .status.inline { padding: 0 34px; margin-top: 16px; }
 

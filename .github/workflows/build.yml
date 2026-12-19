@@ -15,8 +15,18 @@ jobs:
     env:
       # Repositorio donde publicas las Releases del juego. Por defecto, este mismo.
       ECLIPSE_GITHUB_REPO: ${{ github.repository }}
+      # Clave AES de cifrado del juego. Se guarda como secreto del repositorio
+      # (Settings > Secrets and variables > Actions > New repository secret: ECLIPSE_PAK_KEY).
+      ECLIPSE_PAK_KEY: ${{ secrets.ECLIPSE_PAK_KEY }}
     steps:
       - uses: actions/checkout@v4
+      - name: Comprobar la clave de cifrado
+        shell: bash
+        run: |
+          if [[ ! "$ECLIPSE_PAK_KEY" =~ ^[0-9a-fA-F]{64}$ ]]; then
+            echo "::error::Falta el secreto ECLIPSE_PAK_KEY (64 caracteres hex). Añádelo en Settings > Secrets and variables > Actions."
+            exit 1
+          fi
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
