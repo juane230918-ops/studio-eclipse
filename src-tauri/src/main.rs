@@ -143,6 +143,8 @@ struct Session {
     email: Option<String>,
     username: Option<String>,
     refresh_token: Option<String>,
+    #[serde(default)]
+    created_at: Option<String>,
 }
 
 fn now() -> u64 {
@@ -376,6 +378,13 @@ fn extract_username(val: &serde_json::Value) -> Option<String> {
         .and_then(|v| v.as_str())
         .map(String::from)
 }
+fn extract_created(val: &serde_json::Value) -> Option<String> {
+    val.get("user")
+        .and_then(|u| u.get("created_at"))
+        .or_else(|| val.get("created_at"))
+        .and_then(|v| v.as_str())
+        .map(String::from)
+}
 
 #[tauri::command]
 async fn register(app: AppHandle, state: State<'_, AppState>, email: String, username: String, password: String, remember: bool) -> Res<String> {
@@ -399,7 +408,7 @@ async fn register(app: AppHandle, state: State<'_, AppState>, email: String, use
         return Err(AppError::new("CONFIRM_EMAIL", "Cuenta creada. Revisa tu correo para confirmarla y luego inicia sesión."));
     }
     let base = base_dir(&app)?;
-    finish_login(&base, &state, &email, &uname_final, refresh.as_deref(), remember)?;
+    finish_login(&base, &state, &email, &uname_final, refresh.as_deref(), extract_created(&val).as_deref(), remember)?;
     Ok(uname_final)
 }
 
@@ -414,14 +423,19 @@ async fn login(app: AppHandle, state: State<'_, AppState>, email: String, passwo
     let refresh = val.get("refresh_token").and_then(|v| v.as_str()).map(String::from);
     let uname = extract_username(&val).unwrap_or_else(|| email.split('@').next().unwrap_or("jugador").to_string());
     let base = base_dir(&app)?;
-    finish_login(&base, &state, &email, &uname, refresh.as_deref(), remember)?;
+    finish_login(&base, &state, &email, &uname, refresh.as_deref(), extract_created(&val).as_deref(), remember)?;
     Ok(uname)
 }
 
-fn finish_login(base: &Path, state: &State<'_, AppState>, email: &str, username: &str, refresh: Option<&str>, remember: bool) -> Res<()> {
+fn finish_login(base: &Path, state: &State<'_, AppState>, email: &str, username: &str, refresh: Option<&str>, created_at: Option<&str>, remember: bool) -> Res<()> {
     *state.user.lock().unwrap() = Some(username.to_string());
     let session = if remember {
-        Session { email: Some(email.to_string()), username: Some(username.to_string()), refresh_token: refresh.map(String::from) }
+        Session {
+            email: Some(email.to_string()),
+            username: Some(username.to_string()),
+            refresh_token: refresh.map(String::from),
+            created_at: created_at.map(String::from),
+        }
     } else {
         Session::default()
     };
@@ -881,6 +895,164 @@ fn admin_package(
     Ok(PackResult { out_dir: out.to_string_lossy().into(), pak: pak_name, size: pak.len() as u64, sha256: sha })
 }
 
+// ---------- Perfil y cuenta (Supabase) ----------
+#[derive(Serialize)]
+struct Profile {
+    username: String,
+    email: String,
+    created_at: String,
+}
+
+#[tauri::command]
+fn get_profile(app: AppHandle, state: State<'_, AppState>) -> Res<Profile> {
+    require_user(&state)?;
+    let base = base_dir(&app)?;
+    let s: Session = read_json(&base.join("session.json")).unwrap_or_default();
+    Ok(Profile {
+        username: state.user.lock().unwrap().clone().unwrap_or_default(),
+        email: s.email.unwrap_or_default(),
+        created_at: s.created_at.unwrap_or_default(),
+    })
+}
+
+async fn refresh_access(refresh: &str) -> Res<String> {
+    let val = supabase_auth("token?grant_type=refresh_token", serde_json::json!({ "refresh_token": refresh })).await?;
+    val.get("access_token").and_then(|v| v.as_str()).map(String::from)
+        .ok_or_else(|| AppError::new("AUTH_FAILED", "Vuelve a iniciar sesión para continuar."))
+}
+
+#[tauri::command]
+async fn change_password(app: AppHandle, state: State<'_, AppState>, new_password: String) -> Res<()> {
+    require_user(&state)?;
+    if new_password.chars().count() < 6 {
+        return Err(AppError::new("BAD_PASSWORD", "La nueva contraseña debe tener al menos 6 caracteres."));
+    }
+    let base = base_dir(&app)?;
+    let s: Session = read_json(&base.join("session.json")).unwrap_or_default();
+    let refresh = s.refresh_token.ok_or_else(|| AppError::new("NO_SESSION", "Para cambiar la contraseña, vuelve a iniciar sesión marcando \"Recordar sesión\"."))?;
+    let access = refresh_access(&refresh).await?;
+    let url = format!("{}/auth/v1/user", SUPABASE_URL.trim_end_matches('/'));
+    let resp = client()?
+        .put(&url)
+        .header("apikey", SUPABASE_KEY)
+        .header(reqwest::header::AUTHORIZATION, format!("Bearer {access}"))
+        .json(&serde_json::json!({ "password": new_password }))
+        .timeout(Duration::from_secs(30))
+        .send()
+        .await
+        .map_err(net_err)?;
+    if resp.status().is_success() {
+        Ok(())
+    } else {
+        let v: serde_json::Value = resp.json().await.unwrap_or(serde_json::Value::Null);
+        let raw = v.get("msg").or_else(|| v.get("message")).or_else(|| v.get("error_description")).and_then(|x| x.as_str()).unwrap_or("No se pudo cambiar la contraseña.");
+        Err(auth_error(400, raw))
+    }
+}
+
+#[tauri::command]
+async fn reset_password(email: String) -> Res<()> {
+    let email = email.trim().to_lowercase();
+    if !email.contains('@') {
+        return Err(AppError::new("BAD_EMAIL", "Escribe tu email para enviarte el enlace."));
+    }
+    supabase_auth("recover", serde_json::json!({ "email": email })).await?;
+    Ok(())
+}
+
+// Recuento real de usuarios (requiere una función SQL pública `user_count` en Supabase).
+#[tauri::command]
+async fn admin_user_count(state: State<'_, AppState>) -> Res<u64> {
+    if state.admin.lock().unwrap().is_none() {
+        return Err(AppError::new("UNAUTHORIZED", "Modo administrador bloqueado."));
+    }
+    let url = format!("{}/rest/v1/rpc/user_count", SUPABASE_URL.trim_end_matches('/'));
+    let resp = client()?
+        .post(&url)
+        .header("apikey", SUPABASE_KEY)
+        .header(reqwest::header::AUTHORIZATION, format!("Bearer {SUPABASE_KEY}"))
+        .header("Content-Type", "application/json")
+        .json(&serde_json::json!({}))
+        .timeout(Duration::from_secs(20))
+        .send()
+        .await
+        .map_err(net_err)?;
+    if resp.status().is_success() {
+        let v: serde_json::Value = resp.json().await.map_err(net_err)?;
+        Ok(v.as_u64().or_else(|| v.get(0).and_then(|x| x.as_u64())).unwrap_or(0))
+    } else {
+        Err(AppError::new("COUNT_UNAVAILABLE", "El contador aún no está configurado en Supabase."))
+    }
+}
+
+// ---------- Utilidades del juego ----------
+fn dir_size(p: &Path) -> u64 {
+    let mut total = 0u64;
+    if let Ok(rd) = fs::read_dir(p) {
+        for e in rd.flatten() {
+            let path = e.path();
+            if path.is_dir() {
+                total += dir_size(&path);
+            } else if let Ok(m) = e.metadata() {
+                total += m.len();
+            }
+        }
+    }
+    total
+}
+
+#[tauri::command]
+fn open_game_folder(app: AppHandle) -> Res<()> {
+    let base = base_dir(&app)?;
+    let dir = game_dir(&base);
+    let target = if dir.is_dir() { dir } else { base };
+    std::process::Command::new("explorer")
+        .arg(target)
+        .spawn()
+        .map_err(|e| AppError::new("OPEN_FAILED", format!("No se pudo abrir la carpeta: {e}")))?;
+    Ok(())
+}
+
+#[derive(Serialize)]
+struct VerifyResult {
+    ok: bool,
+    message: String,
+    size: u64,
+    installed: bool,
+}
+
+#[tauri::command]
+fn verify_game(app: AppHandle, state: State<'_, AppState>) -> Res<VerifyResult> {
+    require_user(&state)?;
+    let base = base_dir(&app)?;
+    match installed_ok(&base) {
+        Some(inst) => {
+            let dir = game_dir(&base);
+            let size = dir_size(&dir);
+            if dir.join(&inst.exe).is_file() && size > 0 {
+                Ok(VerifyResult { ok: true, message: format!("Todo correcto. ECLIPSE v{} está intacto.", inst.version), size, installed: true })
+            } else {
+                Ok(VerifyResult { ok: false, message: "Faltan archivos del juego. Pulsa Reparar para reinstalarlo.".into(), size, installed: true })
+            }
+        }
+        None => Ok(VerifyResult { ok: false, message: "El juego no está instalado.".into(), size: 0, installed: false }),
+    }
+}
+
+#[tauri::command]
+fn autostart_get(app: AppHandle) -> bool {
+    use tauri_plugin_autostart::ManagerExt;
+    app.autolaunch().is_enabled().unwrap_or(false)
+}
+
+#[tauri::command]
+fn autostart_set(app: AppHandle, on: bool) -> Res<()> {
+    use tauri_plugin_autostart::ManagerExt;
+    let al = app.autolaunch();
+    let r = if on { al.enable() } else { al.disable() };
+    r.map_err(|e| AppError::new("AUTOSTART", format!("No se pudo cambiar el inicio automático: {e}")))
+}
+
 // ---------- Feedback de los jugadores (Discord) ----------
 async fn check_webhook(resp: reqwest::Response) -> Res<()> {
     if resp.status().is_success() {
@@ -957,6 +1129,7 @@ fn main() {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec![])))
         .manage(AppState {
             pause: AtomicBool::new(false),
             running: AtomicBool::new(false),
@@ -977,7 +1150,15 @@ fn main() {
             admin_unlock,
             admin_lock,
             admin_package,
-            send_feedback
+            send_feedback,
+            get_profile,
+            change_password,
+            reset_password,
+            admin_user_count,
+            open_game_folder,
+            verify_game,
+            autostart_get,
+            autostart_set
         ])
         .run(tauri::generate_context!())
         .expect("error al iniciar STUDIO ECLIPSE");

@@ -26,6 +26,18 @@ const fmtBytes = (b) => {
 const errMsg = (e) => (e == null ? 'Error.' : typeof e === 'string' ? e : e.message || 'Error.');
 function setStatus(el, kind, text) { el.className = 'status' + (el.classList.contains('inline') ? ' inline' : '') + (kind ? ' ' + kind : ''); el.querySelector('.text').textContent = text; }
 
+// Notificación flotante (toast). kind: '' | 'ok' | 'err'
+function toast(text, kind = '') {
+  const box = $('toasts');
+  if (!box) return;
+  const t = document.createElement('div');
+  t.className = 'toast' + (kind ? ' ' + kind : '');
+  t.textContent = text;
+  box.appendChild(t);
+  requestAnimationFrame(() => t.classList.add('in'));
+  setTimeout(() => { t.classList.remove('in'); setTimeout(() => t.remove(), 300); }, 3600);
+}
+
 // ======================= CUENTA =======================
 document.querySelectorAll('.auth-tab').forEach((t) => t.addEventListener('click', () => {
   authMode = t.dataset.mode;
@@ -33,6 +45,7 @@ document.querySelectorAll('.auth-tab').forEach((t) => t.addEventListener('click'
   const isLogin = authMode === 'login';
   $('auUserField').classList.toggle('hidden', isLogin);
   $('auPass2Field').classList.toggle('hidden', isLogin);
+  $('btnForgot').classList.toggle('hidden', !isLogin);
   $('auSubmit').textContent = isLogin ? 'ENTRAR' : 'CREAR CUENTA';
   setStatus($('auStatus'), '', isLogin
     ? 'Introduce tu email y contraseña.'
@@ -91,11 +104,25 @@ function enterShell() {
 }
 
 document.querySelectorAll('.nav-item').forEach((n) => n.addEventListener('click', () => switchView(n.dataset.view)));
+$('profileBtn').addEventListener('click', () => switchView('profile'));
 function switchView(view) {
   document.querySelectorAll('.nav-item').forEach((n) => n.classList.toggle('on', n.dataset.view === view));
   document.querySelectorAll('.content .view').forEach((v) => v.classList.toggle('hidden', v.dataset.view !== view));
   if (view === 'news') $('newsBadge').classList.add('hidden');
+  if (view === 'profile') loadProfile();
+  if (view === 'settings') loadSettings();
 }
+
+// ---------- Recuperar contraseña (desde la pantalla de inicio) ----------
+$('btnForgot').addEventListener('click', async () => {
+  const email = $('auEmail').value.trim();
+  if (!email) return setStatus($('auStatus'), 'err', 'Escribe tu email arriba y vuelve a pulsar.');
+  setStatus($('auStatus'), 'busy', 'Enviando enlace…');
+  try {
+    await invoke('reset_password', { email });
+    setStatus($('auStatus'), 'ok', 'Si el email existe, te hemos enviado un enlace para restablecer la contraseña.');
+  } catch (err) { setStatus($('auStatus'), 'err', errMsg(err)); }
+});
 
 // ---------- Catálogo / biblioteca ----------
 async function loadCatalog() {
@@ -114,6 +141,17 @@ async function loadCatalog() {
   }
   renderCatalog();
   renderNews();
+  renderChangelog();
+}
+
+function renderChangelog() {
+  const box = $('changelog');
+  const news = (catalog && catalog.news) || [];
+  if (!news.length) { box.classList.add('hidden'); return; }
+  $('changelogHead').textContent = 'Novedades' + (catalog && catalog.version ? ' · v' + catalog.version : '');
+  $('changelogBody').innerHTML = news.slice(0, 4).map((n) =>
+    `<div class="cl-item"><div class="cl-title">${esc(n.title)}</div>${n.body ? `<div class="cl-body">${esc(n.body)}</div>` : ''}</div>`).join('');
+  box.classList.remove('hidden');
 }
 
 function setOnline(ok) {
@@ -186,6 +224,7 @@ async function installGame() {
     await invoke('install_game');
     catalog = await invoke('get_catalog').catch(() => catalog);
     setLib('ok', 'ECLIPSE está instalado y listo para jugar.');
+    toast('ECLIPSE instalado y listo', 'ok');
   } catch (err) {
     if (err && err.code === 'PAUSED') setLib('', 'Descarga en pausa. Pulsa INSTALAR para reanudar.');
     else setLib('err', errMsg(err));
@@ -326,6 +365,7 @@ $('btnFbSend').addEventListener('click', async () => {
   try {
     await invoke('send_feedback', { kind: fbKind, message, screenshot: fbShot });
     setStatus($('fbStatus'), 'ok', '¡Gracias! Tu mensaje se ha enviado al estudio.');
+    toast('Mensaje enviado. ¡Gracias!', 'ok');
     $('fbMessage').value = '';
     fbShot = null; $('fbShot').value = ''; $('btnFbShotClear').classList.add('hidden');
   } catch (err) {
@@ -340,6 +380,82 @@ $('btnFbSend').addEventListener('click', async () => {
 $('newsList').addEventListener('click', (e) => {
   const b = e.target.closest('[data-fb]');
   if (b) openFeedback(b.dataset.fb);
+});
+
+// ======================= PERFIL =======================
+async function loadProfile() {
+  try {
+    const p = await invoke('get_profile');
+    const name = p.username || me || '—';
+    $('profName').textContent = name;
+    $('profAvatar').textContent = name.charAt(0).toUpperCase();
+    $('profMail').textContent = p.email || '(sesión no recordada en este equipo)';
+    if (p.created_at) {
+      const d = new Date(p.created_at);
+      $('profSince').textContent = isNaN(d.getTime()) ? '' : 'Miembro desde ' + d.toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
+    } else $('profSince').textContent = '';
+  } catch { /* sin sesión */ }
+}
+
+$('btnChangePw').addEventListener('click', async () => {
+  const p1 = $('cpNew').value, p2 = $('cpNew2').value;
+  if (p1.length < 6) return setStatus($('cpStatus'), 'err', 'La nueva contraseña debe tener al menos 6 caracteres.');
+  if (p1 !== p2) return setStatus($('cpStatus'), 'err', 'Las contraseñas no coinciden.');
+  $('btnChangePw').disabled = true;
+  setStatus($('cpStatus'), 'busy', 'Guardando…');
+  try {
+    await invoke('change_password', { newPassword: p1 });
+    setStatus($('cpStatus'), 'ok', 'Contraseña actualizada.');
+    $('cpNew').value = ''; $('cpNew2').value = '';
+    toast('Contraseña actualizada', 'ok');
+  } catch (err) { setStatus($('cpStatus'), 'err', errMsg(err)); }
+  finally { $('btnChangePw').disabled = false; }
+});
+
+// ======================= AJUSTES =======================
+async function loadSettings() {
+  try { $('setAutostart').checked = await invoke('autostart_get'); } catch { /* ignore */ }
+  await refreshGameInfo();
+}
+async function refreshGameInfo() {
+  try {
+    const v = await invoke('verify_game');
+    $('gameInfo').innerHTML = v.installed
+      ? `<b>${v.ok ? 'ECLIPSE instalado' : 'Instalado (con avisos)'}</b><br><span class="muted">Tamaño en disco: ${fmtBytes(v.size)}</span>`
+      : '<span class="muted">El juego no está instalado.</span>';
+    $('btnRepair').classList.toggle('hidden', v.ok || !v.installed);
+  } catch { $('gameInfo').innerHTML = '<span class="muted">—</span>'; }
+}
+$('setAutostart').addEventListener('change', async () => {
+  const on = $('setAutostart').checked;
+  try { await invoke('autostart_set', { on }); toast(on ? 'Se abrirá con Windows' : 'Inicio automático desactivado', 'ok'); }
+  catch (err) { $('setAutostart').checked = !on; toast(errMsg(err), 'err'); }
+});
+$('btnOpenFolder').addEventListener('click', async () => {
+  try { await invoke('open_game_folder'); } catch (err) { toast(errMsg(err), 'err'); }
+});
+$('btnVerify').addEventListener('click', async () => {
+  setStatus($('setStatus'), 'busy', 'Verificando…');
+  try {
+    const v = await invoke('verify_game');
+    setStatus($('setStatus'), v.ok ? 'ok' : 'err', v.message);
+    $('btnRepair').classList.toggle('hidden', v.ok || !v.installed);
+    await refreshGameInfo();
+  } catch (err) { setStatus($('setStatus'), 'err', errMsg(err)); }
+});
+$('btnRepair').addEventListener('click', () => { switchView('library'); installGame(); });
+
+// ======================= ADMIN: recuento de usuarios =======================
+$('btnUserCount').addEventListener('click', async () => {
+  setStatus($('countStatus'), 'busy', 'Consultando…');
+  try {
+    const n = await invoke('admin_user_count');
+    $('userCount').textContent = n;
+    setStatus($('countStatus'), '', '');
+  } catch (err) {
+    if (err && err.code === 'COUNT_UNAVAILABLE') setStatus($('countStatus'), 'err', 'Aún no está activado el contador (hace falta pegar 1 línea en Supabase).');
+    else setStatus($('countStatus'), 'err', errMsg(err));
+  }
 });
 
 // ======================= ARRANQUE =======================
