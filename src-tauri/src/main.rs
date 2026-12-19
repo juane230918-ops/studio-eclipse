@@ -69,6 +69,8 @@ const SUPABASE_KEY: &str = match option_env!("SUPABASE_KEY") {
     Some(v) => v,
     None => "sb_publishable_KTnCxvnIY9-RJw9kPvS79w_bAjzHno1",
 };
+// Invitación al Discord de la comunidad.
+const DISCORD_INVITE: &str = "https://discord.gg/X2XpgpJTDM";
 
 fn aes_key() -> [u8; 32] {
     hex::decode(PAK_KEY_HEX.trim())
@@ -769,10 +771,31 @@ fn play_game(app: AppHandle, state: State<'_, AppState>) -> Res<()> {
     let base = base_dir(&app)?;
     let inst = installed_ok(&base).ok_or_else(|| AppError::new("NOT_INSTALLED", "ECLIPSE no está instalado."))?;
     let dir = game_dir(&base);
-    std::process::Command::new(dir.join(&inst.exe))
+    let child = std::process::Command::new(dir.join(&inst.exe))
         .current_dir(&dir)
         .spawn()
         .map_err(|e| AppError::new("LAUNCH_FAILED", format!("No se pudo iniciar ECLIPSE: {e}")))?;
+
+    // Estadísticas: cuenta la partida al lanzar y suma el tiempo jugado al cerrar el juego.
+    if let Some(name) = state.user.lock().unwrap().clone() {
+        let n_inc = name.clone();
+        tauri::async_runtime::spawn(async move {
+            let _ = supabase_rpc("inc_play", serde_json::json!({ "p_name": n_inc })).await;
+        });
+        tauri::async_runtime::spawn(async move {
+            let secs = tauri::async_runtime::spawn_blocking(move || {
+                let start = Instant::now();
+                let mut c = child;
+                let _ = c.wait();
+                start.elapsed().as_secs() as i64
+            })
+            .await
+            .unwrap_or(0);
+            if secs > 0 {
+                let _ = supabase_rpc("add_playtime", serde_json::json!({ "p_name": name, "secs": secs })).await;
+            }
+        });
+    }
     Ok(())
 }
 
@@ -1067,10 +1090,11 @@ async fn supabase_rpc(name: &str, body: serde_json::Value) -> Res<serde_json::Va
 
 #[tauri::command]
 async fn heartbeat(state: State<'_, AppState>, sid: String) -> Res<()> {
-    if state.user.lock().unwrap().is_none() {
-        return Ok(());
-    }
-    let _ = supabase_rpc("heartbeat", serde_json::json!({ "sid": sid })).await;
+    let name = match state.user.lock().unwrap().clone() {
+        Some(n) => n,
+        None => return Ok(()),
+    };
+    let _ = supabase_rpc("heartbeat", serde_json::json!({ "sid": sid, "name": name })).await;
     Ok(())
 }
 
@@ -1078,6 +1102,38 @@ async fn heartbeat(state: State<'_, AppState>, sid: String) -> Res<()> {
 async fn online_count() -> Res<u64> {
     let v = supabase_rpc("online_count", serde_json::json!({})).await?;
     Ok(v.as_u64().or_else(|| v.get(0).and_then(|x| x.as_u64())).unwrap_or(0))
+}
+
+// Lista de nombres de quienes están conectados ahora mismo.
+#[tauri::command]
+async fn online_list() -> Res<Vec<String>> {
+    let v = supabase_rpc("online_list", serde_json::json!({})).await?;
+    let names = v
+        .as_array()
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|x| x.as_str().map(String::from).or_else(|| x.get("name").and_then(|n| n.as_str()).map(String::from)))
+                .collect()
+        })
+        .unwrap_or_default();
+    Ok(names)
+}
+
+// Estadísticas de juego del usuario actual.
+#[tauri::command]
+async fn get_stats(state: State<'_, AppState>) -> Res<serde_json::Value> {
+    let name = state.user.lock().unwrap().clone().ok_or_else(|| AppError::new("NO_SESSION", "Inicia sesión."))?;
+    supabase_rpc("get_stats", serde_json::json!({ "p_name": name })).await
+}
+
+// Abre el Discord de la comunidad en el navegador.
+#[tauri::command]
+fn open_discord() -> Res<()> {
+    std::process::Command::new("explorer")
+        .arg(DISCORD_INVITE)
+        .spawn()
+        .map_err(|e| AppError::new("OPEN_FAILED", format!("No se pudo abrir Discord: {e}")))?;
+    Ok(())
 }
 
 // ---------- Auto-actualización del launcher ----------
@@ -1280,6 +1336,9 @@ fn main() {
             remove_avatar,
             heartbeat,
             online_count,
+            online_list,
+            get_stats,
+            open_discord,
             check_update
         ])
         .run(tauri::generate_context!())

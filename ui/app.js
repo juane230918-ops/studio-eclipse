@@ -134,6 +134,22 @@ async function pingPresence() {
     $('sbPlayersN').textContent = n;
     $('sbPlayers').classList.remove('hidden');
   } catch { $('sbPlayersN').textContent = '—'; }
+  // Si la vista Comunidad está abierta, refresca la lista de nombres
+  const cv = document.querySelector('.view[data-view="community"]');
+  if (cv && !cv.classList.contains('hidden')) loadOnlineList();
+}
+
+async function loadOnlineList() {
+  const box = $('onlineList');
+  try {
+    const names = await invoke('online_list');
+    $('comCount').textContent = names.length;
+    if (!names.length) { box.innerHTML = '<span class="muted">No hay nadie conectado ahora mismo.</span>'; return; }
+    box.innerHTML = names.map((n) =>
+      `<div class="online-row"><span class="online-dot"></span><span class="online-name">${esc(n)}</span></div>`).join('');
+  } catch {
+    box.innerHTML = '<span class="muted">No se pudo cargar la lista.</span>';
+  }
 }
 function startPresence() {
   stopPresence();
@@ -152,7 +168,14 @@ function switchView(view) {
   if (view === 'news') $('newsBadge').classList.add('hidden');
   if (view === 'profile') loadProfile();
   if (view === 'settings') loadSettings();
+  if (view === 'community') loadOnlineList();
 }
+
+// ---------- Discord ----------
+async function openDiscord() { try { await invoke('open_discord'); } catch (e) { toast(errMsg(e), 'err'); } }
+$('btnDiscord').addEventListener('click', openDiscord);
+$('btnDiscord2').addEventListener('click', openDiscord);
+$('btnComRefresh').addEventListener('click', loadOnlineList);
 
 // ---------- Recuperar contraseña (desde la pantalla de inicio) ----------
 $('btnForgot').addEventListener('click', async () => {
@@ -436,6 +459,22 @@ async function loadProfile() {
       $('profSince').textContent = isNaN(d.getTime()) ? '' : 'Miembro desde ' + d.toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
     } else $('profSince').textContent = '';
   } catch { /* sin sesión */ }
+  loadStats();
+}
+
+async function loadStats() {
+  try {
+    const s = await invoke('get_stats');
+    const secs = s.total_seconds || 0;
+    $('stHours').textContent = secs < 3600 ? (Math.round(secs / 60) + ' min') : ((secs / 3600).toFixed(1) + ' h');
+    $('stTimes').textContent = s.times_played || 0;
+    if (s.last_played) {
+      const d = new Date(s.last_played);
+      $('stLast').textContent = isNaN(d.getTime()) ? '—' : d.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' });
+    } else $('stLast').textContent = 'Nunca';
+  } catch {
+    $('stHours').textContent = '—'; $('stTimes').textContent = '—'; $('stLast').textContent = '—';
+  }
 }
 
 $('btnAvatar').addEventListener('click', async () => {
