@@ -333,3 +333,26 @@ body {
 .sb-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 7px rgba(183,216,160,.7); }
 .statusbar.offline #sbState { color: var(--err); }
 .statusbar.offline .sb-dot { background: var(--err); box-shadow: 0 0 7px rgba(227,154,140,.7); }
+
+/* ---------- Feedback ---------- */
+.fb-kinds { display: flex; gap: 10px; margin: 14px 0 18px; }
+.fb-kind {
+  flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 12px 14px; border-radius: 8px; cursor: pointer;
+  background: var(--panel2); border: 1px solid var(--line); color: var(--muted);
+  font: 600 12px var(--sans); letter-spacing: .06em;
+  transition: border-color .15s, color .15s, background .15s;
+}
+.fb-kind:hover { border-color: var(--gold-dk); color: var(--text); }
+.fb-kind.on { border-color: var(--gold); color: var(--gold-lt); background: #1a1611; box-shadow: inset 0 0 0 1px rgba(201,162,75,.25); }
+.fb-kind .fb-ic { font-size: 15px; }
+.fb-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 16px; }
+.fb-ver { font: 500 11.5px var(--sans); letter-spacing: .04em; color: var(--muted); }
+#fbMessage { resize: vertical; min-height: 110px; line-height: 1.5; }
+
+/* Aviso de feedback al final de cada noticia */
+.nc-cta {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line-soft);
+}
+.nc-cta span { font: italic 500 12.5px var(--sans); color: var(--gold); letter-spacing: .02em; }

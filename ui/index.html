@@ -56,6 +56,7 @@
     <nav class="side-nav">
       <button class="nav-item on" data-view="library"><svg viewBox="0 0 16 16"><path d="M2 3h12v10H2z"/><path d="M2 6h12"/></svg>Biblioteca</button>
       <button class="nav-item" data-view="news"><svg viewBox="0 0 16 16"><path d="M2 3h9v10H2z"/><path d="M11 6h3v5a2 2 0 0 1-3 0z"/><path d="M4 6h5M4 9h5"/></svg>Noticias <span class="badge hidden" id="newsBadge"></span></button>
+      <button class="nav-item" data-view="feedback"><svg viewBox="0 0 16 16"><path d="M2 3h12v8H6l-3 3V11H2z"/><path d="M5 6h6M5 8h4"/></svg>Feedback</button>
       <button class="nav-item" data-view="admin"><svg viewBox="0 0 16 16"><path d="M8 2l5 2v4c0 3-2 5-5 6-3-1-5-3-5-6V4z"/></svg>Administración</button>
     </nav>
     <div class="side-foot">
@@ -100,6 +101,31 @@
     <section class="view hidden" data-view="news">
       <div class="view-head"><h2>Noticias y novedades</h2></div>
       <div id="newsList" class="news-list"></div>
+    </section>
+
+    <!-- FEEDBACK -->
+    <section class="view hidden" data-view="feedback">
+      <div class="view-head"><h2>Feedback</h2></div>
+      <div class="card">
+        <p class="muted">¿Encontraste un fallo o tienes una idea? Cuéntanoslo: tu mensaje llega directamente al estudio.</p>
+        <div class="fb-kinds">
+          <button type="button" class="fb-kind on" data-kind="bug"><span class="fb-ic">🐞</span> Reportar un fallo</button>
+          <button type="button" class="fb-kind" data-kind="idea"><span class="fb-ic">💡</span> Sugerir una mejora</button>
+        </div>
+        <label class="field"><span id="fbLabel">DESCRIBE EL FALLO</span>
+          <textarea id="fbMessage" class="in" rows="5" maxlength="1800" placeholder="Cuéntanos con el mayor detalle posible: qué pasó, qué esperabas, y cómo reproducirlo…"></textarea></label>
+        <label class="field"><span>CAPTURA (OPCIONAL)</span>
+          <div class="pick">
+            <input id="fbShot" class="in" readonly placeholder="Ninguna imagen seleccionada">
+            <button type="button" class="btn ghost sm" id="btnFbShot">Adjuntar…</button>
+            <button type="button" class="btn ghost sm hidden" id="btnFbShotClear">Quitar</button>
+          </div></label>
+        <div class="action-row end fb-foot">
+          <span class="fb-ver" id="fbVer">Versión detectada: —</span>
+          <button type="button" class="btn gold" id="btnFbSend">ENVIAR</button>
+        </div>
+        <div class="status" id="fbStatus"><span class="dot"></span><span class="text"></span></div>
+      </div>
     </section>
 
     <!-- ADMINISTRACIÓN -->

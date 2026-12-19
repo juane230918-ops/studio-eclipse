@@ -52,6 +52,13 @@ const PAK_KEY_HEX: &str = match option_env!("ECLIPSE_PAK_KEY") {
     None => "0000000000000000000000000000000000000000000000000000000000000000",
 };
 
+// Webhook de Discord donde llega el feedback de los jugadores. Llega como SECRETO
+// (ECLIPSE_FEEDBACK_WEBHOOK) en las compilaciones oficiales; vacío = función desactivada.
+const FEEDBACK_WEBHOOK: &str = match option_env!("ECLIPSE_FEEDBACK_WEBHOOK") {
+    Some(v) => v,
+    None => "",
+};
+
 fn aes_key() -> [u8; 32] {
     hex::decode(PAK_KEY_HEX.trim())
         .ok()
@@ -301,6 +308,7 @@ struct BootInfo {
     app_version: &'static str,
     user: Option<String>,
     installed: Option<Installed>,
+    feedback_enabled: bool,
 }
 
 #[tauri::command]
@@ -313,7 +321,7 @@ fn boot(app: AppHandle, state: State<'_, AppState>) -> Res<BootInfo> {
         .username
         .filter(|u| accounts.users.iter().any(|a| &a.username == u));
     *state.user.lock().unwrap() = user.clone();
-    Ok(BootInfo { app_version: APP_VERSION, user, installed: installed_ok(&base) })
+    Ok(BootInfo { app_version: APP_VERSION, user, installed: installed_ok(&base), feedback_enabled: !FEEDBACK_WEBHOOK.trim().is_empty() })
 }
 
 fn norm_user(u: &str) -> String {
@@ -823,6 +831,59 @@ fn admin_package(
     Ok(PackResult { out_dir: out.to_string_lossy().into(), pak: pak_name, size: pak.len() as u64, sha256: sha })
 }
 
+// ---------- Feedback de los jugadores (Discord) ----------
+async fn check_webhook(resp: reqwest::Response) -> Res<()> {
+    if resp.status().is_success() {
+        Ok(())
+    } else {
+        Err(AppError::new("FEEDBACK_FAILED", "No se pudo enviar. Revisa tu conexión e inténtalo de nuevo."))
+    }
+}
+
+/// Envía el feedback (fallo o sugerencia) a un webhook de Discord, con captura opcional.
+#[tauri::command]
+async fn send_feedback(kind: String, message: String, screenshot: Option<String>) -> Res<()> {
+    let webhook = FEEDBACK_WEBHOOK.trim();
+    if webhook.is_empty() {
+        return Err(AppError::new("NO_FEEDBACK", "El envío de feedback no está disponible en esta versión."));
+    }
+    let msg = message.trim();
+    if msg.is_empty() {
+        return Err(AppError::new("BAD_INPUT", "Escribe tu mensaje antes de enviar."));
+    }
+    let msg: String = msg.chars().take(1800).collect();
+    let kind_label = if kind == "bug" { "🐞 Reporte de fallo" } else { "💡 Sugerencia de mejora" };
+    let content = format!("{kind_label}\n**Versión:** v{APP_VERSION} · **SO:** {}\n\n{msg}", std::env::consts::OS);
+    let client = client()?;
+
+    let shot = screenshot.as_deref().map(str::trim).filter(|p| !p.is_empty());
+    if let Some(path) = shot {
+        let bytes = fs::read(path).map_err(io_err)?;
+        if bytes.len() > 8 * 1024 * 1024 {
+            return Err(AppError::new("BAD_INPUT", "La captura es demasiado grande (máximo 8 MB)."));
+        }
+        let fname = Path::new(path)
+            .file_name()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_else(|| "captura.png".into());
+        let payload = serde_json::json!({ "content": content }).to_string();
+        let form = reqwest::multipart::Form::new()
+            .text("payload_json", payload)
+            .part("files[0]", reqwest::multipart::Part::bytes(bytes).file_name(fname));
+        let resp = client.post(webhook).multipart(form).timeout(Duration::from_secs(45)).send().await.map_err(net_err)?;
+        check_webhook(resp).await
+    } else {
+        let resp = client
+            .post(webhook)
+            .json(&serde_json::json!({ "content": content }))
+            .timeout(Duration::from_secs(30))
+            .send()
+            .await
+            .map_err(net_err)?;
+        check_webhook(resp).await
+    }
+}
+
 fn add_dir_to_zip<W: Write + std::io::Seek>(zw: &mut zip::ZipWriter<W>, root: &Path, dir: &Path, opts: zip::write::FileOptions<()>) -> Res<()> {
     for e in fs::read_dir(dir).map_err(io_err)?.flatten() {
         let p = e.path();
@@ -865,7 +926,8 @@ fn main() {
             uninstall_game,
             admin_unlock,
             admin_lock,
-            admin_package
+            admin_package,
+            send_feedback
         ])
         .run(tauri::generate_context!())
         .expect("error al iniciar STUDIO ECLIPSE");

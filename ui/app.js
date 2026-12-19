@@ -10,6 +10,10 @@ let me = null;          // usuario con sesión iniciada
 let catalog = null;     // último catálogo cargado
 let busy = false;
 let authMode = 'login';
+let appVersion = '';    // versión del launcher
+let feedbackEnabled = false;
+let fbKind = 'bug';     // tipo de feedback seleccionado
+let fbShot = null;      // ruta de la captura adjunta (opcional)
 
 // ---------- Utilidades ----------
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -129,6 +133,7 @@ function renderNews() {
     ${n.date ? `<div class="nc-date">${esc(n.date)}</div>` : ''}
     <div class="nc-title">${esc(n.title)}</div>
     ${n.body ? `<div class="nc-body">${esc(n.body)}</div>` : ''}
+    <div class="nc-cta"><span>¿Has probado esta versión? Cuéntanos qué tal</span><button class="btn ghost sm" data-fb="idea">Dar feedback</button></div>
   </article>`).join('');
   if (news.length) { $('newsBadge').textContent = news.length; $('newsBadge').classList.remove('hidden'); }
 }
@@ -274,6 +279,56 @@ $('btnPackage').addEventListener('click', async () => {
   }
 });
 
+// ======================= FEEDBACK =======================
+// Abre el apartado de feedback, opcionalmente con un tipo preseleccionado.
+function openFeedback(kind) {
+  if (kind) setFbKind(kind);
+  switchView('feedback');
+  $('fbMessage').focus();
+}
+function setFbKind(kind) {
+  fbKind = kind === 'idea' ? 'idea' : 'bug';
+  document.querySelectorAll('.fb-kind').forEach((b) => b.classList.toggle('on', b.dataset.kind === fbKind));
+  $('fbLabel').textContent = fbKind === 'bug' ? 'DESCRIBE EL FALLO' : 'DESCRIBE TU SUGERENCIA';
+  $('fbMessage').placeholder = fbKind === 'bug'
+    ? 'Cuéntanos con el mayor detalle posible: qué pasó, qué esperabas, y cómo reproducirlo…'
+    : 'Cuéntanos tu idea: qué te gustaría ver o mejorar en el juego o en el launcher…';
+}
+document.querySelectorAll('.fb-kind').forEach((b) => b.addEventListener('click', () => setFbKind(b.dataset.kind)));
+
+$('btnFbShot').addEventListener('click', async () => {
+  const p = await pickPath({ multiple: false, directory: false, filters: [{ name: 'Imagen', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'] }] });
+  if (p) { fbShot = p; $('fbShot').value = p.split(/[\\/]/).pop(); $('btnFbShotClear').classList.remove('hidden'); }
+});
+$('btnFbShotClear').addEventListener('click', () => { fbShot = null; $('fbShot').value = ''; $('btnFbShotClear').classList.add('hidden'); });
+
+$('btnFbSend').addEventListener('click', async () => {
+  if (busy) return;
+  if (!feedbackEnabled) return setStatus($('fbStatus'), 'err', 'El envío de feedback no está disponible en esta versión del launcher.');
+  const message = $('fbMessage').value.trim();
+  if (!message) return setStatus($('fbStatus'), 'err', 'Escribe tu mensaje antes de enviar.');
+  busy = true;
+  $('btnFbSend').disabled = true;
+  setStatus($('fbStatus'), 'busy', 'Enviando…');
+  try {
+    await invoke('send_feedback', { kind: fbKind, message, screenshot: fbShot });
+    setStatus($('fbStatus'), 'ok', '¡Gracias! Tu mensaje se ha enviado al estudio.');
+    $('fbMessage').value = '';
+    fbShot = null; $('fbShot').value = ''; $('btnFbShotClear').classList.add('hidden');
+  } catch (err) {
+    setStatus($('fbStatus'), 'err', errMsg(err));
+  } finally {
+    busy = false;
+    $('btnFbSend').disabled = false;
+  }
+});
+
+// Enlace "Dar feedback" dentro de cada noticia
+$('newsList').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-fb]');
+  if (b) openFeedback(b.dataset.fb);
+});
+
 // ======================= ARRANQUE =======================
 async function boot() {
   if (!T) return;
@@ -297,7 +352,13 @@ async function boot() {
 
   try {
     const info = await invoke('boot');
-    if (info.app_version) $('sbVersion').textContent = 'v' + info.app_version;
+    if (info.app_version) {
+      appVersion = info.app_version;
+      $('sbVersion').textContent = 'v' + info.app_version;
+      $('fbVer').textContent = 'Versión detectada: v' + info.app_version;
+    }
+    feedbackEnabled = !!info.feedback_enabled;
+    if (!feedbackEnabled) setStatus($('fbStatus'), '', 'El envío de feedback se activará en la próxima versión.');
     if (info.user) { me = info.user; enterShell(); }
   } catch { /* primera ejecución: se queda en la pantalla de cuenta */ }
 }
