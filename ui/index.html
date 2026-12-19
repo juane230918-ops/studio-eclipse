@@ -116,20 +116,84 @@
 
     <!-- NOTICIAS -->
     <section class="view hidden" data-view="news">
-      <div class="view-head"><h2>Noticias y novedades</h2></div>
+      <div class="view-head"><h2>Noticias y novedades</h2>
+        <button class="btn gold sm hidden" id="btnNewsAdd">+ Nueva noticia</button>
+      </div>
+      <div class="card news-composer hidden" id="newsComposer">
+        <input id="ncTitle" class="in" placeholder="Título de la noticia" maxlength="120">
+        <textarea id="ncBody" class="in" rows="4" placeholder="Escribe la noticia…" maxlength="4000"></textarea>
+        <div class="action-row end">
+          <button class="btn ghost sm" id="btnNewsCancel">Cancelar</button>
+          <button class="btn gold sm" id="btnNewsPublish">Publicar</button>
+        </div>
+        <div class="status" id="ncStatus"><span class="dot"></span><span class="text"></span></div>
+      </div>
       <div id="newsList" class="news-list"></div>
     </section>
 
     <!-- COMUNIDAD -->
     <section class="view hidden" data-view="community">
       <div class="view-head"><h2>Comunidad</h2></div>
-      <div class="card">
-        <div class="community-head">
-          <h3>Conectados ahora <span class="online-pill"><span class="online-dot"></span><b id="comCount">0</b></span></h3>
-          <button class="btn ghost sm" id="btnComRefresh">Actualizar</button>
+      <div class="tabs" id="comTabs">
+        <button class="tab on" data-tab="online">Conectados</button>
+        <button class="tab" data-tab="friends">Amigos <span class="dot-badge hidden" id="friendBadge"></span></button>
+        <button class="tab" data-tab="chat">Chat global</button>
+      </div>
+
+      <!-- Conectados -->
+      <div class="com-pane" data-pane="online">
+        <div class="card">
+          <div class="community-head">
+            <h3>Conectados ahora <span class="online-pill"><span class="online-dot"></span><b id="comCount">0</b></span></h3>
+            <button class="btn ghost sm" id="btnComRefresh">Actualizar</button>
+          </div>
+          <div id="onlineList" class="online-list"><span class="muted">Cargando…</span></div>
+          <div id="onlineStat" class="online-stat hidden"></div>
         </div>
-        <div id="onlineList" class="online-list"><span class="muted">Cargando…</span></div>
-        <div id="onlineStat" class="online-stat hidden"></div>
+      </div>
+
+      <!-- Amigos -->
+      <div class="com-pane hidden" data-pane="friends">
+        <div class="card">
+          <h3>Añadir amigo</h3>
+          <div class="field-row">
+            <input id="friendUser" class="in" placeholder="Nombre de usuario" maxlength="20">
+            <button class="btn gold sm" id="btnFriendAdd">Enviar solicitud</button>
+          </div>
+          <div class="status" id="friendStatus"><span class="dot"></span><span class="text"></span></div>
+        </div>
+        <div class="card" id="cardReqs">
+          <h3>Solicitudes recibidas</h3>
+          <div id="friendReqs" class="friend-list"><span class="muted">—</span></div>
+        </div>
+        <div class="card">
+          <h3>Tus amigos</h3>
+          <div id="friendList" class="friend-list"><span class="muted">—</span></div>
+        </div>
+      </div>
+
+      <!-- Chat global -->
+      <div class="com-pane hidden" data-pane="chat">
+        <div class="card chat-card">
+          <div id="chatBox" class="chat-box"><span class="muted">Cargando…</span></div>
+          <div class="chat-input">
+            <input id="chatInput" class="in" placeholder="Escribe un mensaje…" maxlength="2000">
+            <button class="btn gold sm" id="btnChatSend">Enviar</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Chat privado (se abre al pulsar un amigo) -->
+      <div class="dm-panel hidden" id="dmPanel">
+        <div class="dm-head">
+          <button class="link" id="btnDmBack">‹ Volver</button>
+          <b id="dmName">—</b>
+        </div>
+        <div id="dmBox" class="chat-box"><span class="muted">Cargando…</span></div>
+        <div class="chat-input">
+          <input id="dmInput" class="in" placeholder="Mensaje privado…" maxlength="2000">
+          <button class="btn gold sm" id="btnDmSend">Enviar</button>
+        </div>
       </div>
     </section>
 
@@ -172,7 +236,7 @@
       </div>
 
       <div id="adminTools" class="hidden">
-        <div class="card">
+        <div class="card" id="cardPublish">
           <h3>Publicar una versión</h3>
           <p class="muted">Selecciona tu <b>ECLIPSE.exe</b> (o la carpeta exportada de Godot). STUDIO ECLIPSE lo comprime, lo <b>cifra</b> y genera el paquete y el catálogo listos para subir a GitHub.</p>
           <div class="form-grid">
@@ -208,7 +272,20 @@
           <div class="status" id="packStatus"><span class="dot"></span><span class="text"></span></div>
           <div id="packResult" class="result hidden"></div>
         </div>
-        <div class="card">
+        <div class="card" id="cardTeam">
+          <h3>Equipo (roles y permisos)</h3>
+          <p class="muted">Da permisos de administrador a otros usuarios por su nombre. <b>Tú (owner)</b> tienes todos; publicar versiones es solo tuyo.</p>
+          <div class="team-add">
+            <input id="teamUser" class="in" placeholder="Nombre de usuario">
+            <label class="chk"><input type="checkbox" id="teamStats" checked> Estadísticas</label>
+            <label class="chk"><input type="checkbox" id="teamNews" checked> Noticias</label>
+            <label class="chk"><input type="checkbox" id="teamMod" checked> Moderar</label>
+            <button class="btn gold sm" id="btnTeamAdd">Dar permisos</button>
+          </div>
+          <div class="status" id="teamStatus"><span class="dot"></span><span class="text"></span></div>
+          <div id="teamList" class="team-list"><span class="muted">—</span></div>
+        </div>
+        <div class="card" id="cardUsers">
           <h3>Usuarios registrados</h3>
           <p class="muted">Recuento real de cuentas creadas en la plataforma.</p>
           <div class="count-row">
@@ -217,7 +294,7 @@
           </div>
           <div class="status" id="countStatus"><span class="dot"></span><span class="text"></span></div>
         </div>
-        <div class="card">
+        <div class="card" id="cardPlayerStats">
           <h3>Estadísticas de jugadores</h3>
           <p class="muted">Horas y partidas de cada jugador, ordenado por horas. También puedes pulsar un nombre en Comunidad.</p>
           <div class="count-row">
@@ -226,7 +303,7 @@
           </div>
           <div id="playerStats" class="pstats"><span class="muted">Pulsa Actualizar.</span></div>
         </div>
-        <div class="card">
+        <div class="card" id="cardHowto">
           <h3>¿Cómo publico lo generado?</h3>
           <ol class="steps-list">
             <li>Entra en tu repositorio de GitHub → <b>Releases</b> → <b>Draft a new release</b>.</li>

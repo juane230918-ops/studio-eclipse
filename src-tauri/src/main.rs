@@ -978,6 +978,176 @@ async fn refresh_access(refresh: &str) -> Res<String> {
         .ok_or_else(|| AppError::new("AUTH_FAILED", "Vuelve a iniciar sesión para continuar."))
 }
 
+// Token de acceso (JWT) del usuario actual, con caché (~45 min) para no pedirlo en cada llamada.
+// Necesario para las funciones "seguras" (equipo, amigos, chat): la base de datos identifica
+// al usuario por su login real (auth.uid()), no por un dato que mande el cliente.
+async fn user_access(app: &AppHandle, state: &State<'_, AppState>) -> Res<String> {
+    require_user(state)?;
+    {
+        let g = state.token.lock().unwrap();
+        if let Some((t, exp)) = g.as_ref() {
+            if now() < *exp { return Ok(t.clone()); }
+        }
+    }
+    let base = base_dir(app)?;
+    let s: Session = read_json(&base.join("session.json")).unwrap_or_default();
+    let refresh = s.refresh_token.ok_or_else(|| AppError::new("NEED_LOGIN",
+        "Para amigos y chat, cierra sesión y vuelve a entrar marcando \"Recordar sesión\"."))?;
+    let access = refresh_access(&refresh).await?;
+    *state.token.lock().unwrap() = Some((access.clone(), now() + 2700));
+    Ok(access)
+}
+
+// Llama a una función RPC de Supabase con el login real del usuario (JWT).
+async fn supabase_rpc_user(access: &str, name: &str, body: serde_json::Value) -> Res<serde_json::Value> {
+    let url = format!("{}/rest/v1/rpc/{}", SUPABASE_URL.trim_end_matches('/'), name);
+    let resp = client()?
+        .post(&url)
+        .header("apikey", SUPABASE_KEY)
+        .header(reqwest::header::AUTHORIZATION, format!("Bearer {access}"))
+        .header("Content-Type", "application/json")
+        .json(&body)
+        .timeout(Duration::from_secs(20))
+        .send()
+        .await
+        .map_err(net_err)?;
+    let status = resp.status();
+    let val: serde_json::Value = resp.json().await.unwrap_or(serde_json::Value::Null);
+    if status.is_success() {
+        Ok(val)
+    } else {
+        let msg = val.get("message").or_else(|| val.get("msg")).or_else(|| val.get("hint")).or_else(|| val.get("details"))
+            .and_then(|x| x.as_str()).unwrap_or("No se pudo completar la acción.");
+        Err(AppError::new("SOCIAL_ERR", msg))
+    }
+}
+
+// Permisos del usuario actual (owner / stats / news / moderate), desde la base de datos.
+async fn fetch_permissions(app: &AppHandle, state: &State<'_, AppState>) -> Res<serde_json::Value> {
+    let access = user_access(app, state).await?;
+    supabase_rpc_user(&access, "my_permissions", serde_json::json!({})).await
+}
+fn perm_bool(v: &serde_json::Value, key: &str) -> bool {
+    v.get(key).and_then(|b| b.as_bool()).unwrap_or(false)
+}
+
+// Autoriza ver estadísticas/usuarios: owner/firma desbloqueada, o un desarrollador con permiso.
+async fn ensure_stats(app: &AppHandle, state: &State<'_, AppState>) -> Res<()> {
+    if admin_authorized(state) {
+        return Ok(());
+    }
+    let perms = fetch_permissions(app, state).await?;
+    if perm_bool(&perms, "owner") || perm_bool(&perms, "can_stats") {
+        Ok(())
+    } else {
+        Err(AppError::new("UNAUTHORIZED", "No tienes permiso para ver esto."))
+    }
+}
+
+// ---------- Comandos: roles / equipo ----------
+#[tauri::command]
+async fn my_permissions(app: AppHandle, state: State<'_, AppState>) -> Res<serde_json::Value> {
+    // El owner (por email) tiene todo aunque la BD aún no lo sepa.
+    let owner_email = *state.admin_account.lock().unwrap();
+    let mut perms = fetch_permissions(&app, &state).await.unwrap_or(serde_json::json!({}));
+    if owner_email {
+        perms = serde_json::json!({ "owner": true, "can_stats": true, "can_news": true, "can_moderate": true });
+    }
+    Ok(perms)
+}
+
+#[tauri::command]
+async fn team_list(app: AppHandle, state: State<'_, AppState>) -> Res<serde_json::Value> {
+    let access = user_access(&app, &state).await?;
+    supabase_rpc_user(&access, "team_list", serde_json::json!({})).await
+}
+
+#[tauri::command]
+async fn set_role(app: AppHandle, state: State<'_, AppState>, username: String, stats: bool, news: bool, moderate: bool) -> Res<serde_json::Value> {
+    let access = user_access(&app, &state).await?;
+    supabase_rpc_user(&access, "set_role", serde_json::json!({
+        "p_username": username.trim(), "p_stats": stats, "p_news": news, "p_moderate": moderate
+    })).await
+}
+
+#[tauri::command]
+async fn remove_role(app: AppHandle, state: State<'_, AppState>, username: String) -> Res<()> {
+    let access = user_access(&app, &state).await?;
+    supabase_rpc_user(&access, "remove_role", serde_json::json!({ "p_username": username.trim() })).await?;
+    Ok(())
+}
+
+// ---------- Comandos: noticias (anuncios sueltos) ----------
+// Las ven todos (clave pública); publicarlas/borrarlas requiere permiso (owner o can_news).
+#[tauri::command]
+async fn get_announcements() -> Res<serde_json::Value> {
+    supabase_rpc("announcements_list", serde_json::json!({})).await
+}
+#[tauri::command]
+async fn post_announcement(app: AppHandle, state: State<'_, AppState>, title: String, body: String) -> Res<()> {
+    let access = user_access(&app, &state).await?;
+    supabase_rpc_user(&access, "post_announcement", serde_json::json!({ "p_title": title, "p_body": body })).await?;
+    Ok(())
+}
+#[tauri::command]
+async fn delete_announcement(app: AppHandle, state: State<'_, AppState>, id: i64) -> Res<()> {
+    let access = user_access(&app, &state).await?;
+    supabase_rpc_user(&access, "delete_announcement", serde_json::json!({ "p_id": id })).await?;
+    Ok(())
+}
+
+// ---------- Comandos: social (amigos, chat privado, chat global) ----------
+#[tauri::command]
+async fn friend_request(app: AppHandle, state: State<'_, AppState>, username: String) -> Res<serde_json::Value> {
+    let access = user_access(&app, &state).await?;
+    supabase_rpc_user(&access, "friend_request", serde_json::json!({ "p_username": username.trim() })).await
+}
+#[tauri::command]
+async fn friend_respond(app: AppHandle, state: State<'_, AppState>, id: i64, accept: bool) -> Res<()> {
+    let access = user_access(&app, &state).await?;
+    supabase_rpc_user(&access, "friend_respond", serde_json::json!({ "p_id": id, "p_accept": accept })).await?;
+    Ok(())
+}
+#[tauri::command]
+async fn my_friends(app: AppHandle, state: State<'_, AppState>) -> Res<serde_json::Value> {
+    let access = user_access(&app, &state).await?;
+    supabase_rpc_user(&access, "my_friends", serde_json::json!({})).await
+}
+#[tauri::command]
+async fn dm_send(app: AppHandle, state: State<'_, AppState>, to: String, body: String) -> Res<()> {
+    let access = user_access(&app, &state).await?;
+    supabase_rpc_user(&access, "dm_send", serde_json::json!({ "p_to": to, "p_body": body })).await?;
+    Ok(())
+}
+#[tauri::command]
+async fn dm_history(app: AppHandle, state: State<'_, AppState>, with: String) -> Res<serde_json::Value> {
+    let access = user_access(&app, &state).await?;
+    supabase_rpc_user(&access, "dm_history", serde_json::json!({ "p_with": with })).await
+}
+#[tauri::command]
+async fn community_send(app: AppHandle, state: State<'_, AppState>, body: String) -> Res<()> {
+    let access = user_access(&app, &state).await?;
+    supabase_rpc_user(&access, "community_send", serde_json::json!({ "p_body": body })).await?;
+    Ok(())
+}
+#[tauri::command]
+async fn community_history(app: AppHandle, state: State<'_, AppState>) -> Res<serde_json::Value> {
+    let access = user_access(&app, &state).await?;
+    supabase_rpc_user(&access, "community_history", serde_json::json!({})).await
+}
+#[tauri::command]
+async fn community_delete(app: AppHandle, state: State<'_, AppState>, id: i64) -> Res<()> {
+    let access = user_access(&app, &state).await?;
+    supabase_rpc_user(&access, "community_delete", serde_json::json!({ "p_id": id })).await?;
+    Ok(())
+}
+#[tauri::command]
+async fn chat_ban(app: AppHandle, state: State<'_, AppState>, username: String, minutes: i64) -> Res<()> {
+    let access = user_access(&app, &state).await?;
+    supabase_rpc_user(&access, "chat_ban", serde_json::json!({ "p_username": username.trim(), "p_minutes": minutes })).await?;
+    Ok(())
+}
+
 #[tauri::command]
 async fn change_password(app: AppHandle, state: State<'_, AppState>, new_password: String) -> Res<()> {
     require_user(&state)?;
@@ -1019,10 +1189,8 @@ async fn reset_password(email: String) -> Res<()> {
 
 // Recuento real de usuarios (requiere una función SQL pública `user_count` en Supabase).
 #[tauri::command]
-async fn admin_user_count(state: State<'_, AppState>) -> Res<u64> {
-    if !admin_authorized(&state) {
-        return Err(AppError::new("UNAUTHORIZED", "Modo administrador bloqueado."));
-    }
+async fn admin_user_count(app: AppHandle, state: State<'_, AppState>) -> Res<u64> {
+    ensure_stats(&app, &state).await?;
     let url = format!("{}/rest/v1/rpc/user_count", SUPABASE_URL.trim_end_matches('/'));
     let resp = client()?
         .post(&url)
@@ -1164,19 +1332,15 @@ async fn get_stats(state: State<'_, AppState>) -> Res<serde_json::Value> {
 
 // Estadísticas de TODOS los jugadores (solo admin): ranking por horas.
 #[tauri::command]
-async fn admin_all_stats(state: State<'_, AppState>) -> Res<serde_json::Value> {
-    if !admin_authorized(&state) {
-        return Err(AppError::new("UNAUTHORIZED", "Modo administrador bloqueado."));
-    }
+async fn admin_all_stats(app: AppHandle, state: State<'_, AppState>) -> Res<serde_json::Value> {
+    ensure_stats(&app, &state).await?;
     supabase_rpc("all_stats", serde_json::json!({})).await
 }
 
 // Estadísticas de un jugador concreto por nombre (solo admin).
 #[tauri::command]
-async fn admin_player_stats(state: State<'_, AppState>, name: String) -> Res<serde_json::Value> {
-    if !admin_authorized(&state) {
-        return Err(AppError::new("UNAUTHORIZED", "Modo administrador bloqueado."));
-    }
+async fn admin_player_stats(app: AppHandle, state: State<'_, AppState>, name: String) -> Res<serde_json::Value> {
+    ensure_stats(&app, &state).await?;
     supabase_rpc("get_stats", serde_json::json!({ "p_name": name })).await
 }
 
@@ -1397,6 +1561,22 @@ fn main() {
             get_stats,
             admin_all_stats,
             admin_player_stats,
+            my_permissions,
+            team_list,
+            set_role,
+            remove_role,
+            get_announcements,
+            post_announcement,
+            delete_announcement,
+            friend_request,
+            friend_respond,
+            my_friends,
+            dm_send,
+            dm_history,
+            community_send,
+            community_history,
+            community_delete,
+            chat_ban,
             open_discord,
             check_update
         ])

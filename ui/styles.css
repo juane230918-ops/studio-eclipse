@@ -515,3 +515,54 @@ button.profile .pstatus { color: var(--gold); }
 .push-right { margin-left: auto; }
 .btn.danger { color: #e9a3a3; border-color: rgba(220,100,100,.4); }
 .btn.danger:hover { background: rgba(220,100,100,.12); }
+
+/* ---------- Equipo (roles) ---------- */
+.team-add { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 8px; }
+.team-add .in { flex: 1; min-width: 160px; }
+.chk { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: #cabfa8; cursor: pointer; }
+.team-list { margin-top: 8px; display: flex; flex-direction: column; gap: 2px; }
+.team-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; }
+.team-row:hover { background: rgba(255,255,255,.03); }
+.team-name { font-weight: 600; color: #e7dcc4; min-width: 120px; }
+.team-tags { flex: 1; font-size: 12px; color: #9a8f78; }
+
+/* ---------- Noticias: compositor ---------- */
+.news-composer { display: flex; flex-direction: column; gap: 10px; }
+.news-composer textarea { resize: vertical; font: inherit; }
+.nc-top { display: flex; align-items: center; justify-content: space-between; }
+.nc-del { background: none; border: none; color: #9a8f78; font-size: 18px; line-height: 1; cursor: pointer; }
+.nc-del:hover { color: #e9a3a3; }
+
+/* ---------- Comunidad: pestañas ---------- */
+.tabs { display: flex; gap: 6px; margin-bottom: 14px; border-bottom: 1px solid rgba(255,255,255,.08); }
+.tab { background: none; border: none; color: #9a8f78; font: inherit; font-size: 14px; font-weight: 600;
+  padding: 8px 14px; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tab:hover { color: #cabfa8; }
+.tab.on { color: var(--gold); border-bottom-color: var(--gold); }
+
+/* ---------- Amigos ---------- */
+.friend-list { display: flex; flex-direction: column; gap: 2px; }
+.friend-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; }
+.friend-row:hover { background: rgba(255,255,255,.03); }
+.friend-name { flex: 1; color: #e7dcc4; font-size: 14px; }
+.online-dot.off { background: #555; box-shadow: none; }
+
+/* ---------- Chat (global y privado) ---------- */
+.chat-card { display: flex; flex-direction: column; }
+.chat-box { height: 340px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 6px 2px; }
+.msg { max-width: 80%; padding: 7px 11px; border-radius: 10px; background: rgba(255,255,255,.05);
+  align-self: flex-start; font-size: 14px; color: #e7dcc4; position: relative; }
+.msg.mine { align-self: flex-end; background: rgba(201,162,77,.16); border: 1px solid rgba(201,162,77,.28); }
+.msg.deleted { background: none; color: #7a7260; font-size: 12px; }
+.msg-who { display: block; font-size: 11px; color: var(--gold); font-weight: 600; margin-bottom: 2px; }
+.msg-body { word-break: break-word; }
+.msg-mod { margin-left: 8px; white-space: nowrap; }
+.msg-mod button { background: none; border: none; cursor: pointer; font-size: 13px; opacity: .6; }
+.msg-mod button:hover { opacity: 1; }
+.chat-input { display: flex; gap: 8px; margin-top: 10px; }
+.chat-input .in { flex: 1; }
+
+/* ---------- Chat privado (panel) ---------- */
+.dm-panel { position: relative; }
+.dm-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.dm-head b { color: var(--gold); font-size: 16px; }

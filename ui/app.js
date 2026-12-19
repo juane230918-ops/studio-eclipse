@@ -13,6 +13,7 @@ let authMode = 'login';
 let appVersion = '';    // versión del launcher
 let isAdminAccount = false; // la cuenta con sesión es la administradora (abre el panel sin contraseña)
 let signingUnlocked = false; // true cuando se ha metido la contraseña (firma desbloqueada para publicar)
+let perms = { owner: false, can_stats: false, can_news: false, can_moderate: false }; // permisos del usuario
 let feedbackEnabled = false;
 let fbKind = 'bug';     // tipo de feedback seleccionado
 let fbShot = null;      // ruta de la captura adjunta (opcional)
@@ -110,12 +111,14 @@ function enterShell() {
   loadCatalog();
   loadAvatar();
   startPresence();
-  refreshAdminStatus();
+  refreshAdminStatus().then(loadAnnouncements);
 }
 async function refreshAdminStatus() {
   try { isAdminAccount = await invoke('admin_status'); } catch { isAdminAccount = false; }
-  // Si es cuenta admin, la pestaña Administración queda siempre disponible sin contraseña.
+  try { perms = await invoke('my_permissions'); } catch { perms = { owner: isAdminAccount, can_stats: false, can_news: false, can_moderate: false }; }
+  if (isAdminAccount) perms.owner = true;
 }
+function isOwner() { return isAdminAccount || perms.owner; }
 
 // ---------- Foto de perfil ----------
 function applyAvatar(dataUrl) {
@@ -174,21 +177,64 @@ $('profileBtn').addEventListener('click', () => switchView('profile'));
 function switchView(view) {
   document.querySelectorAll('.nav-item').forEach((n) => n.classList.toggle('on', n.dataset.view === view));
   document.querySelectorAll('.content .view').forEach((v) => v.classList.toggle('hidden', v.dataset.view !== view));
-  if (view === 'news') $('newsBadge').classList.add('hidden');
+  if (view === 'news') { $('newsBadge').classList.add('hidden'); loadAnnouncements(); }
+  if (view !== 'community') { stopComTimer(); closeDm(); }
   if (view === 'profile') loadProfile();
   if (view === 'settings') loadSettings();
-  if (view === 'community') loadOnlineList();
+  if (view === 'community') enterCommunity();
   if (view === 'admin') enterAdmin();
 }
-// Al abrir Administración: si es cuenta admin, se abre el panel sin pedir contraseña.
+// Al abrir Administración: el owner y los desarrolladores con permiso entran sin contraseña.
 function enterAdmin() {
-  if (!isAdminAccount) return; // los demás ven la pantalla de contraseña (como antes)
+  const owner = isOwner();
+  const canStats = owner || perms.can_stats;
+  // Quien no tenga ningún permiso ve la pantalla de contraseña (compatibilidad).
+  if (!owner && !canStats && !perms.can_news && !perms.can_moderate) return;
   $('adminGate').classList.add('hidden');
   $('adminTools').classList.remove('hidden');
-  if (!$('newsRows').children.length) addNewsRow();
-  loadPlayerStats();
-  updateSignLock();
+  // Mostrar u ocultar cada tarjeta según el permiso
+  show('cardPublish', owner);
+  show('cardHowto', owner);
+  show('cardTeam', owner);
+  show('cardUsers', canStats);
+  show('cardPlayerStats', canStats);
+  if (owner) { if (!$('newsRows').children.length) addNewsRow(); updateSignLock(); loadTeam(); }
+  if (canStats) loadPlayerStats();
 }
+function show(id, on) { const el = $(id); if (el) el.classList.toggle('hidden', !on); }
+
+// ---------- Equipo (roles) ----------
+async function loadTeam() {
+  const box = $('teamList');
+  try {
+    const rows = await invoke('team_list');
+    if (!rows || !rows.length) { box.innerHTML = '<span class="muted">Aún no has dado permisos a nadie.</span>'; return; }
+    box.innerHTML = rows.map((r) => {
+      const tags = [r.can_stats && 'Estadísticas', r.can_news && 'Noticias', r.can_moderate && 'Moderar'].filter(Boolean).join(' · ') || 'sin permisos';
+      return `<div class="team-row"><span class="team-name">${esc(r.username)}</span><span class="team-tags">${tags}</span>
+        <button class="link danger" data-user="${esc(r.username)}">Quitar</button></div>`;
+    }).join('');
+  } catch (err) { box.innerHTML = `<span class="muted">${esc(errMsg(err))}</span>`; }
+}
+$('btnTeamAdd').addEventListener('click', async () => {
+  const u = $('teamUser').value.trim();
+  if (!u) return setStatus($('teamStatus'), 'err', 'Escribe un nombre de usuario.');
+  setStatus($('teamStatus'), 'busy', 'Guardando…');
+  try {
+    const r = await invoke('set_role', { username: u, stats: $('teamStats').checked, news: $('teamNews').checked, moderate: $('teamMod').checked });
+    if (typeof r === 'string' && r !== 'ok') { setStatus($('teamStatus'), 'err', r); return; }
+    setStatus($('teamStatus'), 'ok', `Permisos dados a ${u}.`);
+    $('teamUser').value = '';
+    loadTeam();
+  } catch (err) { setStatus($('teamStatus'), 'err', errMsg(err)); }
+});
+$('teamList').addEventListener('click', async (e) => {
+  const btn = e.target.closest('button[data-user]');
+  if (!btn) return;
+  if (!confirm(`¿Quitar los permisos de ${btn.dataset.user}?`)) return;
+  try { await invoke('remove_role', { username: btn.dataset.user }); loadTeam(); }
+  catch (err) { setStatus($('teamStatus'), 'err', errMsg(err)); }
+});
 // Muestra el aviso/campo para desbloquear la firma (solo hace falta al PUBLICAR).
 function updateSignLock() {
   const el = $('signLock');
@@ -277,18 +323,62 @@ let updateDismissed = false;
 $('btnUpdateNow').addEventListener('click', () => { switchView('library'); $('btnAction').click(); });
 $('btnUpdateDismiss').addEventListener('click', () => { updateDismissed = true; $('updateNote').classList.add('hidden'); });
 
+let announcements = [];
+async function loadAnnouncements() {
+  try { announcements = await invoke('get_announcements') || []; } catch { announcements = []; }
+  renderNews();
+}
 function renderNews() {
   const list = $('newsList');
+  const canEditNews = isOwner() || perms.can_news;
+  const anns = Array.isArray(announcements) ? announcements : [];
   const news = (catalog && catalog.news) || [];
-  if (!news.length) { list.innerHTML = '<div class="news-empty">No hay noticias por ahora.</div>'; return; }
-  list.innerHTML = news.map((n) => `<article class="news-card">
+  // Botón "+" solo si puede publicar
+  $('btnNewsAdd').classList.toggle('hidden', !canEditNews);
+
+  const annCards = anns.map((a) => `<article class="news-card">
+    <div class="nc-top">
+      <div class="nc-date">${a.created_at ? esc(fmtDate(a.created_at)) : ''}</div>
+      ${canEditNews ? `<button class="nc-del" data-ann="${a.id}" title="Borrar">×</button>` : ''}
+    </div>
+    <div class="nc-title">${esc(a.title)}</div>
+    ${a.body ? `<div class="nc-body">${esc(a.body)}</div>` : ''}
+  </article>`).join('');
+
+  const verCards = news.map((n) => `<article class="news-card">
     ${n.date ? `<div class="nc-date">${esc(n.date)}</div>` : ''}
     <div class="nc-title">${esc(n.title)}</div>
     ${n.body ? `<div class="nc-body">${esc(n.body)}</div>` : ''}
     <div class="nc-cta"><span>¿Has probado esta versión? Cuéntanos qué tal</span><button class="btn ghost sm" data-fb="idea">Dar feedback</button></div>
   </article>`).join('');
-  if (news.length) { $('newsBadge').textContent = news.length; $('newsBadge').classList.remove('hidden'); }
+
+  const all = annCards + verCards;
+  list.innerHTML = all || '<div class="news-empty">No hay noticias por ahora.</div>';
+  const total = anns.length + news.length;
+  if (total) { $('newsBadge').textContent = total; $('newsBadge').classList.remove('hidden'); }
 }
+// Publicar / borrar noticias
+$('btnNewsAdd').addEventListener('click', () => { $('newsComposer').classList.toggle('hidden'); $('ncTitle').focus(); });
+$('btnNewsCancel').addEventListener('click', () => { $('newsComposer').classList.add('hidden'); $('ncTitle').value = ''; $('ncBody').value = ''; });
+$('btnNewsPublish').addEventListener('click', async () => {
+  const title = $('ncTitle').value.trim(), body = $('ncBody').value.trim();
+  if (!title) return setStatus($('ncStatus'), 'err', 'Ponle un título.');
+  setStatus($('ncStatus'), 'busy', 'Publicando…');
+  try {
+    await invoke('post_announcement', { title, body });
+    $('ncTitle').value = ''; $('ncBody').value = ''; $('newsComposer').classList.add('hidden');
+    setStatus($('ncStatus'), '', '');
+    toast('Noticia publicada', 'ok');
+    loadAnnouncements();
+  } catch (err) { setStatus($('ncStatus'), 'err', errMsg(err)); }
+});
+$('newsList').addEventListener('click', async (e) => {
+  const del = e.target.closest('button[data-ann]');
+  if (!del) return;
+  if (!confirm('¿Borrar esta noticia?')) return;
+  try { await invoke('delete_announcement', { id: Number(del.dataset.ann) }); loadAnnouncements(); }
+  catch (err) { toast(errMsg(err), 'err'); }
+});
 
 const setLib = (k, t) => setStatus($('libStatus'), k, t);
 function setProgress(phase, done, total, speed) {
@@ -422,7 +512,7 @@ $('btnPlayerStats').addEventListener('click', loadPlayerStats);
 
 // Clic en un conectado (solo admin) → ver sus estadísticas
 $('onlineList').addEventListener('click', async (e) => {
-  if (!isAdminAccount && !adminUnlocked) return;
+  if (!isOwner() && !adminUnlocked && !perms.can_stats) return;
   const row = e.target.closest('.online-row');
   if (!row || !row.dataset.name || row.dataset.name === 'Jugador anónimo') return;
   const name = row.dataset.name;
@@ -434,6 +524,141 @@ $('onlineList').addEventListener('click', async (e) => {
     det.innerHTML = `<b>${esc(name)}</b> · ${fmtPlaytime(s.total_seconds)} jugadas · ${s.times_played || 0} veces · última vez ${fmtDate(s.last_played)}`;
   } catch (err) { det.innerHTML = esc(errMsg(err)); }
 });
+
+// ===================== COMUNIDAD: pestañas, amigos y chats =====================
+let comTimer = null;    // refresco de la pestaña activa (chat/dm)
+let comTab = 'online';
+let dmWith = null;      // { id, name } del chat privado abierto
+let friendsCache = [];
+
+document.querySelectorAll('#comTabs .tab').forEach((t) => t.addEventListener('click', () => comSwitch(t.dataset.tab)));
+function comSwitch(tab) {
+  comTab = tab;
+  closeDm();
+  document.querySelectorAll('#comTabs .tab').forEach((t) => t.classList.toggle('on', t.dataset.tab === tab));
+  document.querySelectorAll('.com-pane').forEach((p) => p.classList.toggle('hidden', p.dataset.pane !== tab));
+  stopComTimer();
+  if (tab === 'online') loadOnlineList();
+  if (tab === 'friends') loadFriends();
+  if (tab === 'chat') { loadChat(); comTimer = setInterval(loadChat, 4000); }
+}
+function stopComTimer() { if (comTimer) { clearInterval(comTimer); comTimer = null; } }
+function enterCommunity() { comSwitch(comTab || 'online'); }
+
+// ---------- Amigos ----------
+async function loadFriends() {
+  try { friendsCache = await invoke('my_friends') || []; } catch { friendsCache = []; }
+  const online = await currentOnlineNames();
+  const reqs = friendsCache.filter((f) => f.incoming && f.status === 'pending');
+  const accepted = friendsCache.filter((f) => f.status === 'accepted');
+  const outgoing = friendsCache.filter((f) => !f.incoming && f.status === 'pending');
+  $('friendReqs').innerHTML = reqs.length ? reqs.map((f) =>
+    `<div class="friend-row"><span class="friend-name">${esc(f.username)}</span>
+      <button class="btn gold sm" data-acc="${f.friendship_id}">Aceptar</button>
+      <button class="link danger" data-rej="${f.friendship_id}">Rechazar</button></div>`).join('')
+    : '<span class="muted">No tienes solicitudes.</span>';
+  const rows = accepted.map((f) => {
+    const on = online.has(f.username);
+    return `<div class="friend-row"><span class="online-dot${on ? '' : ' off'}"></span><span class="friend-name">${esc(f.username)}</span>
+      <button class="btn ghost sm" data-dm="${esc(f.other_id)}" data-dmname="${esc(f.username)}">Chat</button>
+      <button class="link danger" data-del="${esc(f.username)}">Quitar</button></div>`;
+  });
+  const out = outgoing.map((f) => `<div class="friend-row"><span class="friend-name">${esc(f.username)}</span><span class="muted sm">solicitud enviada</span></div>`);
+  $('friendList').innerHTML = (rows.join('') + out.join('')) || '<span class="muted">Aún no tienes amigos. Añade a alguien por su nombre.</span>';
+  refreshFriendBadge(reqs.length);
+}
+function refreshFriendBadge(n) {
+  if (n === undefined) n = friendsCache.filter((f) => f.incoming && f.status === 'pending').length;
+  $('friendBadge').classList.toggle('hidden', !n);
+}
+async function currentOnlineNames() { try { return new Set(await invoke('online_list')); } catch { return new Set(); } }
+function friendIdOf(username) { const f = friendsCache.find((x) => x.username === username); return f ? f.friendship_id : 0; }
+$('btnFriendAdd').addEventListener('click', async () => {
+  const u = $('friendUser').value.trim();
+  if (!u) return setStatus($('friendStatus'), 'err', 'Escribe un nombre de usuario.');
+  setStatus($('friendStatus'), 'busy', 'Enviando…');
+  try {
+    const r = await invoke('friend_request', { username: u });
+    if (typeof r === 'string' && r !== 'ok') { setStatus($('friendStatus'), 'err', r); return; }
+    setStatus($('friendStatus'), 'ok', 'Solicitud enviada.');
+    $('friendUser').value = '';
+    loadFriends();
+  } catch (err) { setStatus($('friendStatus'), 'err', errMsg(err)); }
+});
+$('friendReqs').addEventListener('click', async (e) => {
+  const acc = e.target.closest('button[data-acc]'); const rej = e.target.closest('button[data-rej]');
+  if (acc) { try { await invoke('friend_respond', { id: Number(acc.dataset.acc), accept: true }); loadFriends(); } catch (err) { toast(errMsg(err), 'err'); } }
+  if (rej) { try { await invoke('friend_respond', { id: Number(rej.dataset.rej), accept: false }); loadFriends(); } catch (err) { toast(errMsg(err), 'err'); } }
+});
+$('friendList').addEventListener('click', async (e) => {
+  const dm = e.target.closest('button[data-dm]'); const del = e.target.closest('button[data-del]');
+  if (dm) openDm(dm.dataset.dm, dm.dataset.dmname);
+  if (del) { if (!confirm(`¿Quitar a ${del.dataset.del} de tus amigos?`)) return; try { await invoke('friend_respond', { id: friendIdOf(del.dataset.del), accept: false }); loadFriends(); } catch (err) { toast(errMsg(err), 'err'); } }
+});
+
+// ---------- Chat global ----------
+async function loadChat() {
+  const box = $('chatBox');
+  try { const rows = await invoke('community_history') || []; renderChatBox(box, rows.slice().reverse(), true); }
+  catch (err) { box.innerHTML = `<span class="muted">${esc(errMsg(err))}</span>`; }
+}
+function renderChatBox(box, rows, global) {
+  const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+  const canMod = isOwner() || perms.can_moderate;
+  box.innerHTML = rows.map((m) => {
+    if (m.deleted) return `<div class="msg deleted"><i>mensaje borrado</i></div>`;
+    const who = global ? `<span class="msg-who">${esc(m.username || 'Jugador')}</span>` : '';
+    const mod = (global && canMod) ? `<span class="msg-mod"><button data-delmsg="${m.id}" title="Borrar">×</button><button data-ban="${esc(m.username)}" title="Silenciar 10 min">🔇</button></span>` : '';
+    return `<div class="msg${m.mine ? ' mine' : ''}">${who}<span class="msg-body">${esc(m.body)}</span>${mod}</div>`;
+  }).join('') || '<span class="muted">Sé el primero en escribir.</span>';
+  if (atBottom) box.scrollTop = box.scrollHeight;
+}
+$('btnChatSend').addEventListener('click', sendChat);
+$('chatInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendChat(); });
+async function sendChat() {
+  const t = $('chatInput').value.trim(); if (!t) return;
+  $('chatInput').value = '';
+  try { await invoke('community_send', { body: t }); loadChat(); } catch (err) { toast(errMsg(err), 'err'); }
+}
+$('chatBox').addEventListener('click', async (e) => {
+  const del = e.target.closest('button[data-delmsg]'); const ban = e.target.closest('button[data-ban]');
+  if (del) { try { await invoke('community_delete', { id: Number(del.dataset.delmsg) }); loadChat(); } catch (err) { toast(errMsg(err), 'err'); } }
+  if (ban) { if (!confirm(`¿Silenciar a ${ban.dataset.ban} 10 minutos?`)) return; try { await invoke('chat_ban', { username: ban.dataset.ban, minutes: 10 }); toast('Usuario silenciado 10 min', 'ok'); } catch (err) { toast(errMsg(err), 'err'); } }
+});
+
+// ---------- Chat privado (DM) ----------
+function openDm(id, name) {
+  dmWith = { id, name };
+  $('dmName').textContent = name;
+  $('comTabs').classList.add('hidden');
+  document.querySelectorAll('.com-pane').forEach((p) => p.classList.add('hidden'));
+  $('dmPanel').classList.remove('hidden');
+  stopComTimer();
+  loadDm();
+  comTimer = setInterval(loadDm, 4000);
+}
+function closeDm() {
+  if (!dmWith) return;
+  dmWith = null;
+  $('dmPanel').classList.add('hidden');
+  $('comTabs').classList.remove('hidden');
+  stopComTimer();
+}
+$('btnDmBack').addEventListener('click', () => { closeDm(); comSwitch('friends'); });
+async function loadDm() {
+  if (!dmWith) return;
+  const box = $('dmBox');
+  try { const rows = await invoke('dm_history', { with: dmWith.id }) || []; renderChatBox(box, rows.slice().reverse(), false); }
+  catch (err) { box.innerHTML = `<span class="muted">${esc(errMsg(err))}</span>`; }
+}
+$('btnDmSend').addEventListener('click', sendDm);
+$('dmInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendDm(); });
+async function sendDm() {
+  if (!dmWith) return;
+  const t = $('dmInput').value.trim(); if (!t) return;
+  $('dmInput').value = '';
+  try { await invoke('dm_send', { to: dmWith.id, body: t }); loadDm(); } catch (err) { toast(errMsg(err), 'err'); }
+}
 
 async function pickPath(opts) {
   if (!T) return null;
