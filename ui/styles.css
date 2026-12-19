@@ -452,3 +452,32 @@ button.profile .pstatus { color: var(--gold); }
 .stat-box { text-align: center; padding: 16px 10px; background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.06); border-radius: 12px; }
 .stat-num { font-size: 24px; font-weight: 700; color: var(--gold); font-variant-numeric: tabular-nums; }
 .stat-lbl { font-size: 12px; color: #9a8f78; margin-top: 4px; }
+
+/* ---------- Aviso discreto de nueva versión del juego ---------- */
+.update-note {
+  display: flex; align-items: center; gap: 10px;
+  margin: 10px 0 0; padding: 9px 12px;
+  background: linear-gradient(180deg, rgba(201,162,77,.12), rgba(201,162,77,.05));
+  border: 1px solid rgba(201,162,77,.32); border-radius: 10px;
+  font-size: 13px; color: #e7dcc4;
+}
+.un-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 7px rgba(201,162,77,.7); flex: none; }
+.un-text { flex: 1; }
+.un-btn {
+  background: rgba(201,162,77,.18); border: 1px solid rgba(201,162,77,.45);
+  color: var(--gold); font: inherit; font-weight: 600; font-size: 12px;
+  padding: 4px 12px; border-radius: 7px; cursor: pointer;
+}
+.un-btn:hover { background: rgba(201,162,77,.3); }
+.un-close {
+  background: none; border: none; color: #9a8f78; font-size: 18px; line-height: 1;
+  cursor: pointer; padding: 0 2px; flex: none;
+}
+.un-close:hover { color: #e7dcc4; }
+
+/* Puntito en la pestaña Biblioteca */
+.dot-badge {
+  display: inline-block; width: 7px; height: 7px; margin-left: 4px;
+  border-radius: 50%; background: var(--gold); box-shadow: 0 0 6px rgba(201,162,77,.8);
+  vertical-align: middle;
+}

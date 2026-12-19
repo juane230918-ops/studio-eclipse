@@ -238,7 +238,20 @@ function renderCatalog() {
   else if (inst) { btn.textContent = 'JUGAR'; btn.dataset.act = 'play'; }
   else if (catalog && catalog.version) { btn.textContent = 'INSTALAR'; btn.dataset.act = 'install'; }
   else { btn.textContent = 'NO DISPONIBLE'; btn.disabled = true; }
+
+  // Aviso discreto de nueva versión del juego
+  const hasUpdate = !!(inst && catalog && catalog.update_available);
+  $('libBadge').classList.toggle('hidden', !hasUpdate);
+  if (hasUpdate && !updateDismissed) {
+    $('updateNoteText').textContent = 'Nueva versión de ECLIPSE disponible' + (catalog.version ? ` (v${catalog.version})` : '') + '.';
+    $('updateNote').classList.remove('hidden');
+  } else {
+    $('updateNote').classList.add('hidden');
+  }
 }
+let updateDismissed = false;
+$('btnUpdateNow').addEventListener('click', () => { switchView('library'); $('btnAction').click(); });
+$('btnUpdateDismiss').addEventListener('click', () => { updateDismissed = true; $('updateNote').classList.add('hidden'); });
 
 function renderNews() {
   const list = $('newsList');

@@ -56,7 +56,7 @@
   <aside class="sidebar">
     <div class="side-brand"><div class="emblem sm" aria-hidden="true"></div><div>STUDIO<br><span>ECLIPSE</span></div></div>
     <nav class="side-nav">
-      <button class="nav-item on" data-view="library"><svg viewBox="0 0 16 16"><path d="M2 3h12v10H2z"/><path d="M2 6h12"/></svg>Biblioteca</button>
+      <button class="nav-item on" data-view="library"><svg viewBox="0 0 16 16"><path d="M2 3h12v10H2z"/><path d="M2 6h12"/></svg>Biblioteca <span class="dot-badge hidden" id="libBadge"></span></button>
       <button class="nav-item" data-view="news"><svg viewBox="0 0 16 16"><path d="M2 3h9v10H2z"/><path d="M11 6h3v5a2 2 0 0 1-3 0z"/><path d="M4 6h5M4 9h5"/></svg>Noticias <span class="badge hidden" id="newsBadge"></span></button>
       <button class="nav-item" data-view="community"><svg viewBox="0 0 16 16"><circle cx="6" cy="6" r="2.1"/><path d="M1.5 13.5c0-2.3 2-3.8 4.5-3.8s4.5 1.5 4.5 3.8"/><path d="M11 4.3a2.1 2.1 0 0 1 0 4M12 10c1.8.2 3 1.6 3 3.5"/></svg>Comunidad</button>
       <button class="nav-item" data-view="feedback"><svg viewBox="0 0 16 16"><path d="M2 3h12v8H6l-3 3V11H2z"/><path d="M5 6h6M5 8h4"/></svg>Feedback</button>
@@ -101,6 +101,12 @@
             <button class="link danger hidden" id="btnUninstall">Desinstalar</button>
           </div>
         </div>
+      </div>
+      <div class="update-note hidden" id="updateNote">
+        <span class="un-dot"></span>
+        <span class="un-text" id="updateNoteText">Hay una nueva versión de ECLIPSE disponible.</span>
+        <button class="un-btn" id="btnUpdateNow">Actualizar</button>
+        <button class="un-close" id="btnUpdateDismiss" title="Ocultar">×</button>
       </div>
       <div class="status inline" id="libStatus"><span class="dot"></span><span class="text"></span></div>
       <div class="changelog hidden" id="changelog">
