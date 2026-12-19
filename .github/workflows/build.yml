@@ -65,7 +65,9 @@ jobs:
           EXE=$(ls "$NSIS"/*-setup.exe | head -1)
           EXEBASE=$(basename "$EXE")
           SIG=$(cat "$EXE.sig")
-          URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/launcher/${EXEBASE// /%20}"
+          # GitHub sustituye los espacios del nombre del asset por puntos: igualamos la URL.
+          GHNAME="${EXEBASE// /.}"
+          URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/launcher/${GHNAME}"
           cat > latest.json <<EOF
           {
             "version": "$VER",
