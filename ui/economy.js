@@ -26,6 +26,7 @@ Object.assign(EN, {
   'Misiones de hoy': "Today's missions", 'Misiones de la semana': "This week's missions", 'Entra en el launcher': 'Open the launcher', 'Juega 30 minutos': 'Play for 30 minutes', 'Habla con alguien': 'Talk to someone', 'Juega 5 horas': 'Play for 5 hours', 'Juega 4 días distintos': 'Play on 4 different days', 'Recoger': 'Collect', 'Hecho': 'Done',
   'Además ganas 2 XP por cada minuto de juego, hasta 3 horas al día.': 'You also earn 2 XP per minute played, up to 3 hours a day.', 'Ahora mismo no hay ninguna temporada activa.': 'There is no active season right now.', '¿Desbloquear el pase premium por {n} monedas?': 'Unlock the premium pass for {n} coins?', 'Pase premium desbloqueado': 'Premium pass unlocked', 'Recompensas del pase': 'Pass rewards', '+{n} monedas': '+{n} coins', 'Nivel {n} del pase': 'Pass level {n}', 'Necesitas {n} monedas.': 'You need {n} coins.',
   'Todos': 'All',
+  'Mano abierta': 'Open-handed', 'Regala un artículo a un amigo': 'Gift an item to a friend', 'Estuve aquí': 'I was here', 'Escribe en el muro de un amigo': 'Write on a friend\'s wall',
   'Bosque espectral': 'Spectral Forest', 'Reino en llamas': 'Burning Kingdom', 'Invierno eterno': 'Eternal Winter', 'Jardín de cerezos': 'Cherry Garden', 'Abismo': 'Abyss', 'Tormenta': 'Tempest', 'Círculo arcano': 'Arcane Circle', 'Cosmos': 'Cosmos', 'Luna de sangre': 'Blood Moon', 'Eclipse real': 'Royal Eclipse',
   'Guardián': 'Guardian', 'Incendiario': 'Firebrand', 'Alma de hielo': 'Frozen Soul', 'Flor errante': 'Drifting Blossom', 'De las profundidades': 'From the Deep', 'Voz del trueno': 'Voice of Thunder', 'Arcanista': 'Arcanist', 'Viajero estelar': 'Star Traveller', 'Sanguinario': 'Bloodthirsty',
   'Fases lunares': 'Moon phases', 'Polvo de oro': 'Gold dust', 'Volcán': 'Volcano', 'Efecto de perfil': 'Profile effect', 'Placa de nombre': 'Nameplate',
@@ -47,6 +48,8 @@ const ACHS = [
   { code: 'ach_times10', icon: 'flame', coins: 150, cat: 'Jugar', t: 'Constante', d: 'Juega 10 partidas', goal: 10, at: () => myStats.times_played },
   { code: 'ach_pass10', icon: 'star', coins: 200, cat: 'Jugar', t: 'Constancia', d: 'Llega al nivel 10 del pase', goal: 10, at: () => (pass ? passLevel() : 0) },
   { code: 'ach_pass30', icon: 'crown', coins: 500, cat: 'Jugar', t: 'Totalidad alcanzada', d: 'Llega al nivel 30 del pase', goal: 30, at: () => (pass ? passLevel() : 0) },
+  { code: 'ach_gift', icon: 'gift', coins: 100, cat: 'Comunidad', t: 'Mano abierta', d: 'Regala un artículo a un amigo' },
+  { code: 'ach_wall', icon: 'pen', coins: 50, cat: 'Comunidad', t: 'Estuve aquí', d: 'Escribe en el muro de un amigo' },
   { code: 'ach_friend', icon: 'users', coins: 50, cat: 'Comunidad', t: 'Social', d: 'Añade tu primer amigo', goal: 1, at: () => friendCount() },
   { code: 'ach_friends5', icon: 'heart', coins: 150, cat: 'Comunidad', t: 'En buena compañía', d: 'Ten 5 amigos', goal: 5, at: () => friendCount() },
   { code: 'ach_chat', icon: 'chat', coins: 30, cat: 'Comunidad', t: 'Saludo', d: 'Escribe en el chat global' },
@@ -242,9 +245,10 @@ function openItem(code) {
   const look = meLook(); look[LOOK[c.kind]] = c.value;
   const btn = on ? `<button class="btn ghost" data-s="off">${tr('Quitar')}</button>` : owned ? `<button class="btn gold" data-s="on">${tr('Poner')}</button>`
     : c.exclusive ? `<button class="btn gold" data-s="pass">${tr('Ver el pase')}</button>` : short > 0 ? `<button class="btn gold" disabled>${trf('Te faltan {n} monedas', { n: short })}</button>` : `<button class="btn gold" data-s="buy">${trf('Comprar por {n}', { n: c.now })}</button>`;
-  sheet({ title: tr(c.name), cls: 'narrow', body: `<p class="muted">${tr(KINDS[c.kind])} · <span class="rar r-${rarityOf(c)[0]}">${tr(rarityOf(c)[1])}</span>${c.exclusive && !owned ? ' · ' + tr('Se consigue en el pase de batalla.') : ''}</p>${c.kind === 'plate' ? plateRow(look) : playerCard(look)}<p class="muted sm center">${tr(c.kind === 'plate' ? 'Así se verá en la lista de amigos' : 'Así te verán los demás')}</p>`, foot: `${coinHtml(progress.coins)}<span class="grow"></span>${c.set && hasSets() ? `<button class="btn ghost" data-s="set">${tr('Ver colección')}</button>` : ''}${btn}` }, async (a, b) => {
+  sheet({ title: tr(c.name), cls: 'narrow', body: `<p class="muted">${tr(KINDS[c.kind])} · <span class="rar r-${rarityOf(c)[0]}">${tr(rarityOf(c)[1])}</span>${c.exclusive && !owned ? ' · ' + tr('Se consigue en el pase de batalla.') : ''}</p>${c.kind === 'plate' ? plateRow(look) : playerCard(look)}<p class="muted sm center">${tr(c.kind === 'plate' ? 'Así se verá en la lista de amigos' : 'Así te verán los demás')}</p>`, foot: `${coinHtml(progress.coins)}<span class="grow"></span>${c.set && hasSets() ? `<button class="btn ghost" data-s="set">${tr('Ver colección')}</button>` : ''}${!c.exclusive && hasSets() ? `<button class="btn ghost" data-s="gift">${tr('Regalar')}</button>` : ''}${btn}` }, async (a, b) => {
     if (a === 'pass') { closeSheet(); return switchView('shop', 'pass'); }
     if (a === 'set') return openSet(c.set);
+    if (a === 'gift') return giftItem(c);
     b.disabled = true;
     try {
       if (a === 'buy') {

@@ -51,6 +51,8 @@ function toast(text, kind = '') {
 let myAvatar = ''; // mi foto en este equipo
 // ---------- Iconos (trazo, 24×24) ----------
 const ICONS = {
+  hash: '<path d="M9.500 4 7.500 20M16.500 4l-2 16M4.500 9h16M3.500 15h16"/>', horn: '<path d="M4 10v4h3l8 4.500v-13L7 10zM18 9.500a3.500 3.500 0 0 1 0 5M8 14.500V19h2.500"/>', reply: '<path d="M10 6 4.500 11.500 10 17M5 11.500h8a6 6 0 0 1 6 6V19"/>', pin: '<path d="M9 4h6l-1 6 3.500 3.500h-11L10 10zM12 13.500V20"/>',
+  smile: '<circle cx="12" cy="12" r="8"/><path d="M8.500 14c1.700 2.500 5.300 2.500 7 0M9.300 9.800h.01M14.700 9.800h.01"/>', trash: '<path d="M5 7h14M10 7V4.500h4V7M7 7l.8 12.500h8.400L17 7M10.500 10.500v6M13.500 10.500v6"/>', gift: '<path d="M4.500 9h15v4h-15zM6 13v7h12v-7M12 9v11M12 9S10.500 4.500 8 4.500a2 2 0 0 0-1 4c1 .5 5 .5 5 .5zM12 9s1.500-4.500 4-4.500a2 2 0 0 1 1 4c-1 .5-5 .5-5 .5z"/>',
   download: '<path d="M12 4v11M7.5 11 12 15.5 16.5 11M5 20h14"/>', pad: '<path d="M7 8h10a5 5 0 0 1 4.8 6.3c-.6 2.3-3.2 2.9-4.6 1L15.500 13h-7l-1.700 2.300c-1.400 1.900-4 1.300-4.600-1A5 5 0 0 1 7 8z"/><path d="M8 10v2.500M6.700 11.200h2.600M16 10.500h.01M17.500 12h.01"/>',
   clock: '<circle cx="12" cy="12" r="8"/><path d="M12 7.500V12l3 2"/>', trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0zM8 5.500H4.500c0 3 1.300 4.500 3.700 4.700M16 5.500h3.500c0 3-1.300 4.500-3.700 4.700M12 13v4M8.500 20h7M10 17h4"/>',
   crown: '<path d="M4 8l4 4 4-7 4 7 4-4-1.500 10h-13z"/>', flame: '<path d="M12 3c.5 3.500 5 5.500 5 10.500a5 5 0 0 1-10 0c0-2 1-3 1.800-4 .5 1.500 1.200 2 2 2C10.300 8.500 10.500 5.500 12 3z"/>',
@@ -341,12 +343,11 @@ function relocalizeDynamic() {
   if (v === 'profile') loadProfile();
   if (v === 'settings') loadStorage();
   if (v === 'community') {
-    if (comTab === 'chat') loadChat();
-    else loadOnlineList();
+    comSwitch(comTab);
   }
   if (v === 'admin') enterAdmin(secs.admin);
   if (v === 'achievements') loadAchievements();
-  renderEconomy(); renderMeCard(); renderBell(); renderFriends(); renderChatTabs(); renderPlayer(); scene.update();
+  renderEconomy(); renderMeCard(); renderBell(); renderFriends(); renderChatTabs(); if (viewOpen('player')) renderPlayer(); scene.update();
 }
 document.querySelectorAll('.lang-switch .lang-opt').forEach((b) => b.addEventListener('click', () => setLang(b.dataset.lang)));
 
@@ -407,7 +408,7 @@ $('btnLogout').addEventListener('click', async () => {
   me = null; resetGames(); hasAvatar = false; isAdminAccount = false;
   progress = { coins: 0, achievements: [], cosmetics: [] }; pass = null; gameAchs = []; hist = []; here = null;
   stopSocial(); closeBell();
-  $('bellBtn').classList.add('hidden');
+  $('bellBtn').classList.add('hidden'); $('qkBtn').classList.add('hidden');
   $('shell').classList.add('hidden');
   $('auth').classList.remove('hidden');
   $('auPass').value = ''; $('auPass2').value = ''; $('auEmail').value = ''; $('auUser').value = '';
@@ -426,7 +427,7 @@ function enterShell() {
   startPresence();
   startSocial();
   refreshAdminStatus().then(() => { if (isOwner()) refreshGames('admin'); }).then(loadAnnouncements).then(loadNotifications);
-  $('bellBtn').classList.remove('hidden');
+  $('bellBtn').classList.remove('hidden'); $('qkBtn').classList.remove('hidden');
   loadProgress(); loadPass(); loadStats(); flushAchs();
   syncTray();
   maybeWelcome();
@@ -688,7 +689,7 @@ function fmtDate(s) {
 }
 // ===================== COMUNIDAD: pestañas, amigos y chats =====================
 let comTimer = null;    // refresco de la pestaña activa (chat/dm)
-let comTab = 'online';
+let comTab = 'chat';
 document.querySelectorAll('#comTabs .tab').forEach((t) => t.addEventListener('click', () => comSwitch(t.dataset.tab)));
 function comSwitch(tab) {
   comTab = tab;
@@ -696,24 +697,12 @@ function comSwitch(tab) {
   document.querySelectorAll('.com-pane').forEach((p) => p.classList.toggle('hidden', p.dataset.pane !== tab));
   stopComTimer();
   if (tab === 'online') loadOnlineList();
-  if (tab === 'chat') { loadChat(true); comTimer = setInterval(loadChat, 4000); }
+  if (tab === 'activity') loadActivity();
+  if (tab === 'rank') loadRank();
+  if (tab === 'chat') { enterChat(); comTimer = setInterval(chatTick, 4000); }
 }
 function stopComTimer() { if (comTimer) { clearInterval(comTimer); comTimer = null; } }
-function enterCommunity() { comSwitch(comTab || 'online'); }
-
-// ---------- Chat global ----------
-$('btnChatSend').addEventListener('click', sendChat);
-$('chatInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendChat(); });
-async function sendChat() {
-  const t = $('chatInput').value.trim(); if (!t) return;
-  $('chatInput').value = '';
-  try { await invoke('community_send', { body: t }); loadChat(true); award('ach_chat'); } catch (err) { toast(errMsg(err), 'err'); }
-}
-$('chatBox').addEventListener('click', async (e) => {
-  const del = e.target.closest('button[data-delmsg]'); const ban = e.target.closest('button[data-ban]');
-  if (del) { try { await invoke('community_delete', { id: Number(del.dataset.delmsg) }); loadChat(); } catch (err) { toast(errMsg(err), 'err'); } }
-  if (ban) { if (!await ask(trf('¿Silenciar a {u} 10 minutos?', { u: ban.dataset.ban }), { danger: true })) return; try { await invoke('chat_ban', { username: ban.dataset.ban, minutes: 10 }); toast(tr('Usuario silenciado 10 min'), 'ok'); } catch (err) { toast(errMsg(err), 'err'); } }
-});
+function enterCommunity() { comSwitch(comTab); }
 
 async function pickPath(opts) {
   if (!T) return null;
@@ -904,7 +893,7 @@ $('btnChangePw').addEventListener('click', async () => {
 // ======================= AJUSTES =======================
 async function loadSettings() {
   try { $('setAutostart').checked = await invoke('autostart_get'); } catch { /* ignore */ }
-  $('setPublic').checked = isPublicProfile();
+  $('setPublic').checked = isPublicProfile(); loadBlocks();
   $('setFx').checked = localStorage.getItem('fx') !== '0';
   $('setSound').checked = soundOn();
   $('setTray').checked = localStorage.getItem('trayOnClose') !== '0';
@@ -988,13 +977,15 @@ function markNewsSeen() {
   notif.news = 0; renderBell();
 }
 function renderBell() {
-  const total = (notif.friendReqs || 0) + (notif.dmTotal || 0) + (notif.news || 0);
+  const total = (notif.friendReqs || 0) + (notif.dmTotal || 0) + (notif.news || 0) + (notif.wall || 0) + (notif.mentions || []).length;
   const b = $('bellBadge');
   if (b) { if (total > 0) { b.textContent = total > 9 ? '9+' : total; b.classList.remove('hidden'); } else b.classList.add('hidden'); }
   const list = $('bellList'); if (!list) return;
   const rows = [];
   if (notif.friendReqs > 0) rows.push(`<button class="bell-item" data-go="friends">${ico('users')}${trf('{n} solicitud(es) de amistad', { n: notif.friendReqs })}</button>`);
   (notif.dms || []).forEach((s) => rows.push(`<button class="bell-item" data-dm="${esc(s.group ? 'g' + s.id : s.id)}" data-dmname="${esc(s.username)}">${ico(s.invite ? 'pad' : 'chat')}${s.invite ? trf('{u} te invita a jugar', { u: esc(s.username) }) : trf('{n} mensaje(s) de {u}', { n: s.n, u: esc(s.username) })}</button>`));
+  (notif.mentions || []).forEach((m) => rows.push(`<button class="bell-item" data-chan="${esc(m.channel)}">${ico('chat')}${trf('{u} te ha mencionado en #{c}', { u: esc(m.by), c: esc(tr(m.name)) })}</button>`));
+  if (notif.wall > 0) rows.push(`<button class="bell-item" data-go="wall">${ico('pen')}${trf('{n} comentario(s) nuevo(s) en tu perfil', { n: notif.wall })}</button>`);
   if (notif.news > 0) rows.push(`<button class="bell-item" data-go="news">${ico('news')}${trf('{n} noticia(s) nueva(s)', { n: notif.news })}</button>`);
   list.innerHTML = rows.join('') || `<div class="bell-empty">${tr('No tienes avisos.')}</div>`;
 }
@@ -1009,9 +1000,11 @@ document.addEventListener('click', (e) => {
   if (p && !p.classList.contains('hidden') && !p.contains(e.target) && !e.target.closest('#bellBtn')) p.classList.add('hidden');
 });
 $('bellList').addEventListener('click', (e) => {
-  const go = e.target.closest('[data-go]'), dm = e.target.closest('[data-dm]');
-  if (!go && !dm) return;
+  const go = e.target.closest('[data-go]'), dm = e.target.closest('[data-dm]'), ch = e.target.closest('[data-chan]');
+  if (!go && !dm && !ch) return;
   closeBell();
+  if (ch) return goChannel(ch.dataset.chan);
+  if (go && go.dataset.go === 'wall') return openPlayer(me);
   if (go) { if (go.dataset.go === 'news') switchView('news'); else openFriends(true); return; }
   if (dm) openDm(dm.dataset.dm, dm.dataset.dmname);
 });

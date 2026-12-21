@@ -18,6 +18,7 @@
 <header class="titlebar" data-tauri-drag-region>
   <div class="tb-left" data-tauri-drag-region><button class="back off" id="btnBack"><svg viewBox="0 0 16 16"><path d="M10 3L5 8l5 5"/></svg><span data-i18n="Volver">Volver</span></button></div>
   <div class="tb-actions">
+    <button id="qkBtn" class="qk-btn hidden"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4"/><path d="M10 10l3.500 3.500"/></svg><span data-i18n="Buscar">Buscar</span><kbd>Ctrl K</kbd></button>
     <button id="bellBtn" class="bell-btn hidden" aria-label="Avisos" title="Avisos" data-i18n-title="Avisos">
       <svg viewBox="0 0 16 16"><path d="M8 2a3.5 3.5 0 0 0-3.5 3.5c0 3-1.2 4-1.7 4.6-.2.2 0 .6.3.6h9.8c.3 0 .5-.4.3-.6-.5-.6-1.7-1.6-1.7-4.6A3.5 3.5 0 0 0 8 2z"/><path d="M6.5 12.5a1.5 1.5 0 0 0 3 0"/></svg>
       <span class="bell-badge hidden" id="bellBadge"></span>
@@ -90,7 +91,7 @@
     <nav class="side-nav">
       <button class="nav-item on" data-view="library"><svg viewBox="0 0 16 16"><path d="M2 3h12v10H2z"/><path d="M2 6h12"/></svg><span data-i18n="Biblioteca">Biblioteca</span> <span class="dot-badge hidden" id="libBadge"></span></button>
       <button class="nav-item" data-view="news"><svg viewBox="0 0 16 16"><path d="M2 3h9v10H2z"/><path d="M11 6h3v5a2 2 0 0 1-3 0z"/><path d="M4 6h5M4 9h5"/></svg><span data-i18n="Noticias">Noticias</span> <span class="badge hidden" id="newsBadge"></span></button>
-      <button class="nav-item" data-view="community"><svg viewBox="0 0 16 16"><circle cx="6" cy="6" r="2.1"/><path d="M1.5 13.5c0-2.3 2-3.8 4.5-3.8s4.5 1.5 4.5 3.8"/><path d="M11 4.3a2.1 2.1 0 0 1 0 4M12 10c1.8.2 3 1.6 3 3.5"/></svg><span data-i18n="Comunidad">Comunidad</span></button>
+      <button class="nav-item" data-view="community"><svg viewBox="0 0 16 16"><circle cx="6" cy="6" r="2.1"/><path d="M1.5 13.5c0-2.3 2-3.8 4.5-3.8s4.5 1.5 4.5 3.8"/><path d="M11 4.3a2.1 2.1 0 0 1 0 4M12 10c1.8.2 3 1.6 3 3.5"/></svg><span data-i18n="Comunidad">Comunidad</span> <span class="badge hidden" id="comBadge"></span></button>
       <button class="nav-item" data-view="shop"><svg viewBox="0 0 16 16"><path d="M3 5h10l-.8 7.5a1 1 0 0 1-1 .9H4.8a1 1 0 0 1-1-.9z"/><path d="M5.5 5V4a2.5 2.5 0 0 1 5 0v1"/></svg><span data-i18n="Tienda">Tienda</span> <span class="badge hidden" id="shopBadge"></span></button>
       <button class="nav-item" data-view="achievements"><svg viewBox="0 0 16 16"><path d="M5 2.500h6v3.700a3 3 0 0 1-6 0zM5 3.700H2.700c0 2 .8 3 2.500 3.200M11 3.700h2.300c0 2-.8 3-2.500 3.200M8 9.200V12M5.500 13.500h5"/></svg><span data-i18n="Logros">Logros</span></button>
       <button class="nav-item" data-view="feedback"><svg viewBox="0 0 16 16"><path d="M2 3h12v8H6l-3 3V11H2z"/><path d="M5 6h6M5 8h4"/></svg><span data-i18n="Feedback">Feedback</span></button>
@@ -201,12 +202,11 @@
     <section class="view hidden" data-view="community">
       <div class="view-head"><h2 data-i18n="Comunidad">Comunidad</h2></div>
       <div class="tabs" id="comTabs">
-        <button class="tab on" data-tab="online" data-i18n="Conectados">Conectados</button>
-        <button class="tab" data-tab="chat" data-i18n="Chat global">Chat global</button>
+        <button class="tab on" data-tab="chat" data-i18n="Chat">Chat</button><button class="tab" data-tab="activity" data-i18n="Actividad">Actividad</button><button class="tab" data-tab="rank" data-i18n="Clasificación">Clasificación</button><button class="tab" data-tab="online" data-i18n="Conectados">Conectados</button>
       </div>
 
       <!-- Conectados -->
-      <div class="com-pane" data-pane="online">
+      <div class="com-pane hidden" data-pane="online">
         <div class="card">
           <div class="community-head">
             <h3><span data-i18n="Conectados ahora">Conectados ahora</span> <span class="online-pill"><span class="online-dot"></span><b id="comCount">0</b></span></h3>
@@ -216,15 +216,30 @@
         </div>
       </div>
 
-      <!-- Chat global -->
-      <div class="com-pane hidden" data-pane="chat">
-        <div class="card chat-card">
-          <div id="chatBox" class="chat-box"><span class="muted" data-i18n="Cargando…">Cargando…</span></div>
-          <div class="chat-input">
-            <input id="chatInput" class="in" placeholder="Escribe un mensaje…" data-i18n-ph="Escribe un mensaje…" maxlength="2000">
-            <button class="btn gold sm" id="btnChatSend" data-i18n="Enviar">Enviar</button>
+      <!-- Chat por canales -->
+      <div class="com-pane" data-pane="chat">
+        <div class="chat-lay" id="chatLay">
+          <nav class="chans"><h4 data-i18n="Canales">Canales</h4><div id="chanList"></div></nav>
+          <div class="chat-main">
+            <div class="chan-head" id="chanHead"></div>
+            <div id="chatBox" class="chat-box"></div>
+            <button class="to-end hidden" id="btnBottom" data-i18n="Ir al final">Ir al final</button>
+            <div class="cbar hidden" id="chatBar"></div>
+            <div class="chat-input">
+              <div class="at-list hidden" id="atList"></div>
+              <textarea id="chatInput" class="in" rows="1" maxlength="1000"></textarea>
+              <button class="ib" id="btnEmoji" aria-label="Emojis" data-i18n-aria="Emojis"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M8.500 14c1.700 2.500 5.300 2.500 7 0M9.300 9.800h.01M14.700 9.800h.01"/></svg></button>
+              <button class="btn gold sm" id="btnChatSend" data-i18n="Enviar">Enviar</button>
+            </div>
+            <div class="chat-hint" id="chatHint"></div>
           </div>
+          <aside class="people" id="chatPeople"></aside>
         </div>
+      </div>
+      <div class="com-pane hidden" data-pane="activity"><div class="acts" id="actBox"></div></div>
+      <div class="com-pane hidden" data-pane="rank">
+        <div class="bar"><div class="seg" id="rankScope"><button data-s="week" data-i18n="Esta semana">Esta semana</button><button data-s="month" data-i18n="Este mes">Este mes</button><button data-s="all" data-i18n="Siempre">Siempre</button><button data-s="pass" data-i18n="Pase">Pase</button><button data-s="ach" data-i18n="Logros">Logros</button></div><div class="seg" id="rankWho"><button data-s="0" data-i18n="Todos">Todos</button><button data-s="1" data-i18n="Solo amigos">Solo amigos</button></div></div>
+        <div id="rankBox"></div>
       </div>
 
     </section>
@@ -298,7 +313,7 @@
       </div>
 
       <div id="adminTools" class="split hidden">
-        <nav class="sec-nav" id="adminNav"><button data-sec="overview"><span data-i18n="Resumen">Resumen</span></button><span class="sn-g" data-i18n="Juegos">Juegos</span><button data-sec="publish"><span data-i18n="Publicar versión">Publicar versión</span></button><button data-sec="gameach"><span data-i18n="Logros de juego">Logros de juego</span></button><span class="sn-g" data-i18n="Personas">Personas</span><button data-sec="players"><span data-i18n="Jugadores">Jugadores</span></button><button data-sec="moderation"><span data-i18n="Moderación">Moderación</span></button><button data-sec="team"><span data-i18n="Equipo">Equipo</span></button><button data-sec="economy"><span data-i18n="Economía">Economía</span></button></nav>
+        <nav class="sec-nav" id="adminNav"><button data-sec="overview"><span data-i18n="Resumen">Resumen</span></button><span class="sn-g" data-i18n="Juegos">Juegos</span><button data-sec="publish"><span data-i18n="Publicar versión">Publicar versión</span></button><button data-sec="gameach"><span data-i18n="Logros de juego">Logros de juego</span></button><span class="sn-g" data-i18n="Personas">Personas</span><button data-sec="players"><span data-i18n="Jugadores">Jugadores</span></button><button data-sec="moderation"><span data-i18n="Moderación">Moderación</span></button><button data-sec="chatcfg"><span data-i18n="Canales y palabras">Canales y palabras</span></button><button data-sec="audit"><span data-i18n="Registro">Registro</span></button><button data-sec="team"><span data-i18n="Equipo">Equipo</span></button><button data-sec="economy"><span data-i18n="Economía">Economía</span></button></nav>
         <div class="sec-body">
           <div data-secpane="overview" id="ovBox"></div>
           <div data-secpane="publish">
@@ -362,6 +377,8 @@
           </div>
           <div data-secpane="players"><div class="bar"><input id="plSearch" class="in" maxlength="20" placeholder="Buscar jugador…" data-i18n-ph="Buscar jugador…" spellcheck="false" autocomplete="off"></div><div id="plTable"></div></div>
           <div data-secpane="moderation" id="modBox"></div>
+          <div data-secpane="chatcfg" id="chCfg"></div>
+          <div data-secpane="audit"><p class="muted" data-i18n="Todo lo que hace el equipo queda apuntado aquí.">Todo lo que hace el equipo queda apuntado aquí.</p><div class="bar"><div class="seg" id="auKind"><button data-k="" data-i18n="Todo">Todo</button><button data-k="chat" data-i18n="Moderación y chat">Moderación y chat</button><button data-k="team" data-i18n="Equipo">Equipo</button><button data-k="money" data-i18n="Monedas y pase">Monedas y pase</button><button data-k="content" data-i18n="Contenido">Contenido</button></div><input id="auSearch" class="in" maxlength="40" placeholder="Buscar por persona o texto…" data-i18n-ph="Buscar por persona o texto…" spellcheck="false" autocomplete="off"></div><div id="auList"></div></div>
           <div data-secpane="team"><p class="muted" data-i18n="Añade a alguien por su nombre y elige qué puede hacer. Publicar versiones siempre es solo tuyo.">Añade a alguien por su nombre y elige qué puede hacer. Publicar versiones siempre es solo tuyo.</p>
             <form class="bar" id="teamForm"><input id="teamUser" class="in" maxlength="20" placeholder="Nombre de usuario" data-i18n-ph="Nombre de usuario" autocomplete="off"><button class="btn gold sm" data-i18n="Añadir al equipo">Añadir al equipo</button></form><div id="teamList"></div></div>
           <div data-secpane="economy">
@@ -471,11 +488,12 @@
           <input type="checkbox" id="setSound" class="switch">
         </label>
           </div>
-          <div class="card rows" data-secpane="privacy">
+          <div data-secpane="privacy"><div class="card rows">
         <label class="toggle-row">
           <span><b data-i18n="Perfil público">Perfil público</b><small data-i18n="Muestra tu nombre en &quot;Conectados&quot; de la Comunidad. Si lo apagas, sigues contando pero sin aparecer por nombre.">Muestra tu nombre en "Conectados" de la Comunidad. Si lo apagas, sigues contando pero sin aparecer por nombre.</small></span>
           <input type="checkbox" id="setPublic" class="switch">
-        </label>
+        </label></div>
+        <div class="card"><h3 data-i18n="Jugadores bloqueados">Jugadores bloqueados</h3><p class="muted" data-i18n="No ves sus mensajes y no pueden añadirte.">No ves sus mensajes y no pueden añadirte.</p><div id="blockList"></div></div>
           </div>
           <div class="card" data-secpane="games"><div id="storageList" class="storage"></div></div>
           <div class="card rows" data-secpane="about">
@@ -531,6 +549,7 @@
   <!-- Panel de amigos -->
   <aside class="friends hidden" id="friendsPanel">
     <div class="fr-head"><b data-i18n="Amigos">Amigos</b><button class="un-close" id="frClose" aria-label="Cerrar" data-i18n-aria="Cerrar">×</button></div>
+    <button class="fr me-row" id="meRow"></button>
     <input id="frSearch" class="in" maxlength="20" placeholder="Buscar o añadir por nombre…" data-i18n-ph="Buscar o añadir por nombre…" spellcheck="false" autocomplete="off">
     <div class="fr-list" id="frList"></div>
   </aside>
@@ -541,8 +560,12 @@
     <div class="ct-bar"><div class="ct-tabs" id="chatTabs"></div><button class="un-close" id="btnChatClose" aria-label="Cerrar" data-i18n-aria="Cerrar">×</button></div>
     <div class="ct-info"><span id="chatState"></span><span class="grow"></span><button class="link" id="btnChatInvite" data-i18n="Invitar">Invitar</button><button class="link" id="btnChatProfile">Ver perfil</button></div>
     <div class="dm-box" id="dmBox"></div>
-    <form class="dm-form" id="dmForm"><input id="dmInput" class="in" maxlength="2000" autocomplete="off" placeholder="Escribe un mensaje…" data-i18n-ph="Escribe un mensaje…"><button class="btn gold sm" data-i18n="Enviar">Enviar</button></form>
+    <div class="cbar hidden" id="dmBar"></div>
+    <form class="dm-form" id="dmForm"><input id="dmInput" class="in" maxlength="2000" autocomplete="off" placeholder="Escribe un mensaje…" data-i18n-ph="Escribe un mensaje…"><button type="button" class="ib" id="btnDmEmoji" aria-label="Emojis" data-i18n-aria="Emojis"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M8.500 14c1.700 2.500 5.300 2.500 7 0M9.300 9.800h.01M14.700 9.800h.01"/></svg></button><button class="btn gold sm" data-i18n="Enviar">Enviar</button></form>
   </section>
+  <div class="ucard hidden" id="ucard"></div>
+  <div class="emo hidden" id="emoMenu"></div>
+  <div class="modal quick-bg hidden" id="quick"><div class="qk" role="dialog" aria-modal="true" aria-label="Buscar" data-i18n-aria="Buscar"><input id="qkInput" class="in" placeholder="Buscar juegos, amigos, canales…" data-i18n-ph="Buscar juegos, amigos, canales…" spellcheck="false" autocomplete="off" maxlength="40"><div id="qkList"></div></div></div>
   <!-- Ventanas y preguntas -->
   <div class="modal hidden" id="sheet"></div>
   <div class="modal top hidden" id="ask"><div class="modal-box ask" role="alertdialog" aria-modal="true" aria-labelledby="askText"><p id="askText"></p><div class="action-row end"><button class="btn ghost" id="askNo" data-i18n="Cancelar">Cancelar</button><button class="btn gold" id="askOk"></button></div></div></div>
@@ -574,6 +597,7 @@
 
 <script src="app.js"></script>
 <script src="social.js"></script>
+<script src="chat.js"></script>
 <script src="fx.js"></script>
 <script src="economy.js"></script>
 <script src="admin.js"></script>

@@ -6,6 +6,13 @@ let adminUnlocked = false;
 let players = [], gaGame = 'eclipse';
 
 Object.assign(EN, {
+  'Registro': 'Activity log', 'Canales y palabras': 'Channels and words', 'Avisar a todos': 'Notify everyone', '1 año': '1 year', 'Actuar': 'Actions', 'Enviar advertencia': 'Send a warning', 'Ver sus mensajes': 'See their messages', 'Ver su historial': 'See their history', 'Borrar mensajes de 24 h': 'Delete messages from the last 24 h', '¿Borrar todos los mensajes de {u} de las últimas 24 horas?': 'Delete all messages from {u} in the last 24 hours?', '{n} mensajes borrados': '{n} messages deleted',
+  'Advertir a {u}': 'Warn {u}', 'Le saldrá una ventana la próxima vez que abra el launcher.': 'They will see a window the next time they open the launcher.', 'Le saldrá una ventana a todos los que entren en las próximas 24 horas.': 'Everyone who comes in during the next 24 hours will see a window.', 'Mensaje': 'Message', 'Aviso enviado': 'Notice sent', 'Mensajes de {u}': 'Messages from {u}', 'Recuperar': 'Restore', 'No ha escrito nada.': 'They have not written anything.', 'ninguno': 'none',
+  'silenció a {u} ({d})': 'muted {u} ({d})', 'quitó el silencio a {u}': 'unmuted {u}', 'limpió el perfil de {u}': 'cleared the profile of {u}', 'borró un mensaje de {u}: {d}': 'deleted a message from {u}: {d}', 'recuperó un mensaje de {u}: {d}': 'restored a message from {u}: {d}', 'borró {d} mensajes de {u}': 'deleted {d} messages from {u}', 'fijó un mensaje de {u}: {d}': 'pinned a message from {u}: {d}', 'quitó de fijados un mensaje de {u}: {d}': 'unpinned a message from {u}: {d}', 'advirtió a {u}: {d}': 'warned {u}: {d}', 'borró un comentario de {u}: {d}': 'deleted a comment from {u}: {d}',
+  'cambió las palabras prohibidas ({d} en total)': 'changed the banned words ({d} in total)', 'guardó el canal {u}': 'saved the channel {u}', 'borró el canal {u}': 'deleted the channel {u}', 'vació el canal {u} ({d} mensajes)': 'emptied the channel {u} ({d} messages)', 'avisó a todos: {d}': 'notified everyone: {d}', 'cambió los permisos de {u}: {d}': 'changed the permissions of {u}: {d}', 'sacó del equipo a {u}': 'removed {u} from the team', 'dio {d} monedas a {u}': 'gave {d} coins to {u}', 'guardó la temporada {d}': 'saved the season {d}',
+  'publicó la noticia "{d}"': 'published the news "{d}"', 'editó la noticia "{d}"': 'edited the news "{d}"', 'borró la noticia "{d}"': 'deleted the news "{d}"', 'añadió el juego {d}': 'added the game {d}', 'editó el juego {d}': 'edited the game {d}', 'borró el juego {d}': 'deleted the game {d}', 'creó el logro "{d}" en {u}': 'created the achievement "{d}" in {u}', 'editó el logro "{d}" en {u}': 'edited the achievement "{d}" in {u}', 'borró el logro "{d}" de {u}': 'deleted the achievement "{d}" from {u}',
+  'Todo': 'All', 'Moderación y chat': 'Moderation and chat', 'Monedas y pase': 'Coins and pass', 'Contenido': 'Content', 'Buscar por persona o texto…': 'Search by person or text…', 'Ver más': 'See more', 'No hay nada en el registro con ese filtro.': 'There is nothing in the log with that filter.', 'Todo lo que hace el equipo queda apuntado aquí.': 'Everything the team does is noted here.',
+  'Nuevo canal': 'New channel', 'Editar canal': 'Edit channel', 'Solo equipo': 'Team only', 'Lento {n} s': 'Slow {n} s', '{n} mensajes': '{n} messages', 'Palabras prohibidas': 'Banned words', 'Un mensaje con alguna de estas palabras no se envía. Sepáralas con comas. Al equipo no se le aplica.': 'A message with any of these words is not sent. Separate them with commas. It does not apply to the team.', 'Sin límite': 'No limit', 'De qué va': 'Topic', 'Tiempo entre mensajes': 'Time between messages', 'Posición en la lista': 'Position in the list', 'Solo puede escribir el equipo': 'Only the team can write', 'Borrar canal': 'Delete channel', 'Vaciar': 'Empty', '¿Borrar #{c} y todos sus mensajes? No se puede deshacer.': 'Delete #{c} and all its messages? This cannot be undone.', '¿Borrar todos los mensajes de #{c}?': 'Delete all messages in #{c}?',
   'Resumen': 'Overview', 'Publicar versión': 'Publish version', 'Logros de juego': 'Game achievements', 'Jugadores': 'Players', 'Moderación': 'Moderation', 'Equipo': 'Team', 'Economía': 'Economy', 'Juegos': 'Games', 'Personas': 'People',
   'Cuentas': 'Accounts', '{n} nuevas esta semana': '{n} new this week', 'Conectados': 'Online', '{n} jugando': '{n} playing', 'Horas jugadas': 'Hours played', '{n} jugadores activos esta semana': '{n} active players this week', 'Mensajes hoy': 'Messages today', 'en el chat global': 'in global chat',
   'Reportes sin revisar': 'Unreviewed reports', 'No hay reportes pendientes.': 'No pending reports.', 'Revisar': 'Review', 'Temporada actual': 'Current season', 'No hay temporada activa.': 'No active season.', 'Accesos rápidos': 'Shortcuts', 'Escribir una noticia': 'Write a news post', 'Añadir un juego': 'Add a game',
@@ -23,8 +30,8 @@ Object.assign(EN, {
 
 const canStats = () => isOwner() || perms.can_stats;
 const canMod = () => isOwner() || perms.can_moderate;
-const SEC_OK = { overview: () => isStaff(), publish: () => isOwner() || adminUnlocked, gameach: () => isOwner(), players: () => canStats() || canMod(), moderation: canMod, team: () => isOwner(), economy: () => isOwner() };
-const ADMIN_LOAD = { overview: loadOverview, publish: enterPublish, gameach: loadGameAchs, players: () => loadPlayers(), moderation: loadModeration, team: loadTeam, economy: loadEconomyAdmin };
+const SEC_OK = { overview: () => isStaff(), publish: () => isOwner() || adminUnlocked, gameach: () => isOwner(), players: () => canStats() || canMod(), moderation: canMod, chatcfg: canMod, audit: canMod, team: () => isOwner(), economy: () => isOwner() };
+const ADMIN_LOAD = { overview: loadOverview, publish: enterPublish, gameach: loadGameAchs, players: () => loadPlayers(), moderation: loadModeration, chatcfg: loadChatCfg, audit: () => loadAudit(), team: loadTeam, economy: loadEconomyAdmin };
 
 function enterAdmin(sec) {
   const first = Object.keys(SEC_OK).find((s) => SEC_OK[s]());
@@ -48,13 +55,14 @@ async function loadOverview() {
   setHtml(box, `<div class="kpis">${kpi('Cuentas', o.users, trf('{n} nuevas esta semana', { n: n(o.new7) }), 'players')}${kpi('Conectados', o.online, trf('{n} jugando', { n: n(o.playing) }))}${kpi('Horas jugadas', o.hours, trf('{n} jugadores activos esta semana', { n: n(o.active7) }), 'players')}${kpi('Mensajes hoy', o.messages, tr('en el chat global'))}</div>
     ${canMod() ? `<div class="line"><span class="line-i${o.reports ? ' warn' : ''}">${ico('flag')}</span><span><b>${o.reports ? `${tr('Reportes sin revisar')}: ${n(o.reports)}` : tr('No hay reportes pendientes.')}</b></span>${o.reports ? `<button class="btn gold sm" data-to="moderation">${tr('Revisar')}</button>` : ''}</div>` : ''}
     <div class="line"><span class="line-i">${ico('star')}</span><span><b>${tr('Temporada actual')}</b><small>${o.season ? esc(o.season.name) + ' · ' + daysLeft(o.season.ends_at) : tr('No hay temporada activa.')}</small></span>${isOwner() ? `<button class="btn ghost sm" data-to="economy">${tr('Editar')}</button>` : ''}</div>
-    <h3>${tr('Accesos rápidos')}</h3><div class="quick">${isOwner() || perms.can_news ? `<button data-q="news">${ico('pen')}${tr('Escribir una noticia')}</button>` : ''}${isOwner() ? `<button data-q="game">${ico('pad')}${tr('Añadir un juego')}</button><button data-to="publish">${ico('download')}${tr('Publicar versión')}</button>` : ''}</div>`);
+    <h3>${tr('Accesos rápidos')}</h3><div class="quick">${isOwner() || perms.can_news ? `<button data-q="news">${ico('pen')}${tr('Escribir una noticia')}</button>` : ''}${isOwner() ? `<button data-q="game">${ico('pad')}${tr('Añadir un juego')}</button><button data-to="publish">${ico('download')}${tr('Publicar versión')}</button><button data-q="cast">${ico('horn')}${tr('Avisar a todos')}</button>` : ''}</div>`);
 }
 $('ovBox').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.to) switchView('admin', b.dataset.to);
   if (b.dataset.q === 'news') { switchView('news'); openComposer(null); }
   if (b.dataset.q === 'game') openEditor(null);
+  if (b.dataset.q === 'cast') sendNotice('');
 });
 
 // ======================= PUBLICAR =======================
@@ -112,15 +120,19 @@ async function managePlayer(username) {
   if (!p) return openPlayer(username);
   const cell = (t, v) => `<div><b>${v}</b><span>${tr(t)}</span></div>`, protectedUser = p.role === 'owner' && !isOwner();
   sheet({ title: p.username, cls: 'narrow', body: `<div class="mp-h">${avatarHtml(p, 'lg')}<div class="pl-nums">${cell('Horas jugadas', fmtPlaytime(p.seconds))}${cell('Partidas', p.times)}${cell('Monedas', p.coins)}${cell('Registrado', fmtDate(p.since))}</div></div>
-    ${canMod() && !protectedUser ? `<h4>${tr('Silenciar en el chat')}</h4>${p.muted ? `<p class="muted">${trf('Silenciado hasta {d}', { d: new Date(p.muted).toLocaleString(dLocale(), { dateStyle: 'medium', timeStyle: 'short' }) })}</p>` : ''}<div class="quick sm">${[[10, '10 min'], [60, '1 hora'], [1440, '1 día'], [10080, '7 días']].map(([m, t]) => `<button data-s="m${m}">${tr(t)}</button>`).join('')}${p.muted ? `<button data-s="m0">${tr('Quitar silencio')}</button>` : ''}</div>
-      <div class="quick sm"><button data-s="clear">${ico('image')}${tr('Limpiar foto y descripción')}</button></div>` : ''}
+    ${canMod() && !protectedUser ? `<h4>${tr('Silenciar en el chat')}</h4>${p.muted ? `<p class="muted">${trf('Silenciado hasta {d}', { d: new Date(p.muted).toLocaleString(dLocale(), { dateStyle: 'medium', timeStyle: 'short' }) })}</p>` : ''}<div class="quick sm">${[[10, '10 min'], [60, '1 hora'], [1440, '1 día'], [10080, '7 días'], [525600, '1 año']].map(([m, t]) => `<button data-s="m${m}">${tr(t)}</button>`).join('')}${p.muted ? `<button data-s="m0">${tr('Quitar silencio')}</button>` : ''}</div>
+      <h4>${tr('Actuar')}</h4><div class="quick sm"><button data-s="warn">${ico('flag')}${tr('Enviar advertencia')}</button><button data-s="msgs">${ico('chat')}${tr('Ver sus mensajes')}</button><button data-s="hist">${ico('clock')}${tr('Ver su historial')}</button><button data-s="purge">${ico('trash')}${tr('Borrar mensajes de 24 h')}</button><button data-s="clear">${ico('image')}${tr('Limpiar foto y descripción')}</button></div>` : ''}
     ${isOwner() ? `<h4>${tr('Dar o quitar monedas')}</h4><div class="field-row"><input id="mpCoins" class="in" type="number" step="50" value="100"><button class="btn ghost sm" data-s="coins">${tr('Aplicar')}</button></div>` : ''}`,
     foot: `<button class="btn ghost" data-s="prof">${tr('Ver perfil')}</button><span class="grow"></span>${isOwner() && !p.role ? `<button class="btn ghost" data-s="team">${tr('Añadir al equipo')}</button>` : ''}` }, async (a, b) => {
     if (a === 'prof') { closeSheet(); return openPlayer(p.username); }
     if (a === 'team') { closeSheet(); switchView('admin', 'team'); $('teamUser').value = p.username; return; }
+    if (a === 'warn') return sendNotice(p.username);
+    if (a === 'msgs') return showMessages(p.username);
+    if (a === 'hist') { closeSheet(); auQ = p.username; auKind = ''; return switchView('admin', 'audit'); }
     b.disabled = true;
     try {
-      if (a[0] === 'm') { await mute(p.username, Number(a.slice(1))); closeSheet(); }
+      if (a === 'purge' && await ask(trf('¿Borrar todos los mensajes de {u} de las últimas 24 horas?', { u: p.username }), { danger: true, ok: tr('Borrar') })) toast(trf('{n} mensajes borrados', { n: await social('mod_purge', { p_username: p.username, p_hours: 24 }) }), 'ok');
+      if (/^m\d/.test(a)) { await mute(p.username, Number(a.slice(1))); closeSheet(); }
       if (a === 'clear' && await ask(trf('¿Quitar la foto y la descripción de {u}?', { u: p.username }), { danger: true })) { await social('mod_clear_profile', { p_username: p.username }); toast(tr('Perfil limpiado'), 'ok'); }
       if (a === 'coins') await giveCoins(p.username, Number($('mpCoins').value));
       if (viewOpen('admin')) ADMIN_LOAD[secs.admin]();
@@ -142,11 +154,8 @@ async function loadModeration() {
   let q; try { q = await social('mod_queue'); } catch (err) { return fail($('modBox'), err); }
   $('modBadge').textContent = q.reports.length || ''; $('modBadge').classList.toggle('hidden', !q.reports.length);
   const when = (d) => new Date(d).toLocaleString(dLocale(), { dateStyle: 'short', timeStyle: 'short' });
-  const LOG = { mute: '{by} silenció a {u} ({d})', unmute: '{by} quitó el silencio a {u}', clear: '{by} limpió el perfil de {u}', delete: '{by} borró un mensaje de {u}: {d}' };
-  const mins = (m) => (m < 60 ? m + ' min' : m < 1440 ? Math.round(m / 60) + ' h' : Math.round(m / 1440) + ' d');
   setHtml($('modBox'), `<h3>${tr('Reportes')}</h3>${q.reports.map((r) => `<div class="rep">${avatarHtml(r)}<div class="rep-t"><b>${esc(r.username)}</b> <i class="tag2 bad">${esc(tr(r.reason))}</i>${r.context ? `<blockquote>${esc(r.context)}</blockquote>` : ''}<small>${trf('Reportado por {u}', { u: esc(r.by || tr('Alguien')) })} · ${when(r.created_at)}</small></div><div class="rep-b"><button class="btn gold sm" data-see="${esc(r.username)}">${tr('Ver jugador')}</button><button class="btn ghost sm" data-ok="${r.id}">${tr('Marcar como revisado')}</button></div></div>`).join('') || `<p class="muted">${tr('No hay reportes pendientes.')}</p>`}
-    <h3>${tr('Silenciados ahora')}</h3>${q.muted.map((m) => `<div class="row">${avatarHtml(m, 'sm')}<span class="row-t"><b>${esc(m.username)}</b><small>${trf('Silenciado hasta {d}', { d: when(m.until) })}</small></span><button class="btn ghost sm" data-un="${esc(m.username)}">${tr('Quitar silencio')}</button></div>`).join('') || `<p class="muted">${tr('Nadie está silenciado.')}</p>`}
-    <h3>${tr('Historial')}</h3><div class="log">${q.log.map((l) => `<div><time>${when(l.created_at)}</time><span>${esc(trf(LOG[l.action] || l.action, { by: l.by || tr('Alguien'), u: l.target, d: l.action === 'mute' ? mins(Number(l.detail)) : l.detail }))}</span></div>`).join('') || `<p class="muted">${tr('Todavía no hay acciones registradas.')}</p>`}</div>`);
+    <h3>${tr('Silenciados ahora')}</h3>${q.muted.map((m) => `<div class="row">${avatarHtml(m, 'sm')}<span class="row-t"><b>${esc(m.username)}</b><small>${trf('Silenciado hasta {d}', { d: when(m.until) })}</small></span><button class="btn ghost sm" data-un="${esc(m.username)}">${tr('Quitar silencio')}</button></div>`).join('') || `<p class="muted">${tr('Nadie está silenciado.')}</p>`}`);
 }
 $('modBox').addEventListener('click', async (e) => {
   const d = (e.target.closest('button') || {}).dataset; if (!d) return;
@@ -157,6 +166,84 @@ $('modBox').addEventListener('click', async (e) => {
     loadModeration();
   } catch (err) { toast(errMsg(err), 'err'); }
 });
+
+// ======================= AVISOS DEL EQUIPO =======================
+/** Sin nombre, el aviso llega a todo el mundo. */
+function sendNotice(username) {
+  sheet({ title: username ? trf('Advertir a {u}', { u: username }) : tr('Avisar a todos'), cls: 'narrow', body: `<p class="muted">${tr(username ? 'Le saldrá una ventana la próxima vez que abra el launcher.' : 'Le saldrá una ventana a todos los que entren en las próximas 24 horas.')}</p><label class="field"><span>${tr('Mensaje')}</span><textarea id="ntText" rows="4" maxlength="400"></textarea></label>`, foot: `<span class="grow"></span><button class="btn gold" data-s="send">${tr('Enviar')}</button>` }, async (_, b) => {
+    const body = $('ntText').value.trim(); if (!body) return $('ntText').focus();
+    b.disabled = true;
+    try { await (username ? social('mod_warn', { p_username: username, p_body: body }) : social('broadcast', { p_body: body })); closeSheet(); toast(tr('Aviso enviado'), 'ok'); } catch (err) { b.disabled = false; toast(errMsg(err), 'err'); }
+  });
+}
+/** Mensajes de un jugador, con los borrados, para revisar un reporte. */
+async function showMessages(username) {
+  let r; try { r = await social('mod_messages', { p_username: username }) || []; } catch (err) { return toast(errMsg(err), 'err'); }
+  sheet({ title: trf('Mensajes de {u}', { u: username }), body: `<div class="log">${r.map((m) => `<div class="${m.deleted ? 'gone' : ''}"><time>${logWhen(m.created_at)}</time><span><i class="tag2">#${esc(m.channel)}</i> ${esc(m.body)}</span><button class="link${m.deleted ? '' : ' danger'}" data-s="${m.deleted ? 'r' : 'd'}${m.id}">${tr(m.deleted ? 'Recuperar' : 'Borrar')}</button></div>`).join('') || `<p class="muted">${tr('No ha escrito nada.')}</p>`}</div>` }, async (a, b) => {
+    b.disabled = true;
+    try { await (a[0] === 'r' ? social('mod_restore', { p_id: Number(a.slice(1)) }) : social('chat_delete', { p_id: Number(a.slice(1)) })); showMessages(username); } catch (err) { b.disabled = false; toast(errMsg(err), 'err'); }
+  });
+}
+const logWhen = (d) => new Date(d).toLocaleString(dLocale(), { dateStyle: 'short', timeStyle: 'short' });
+
+// ======================= REGISTRO =======================
+const LOG = { mute: ['lock', 'silenció a {u} ({d})'], unmute: ['lock', 'quitó el silencio a {u}'], clear: ['image', 'limpió el perfil de {u}'], delete: ['trash', 'borró un mensaje de {u}: {d}'], restore: ['reply', 'recuperó un mensaje de {u}: {d}'], purge: ['trash', 'borró {d} mensajes de {u}'], pin: ['pin', 'fijó un mensaje de {u}: {d}'], unpin: ['pin', 'quitó de fijados un mensaje de {u}: {d}'], warn: ['flag', 'advirtió a {u}: {d}'], wall: ['trash', 'borró un comentario de {u}: {d}'],
+  words: ['lock', 'cambió las palabras prohibidas ({d} en total)'], channel: ['hash', 'guardó el canal {u}'], channel_del: ['hash', 'borró el canal {u}'], channel_clear: ['hash', 'vació el canal {u} ({d} mensajes)'], broadcast: ['horn', 'avisó a todos: {d}'], role: ['users', 'cambió los permisos de {u}: {d}'], role_del: ['users', 'sacó del equipo a {u}'], coins: ['gem', 'dio {d} monedas a {u}'], season: ['star', 'guardó la temporada {d}'],
+  news: ['news', 'publicó la noticia "{d}"'], news_edit: ['news', 'editó la noticia "{d}"'], news_del: ['news', 'borró la noticia "{d}"'], game: ['pad', 'añadió el juego {d}'], game_edit: ['pad', 'editó el juego {d}'], game_del: ['pad', 'borró el juego {d}'], ach: ['medal', 'creó el logro "{d}" en {u}'], ach_edit: ['medal', 'editó el logro "{d}" en {u}'], ach_del: ['medal', 'borró el logro "{d}" de {u}'] };
+const mins = (m) => (m < 60 ? m + ' min' : m < 1440 ? Math.round(m / 60) + ' h' : Math.round(m / 1440) + ' d');
+function logText(l) {
+  let d = l.detail; if (l.action === 'mute') d = mins(Number(d)); if (l.action === 'role') d = d ? d.split(',').map((k) => tr((PERMS.find((x) => x[0] === k) || ['', k])[1])).join(', ') : tr('ninguno');
+  return LOG[l.action] ? trf(LOG[l.action][1], { u: l.target, d }) : `${l.action} ${l.target} ${d}`;
+}
+let auQ = '', auKind = '', auRows = [];
+async function loadAudit(more) {
+  $('auSearch').value = auQ;
+  document.querySelectorAll('#auKind button').forEach((b) => { b.classList.toggle('on', b.dataset.k === auKind); b.classList.toggle('hidden', !isOwner() && b.dataset.k !== '' && b.dataset.k !== 'chat'); });
+  const q = auQ, k = auKind; let r;
+  try { r = await social('audit_log', { p_kind: k, p_q: q, p_before: more && auRows.length ? auRows[auRows.length - 1].id : null }) || []; } catch (err) { return fail($('auList'), err); }
+  if (q !== auQ || k !== auKind) return;
+  auRows = more ? [...auRows, ...r] : r;
+  let day = '';
+  setHtml($('auList'), auRows.map((l) => {
+    const d = new Date(l.created_at), dk = d.toDateString(), head = dk !== day ? `<h4>${dk === new Date().toDateString() ? tr('Hoy') : esc(fmtDate(d))}</h4>` : ''; day = dk;
+    return `${head}<div class="au"><span class="line-i">${ico((LOG[l.action] || ['star'])[0])}</span><span><b>${esc(l.by || tr('Alguien'))}</b> ${esc(logText(l))}</span><time>${d.toLocaleTimeString(dLocale(), { hour: '2-digit', minute: '2-digit' })}</time></div>`;
+  }).join('') + (r.length === 50 ? `<button class="more" data-more>${tr('Ver más')}</button>` : '') || `<div class="empty">${ico('clock')}<p>${tr('No hay nada en el registro con ese filtro.')}</p></div>`);
+}
+let auTimer = null;
+$('auSearch').addEventListener('input', () => { auQ = $('auSearch').value.trim(); clearTimeout(auTimer); auTimer = setTimeout(loadAudit, 300); });
+$('auKind').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { auKind = b.dataset.k; loadAudit(); } });
+$('auList').addEventListener('click', (e) => { if (e.target.closest('[data-more]')) loadAudit(true); });
+
+// ======================= CANALES Y PALABRAS =======================
+let chCfg = null;
+async function loadChatCfg() {
+  try { chCfg = await social('chat_admin'); } catch (err) { return fail($('chCfg'), err); }
+  setHtml($('chCfg'), `<div class="h-row"><h3>${tr('Canales')}</h3>${isOwner() ? `<button class="btn gold sm" data-new>${tr('Nuevo canal')}</button>` : ''}</div>${chCfg.channels.map((c) => `<${isOwner() ? `button data-ch="${esc(c.slug)}"` : 'div'} class="row"><span class="ac-ico">${ico(c.staff ? 'horn' : 'hash')}</span><span class="row-t"><b>${esc(tr(c.name))}</b><small>${esc(tr(c.topic))}</small></span>${c.staff ? `<i class="tag2">${tr('Solo equipo')}</i>` : ''}${c.slow ? `<i class="tag2">${trf('Lento {n} s', { n: c.slow })}</i>` : ''}<small class="muted">${trf('{n} mensajes', { n: c.n })}</small></${isOwner() ? 'button' : 'div'}>`).join('')}
+    <h3>${tr('Palabras prohibidas')}</h3><p class="muted">${tr('Un mensaje con alguna de estas palabras no se envía. Sepáralas con comas. Al equipo no se le aplica.')}</p><textarea id="wdText" class="in" rows="3" maxlength="6000" spellcheck="false">${esc(chCfg.words.join(', '))}</textarea><div class="action-row"><button class="btn gold sm" data-words>${tr('Guardar')}</button></div>`);
+}
+$('chCfg').addEventListener('click', async (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  if ('new' in b.dataset) return editChannel(null);
+  if (b.dataset.ch) return editChannel(chCfg.channels.find((c) => c.slug === b.dataset.ch));
+  b.disabled = true;
+  try { await social('words_save', { p_words: $('wdText').value.split(/[,\n]/).map((w) => w.trim()).filter(Boolean) }); toast(tr('Guardado'), 'ok'); $('chCfg')._html = ''; loadChatCfg(); } catch (err) { b.disabled = false; toast(errMsg(err), 'err'); }
+});
+function editChannel(c) {
+  const slow = [[0, 'Sin límite'], [5, '5 s'], [10, '10 s'], [30, '30 s'], [60, '1 min'], [300, '5 min']];
+  sheet({ title: tr(c ? 'Editar canal' : 'Nuevo canal'), cls: 'narrow', body: `<label class="field"><span>${tr('Nombre')}</span><input id="ecName" maxlength="30" value="${c ? esc(c.name) : ''}"></label><label class="field"><span>${tr('De qué va')}</span><input id="ecTopic" maxlength="120" value="${c ? esc(c.topic) : ''}"></label><label class="field"><span>${tr('Tiempo entre mensajes')}</span><select id="ecSlow">${slow.map(([v, t]) => `<option value="${v}" ${c && c.slow === v ? 'selected' : ''}>${tr(t)}</option>`).join('')}</select></label><label class="field"><span>${tr('Posición en la lista')}</span><input id="ecSort" type="number" min="0" max="99" value="${c ? c.sort : chCfg.channels.length}"></label><label class="check"><input type="checkbox" id="ecStaff" ${c && c.staff ? 'checked' : ''}> ${tr('Solo puede escribir el equipo')}</label>`,
+    foot: `${c ? `${c.slug !== 'general' ? `<button class="link danger" data-s="del">${tr('Borrar canal')}</button>` : ''}<button class="link danger" data-s="clear">${tr('Vaciar')}</button>` : ''}<span class="grow"></span><button class="btn gold" data-s="save">${tr('Guardar')}</button>` }, async (a, b) => {
+    try {
+      if (a === 'del') { if (!await ask(trf('¿Borrar #{c} y todos sus mensajes? No se puede deshacer.', { c: tr(c.name) }), { danger: true, ok: tr('Borrar canal') })) return; await social('channel_delete', { p_slug: c.slug }); }
+      else if (a === 'clear') { if (!await ask(trf('¿Borrar todos los mensajes de #{c}?', { c: tr(c.name) }), { danger: true, ok: tr('Vaciar') })) return; await social('channel_clear', { p_slug: c.slug }); }
+      else {
+        const name = $('ecName').value.trim(); if (!name) return $('ecName').focus();
+        b.disabled = true;
+        await social('channel_save', { p: { slug: c ? c.slug : name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24).replace(/-$/, ''), name, topic: $('ecTopic').value.trim(), slow: Number($('ecSlow').value), staff: $('ecStaff').checked, sort: Math.round(Number($('ecSort').value)) || 0 } });
+      }
+      closeSheet(); loadChatCfg(); loadChannels();
+    } catch (err) { b.disabled = false; toast(errMsg(err), 'err'); }
+  });
+}
 
 // ======================= EQUIPO =======================
 const PERMS = [['can_stats', 'Ver estadísticas'], ['can_news', 'Publicar noticias'], ['can_moderate', 'Moderar']];

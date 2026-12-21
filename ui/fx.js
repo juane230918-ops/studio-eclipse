@@ -220,6 +220,7 @@ function play(name) {
 // ======================= AVISOS CON IMAGEN =======================
 /** Aviso grande abajo a la derecha. `icon` es HTML ya seguro; `go` se ejecuta al pulsarlo. */
 function popup({ icon, title, text, cls = '', sound, go }) {
+  if (myMode === 'dnd') return; // no molestar: queda en la campana
   const el = document.createElement('button');
   el.className = 'pop ' + cls;
   el.innerHTML = `<span class="pop-ico">${icon}</span><span class="pop-t"><b>${esc(title)}</b><span>${esc(text)}</span></span>`;

@@ -979,12 +979,17 @@ async fn supabase_rpc(name: &str, body: serde_json::Value) -> Res<serde_json::Va
 
 /// Funciones sociales que la interfaz puede llamar con el login del jugador.
 /// Lista cerrada: el permiso real lo decide cada función en la base de datos.
-const SOCIAL_RPC: [&str; 37] = [
+const SOCIAL_RPC: [&str; 70] = [
     "friends_list", "search_players", "player_profile", "save_profile", "mod_clear_profile", "sync_game_time", "online_players", "community_feed",
     "groups_list", "group_create", "group_add", "group_rename", "group_leave", "group_send", "group_feed", "dm_feed", "send_invite", "inbox",
     "set_activity", "game_achs", "game_ach_save", "game_ach_delete", "game_ach_unlock", "ach_rarity", "shop_state", "buy_set",
     "pass_tick", "pass_state", "pass_buy", "pass_claim", "mission_claim", "season_save",
     "report_player", "report_resolve", "mod_queue", "admin_overview", "players_admin",
+    "chat_channels_list", "chat_feed", "chat_send", "chat_typing", "chat_edit", "chat_delete", "chat_react", "chat_pin",
+    "msg_delete", "msg_edit", "block_user", "blocks_list", "set_status", "gift_cosmetic", "gifts_seen", "leaderboard",
+    "week_claim", "wall_feed", "wall_post", "wall_delete", "activity_feed", "chat_admin", "channel_save", "channel_delete",
+    "channel_clear", "words_save", "mod_messages", "mod_purge", "mod_restore", "mod_warn", "broadcast", "notices_seen",
+    "audit_log",
 ];
 #[tauri::command]
 async fn social(app: AppHandle, state: State<'_, AppState>, name: String, args: serde_json::Value) -> Res<serde_json::Value> {
@@ -1091,6 +1096,25 @@ fn open_discord() -> Res<()> {
         .arg(DISCORD_INVITE)
         .spawn()
         .map_err(|e| AppError::new("OPEN_FAILED", format!("No se pudo abrir Discord: {e}")))?;
+    Ok(())
+}
+
+/// Solo enlaces https con caracteres normales de una dirección web.
+fn safe_link(url: &str) -> bool {
+    url.len() <= 1000
+        && url.strip_prefix("https://").is_some_and(|r| r.starts_with(|c: char| c.is_ascii_alphanumeric()))
+        && url.chars().all(|c| c.is_ascii_alphanumeric() || "-._~:/?#[]@!$&'()*+,;=%".contains(c))
+}
+// Abre en el navegador un enlace escrito en el chat. La interfaz pregunta antes.
+#[tauri::command]
+fn open_link(url: String) -> Res<()> {
+    if !safe_link(&url) {
+        return Err(AppError::new("BAD_INPUT", "Enlace no válido."));
+    }
+    std::process::Command::new("rundll32")
+        .args(["url.dll,FileProtocolHandler", &url])
+        .spawn()
+        .map_err(|e| AppError::new("OPEN_FAILED", format!("No se pudo abrir el enlace: {e}")))?;
     Ok(())
 }
 
@@ -1340,8 +1364,21 @@ fn main() {
             games::save_link_script,
             admin_grant_coins,
             open_discord,
+            open_link,
             check_update
         ])
         .run(tauri::generate_context!())
         .expect("error al iniciar STUDIO ECLIPSE");
+}
+
+#[cfg(test)]
+mod link_tests {
+    use super::safe_link;
+    #[test]
+    fn solo_https_limpio() {
+        assert!(safe_link("https://example.com/a?b=1&c=2#d"));
+        for bad in ["http://example.com", "https://", "file:///c:/x.exe", "https://a b", "https://a\"&calc", "javascript:alert(1)", "https://-x", "C:\\x.exe"] {
+            assert!(!safe_link(bad), "{bad}");
+        }
+    }
 }

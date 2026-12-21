@@ -40,7 +40,7 @@ function avatarHtml(p, cls = '') {
   const frame = String(p.frame || '').replace(/[^a-z]/g, '');
   return `<span class="avatar ${cls}${frame ? ' frame-' + frame : ''}">${esc((p.username || p.name || '?').charAt(0).toUpperCase())}${p.avatar ? `<img class="av-img" src="${esc(p.avatar)}" alt="" loading="lazy">` : ''}</span>`;
 }
-const stateCls = (p) => (p.playing ? 'st-play' : p.online ? 'st-on' : 'st-off');
+const stateCls = (p) => (p.playing ? 'st-play' : p.online ? (p.mode === 'dnd' ? 'st-dnd' : p.mode === 'away' ? 'st-away' : 'st-on') : 'st-off');
 function ago(iso) {
   const m = Math.max(1, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
   return m < 60 ? m + ' min' : m < 1440 ? Math.round(m / 60) + ' h' : Math.round(m / 1440) + ' d';
@@ -48,7 +48,7 @@ function ago(iso) {
 function stateText(p) {
   if (p.playing && p.activity) return `${p.game}: ${p.activity}`;
   if (p.playing) return p.game ? trf('Jugando a {g}', { g: p.game }) : tr('Jugando ahora');
-  if (p.online) return tr('En línea');
+  if (p.online) return tr(p.mode === 'dnd' ? 'No molestar' : p.mode === 'away' ? 'Ausente' : 'En línea');
   return p.last_seen ? trf('Visto hace {t}', { t: ago(p.last_seen) }) : tr('Desconectado');
 }
 
@@ -85,7 +85,7 @@ function announce(before) {
 }
 async function loadUnread() {
   let list;
-  try { const r = await social('inbox'); list = [...r.dms, ...r.groups.map((g) => ({ ...g, group: true }))]; }
+  try { const r = await social('inbox'); readInbox(r); list = [...r.dms, ...r.groups.map((g) => ({ ...g, group: true }))]; }
   catch { try { list = ((await invoke('unread_dms')) || {}).senders || []; } catch { return; } }
   const next = {};
   list = list.filter((s) => {
@@ -107,7 +107,7 @@ async function loadUnread() {
 
 function friendRow(f) {
   const pend = f.status !== 'accepted', n = unread[f.other_id];
-  const sub = pend ? tr(f.incoming ? 'Quiere ser tu amigo' : 'Solicitud enviada') : stateText(f);
+  const sub = pend ? tr(f.incoming ? 'Quiere ser tu amigo' : 'Solicitud enviada') : f.online && !f.playing && f.status_text ? f.status_text : stateText(f);
   const btns = pend
     ? (f.incoming ? `<button class="fr-b yes" data-yes="${f.friendship_id}" title="${tr('Aceptar')}" aria-label="${tr('Aceptar')}">✓</button>` : '') + `<button class="fr-b no" data-no="${f.friendship_id}" title="${tr(f.incoming ? 'Rechazar' : 'Cancelar solicitud')}" aria-label="${tr(f.incoming ? 'Rechazar' : 'Cancelar solicitud')}">×</button>`
     : (n ? `<span class="fr-n">${n > 9 ? '9+' : n}</span>` : '') + `<button class="fr-b" data-prof="${esc(f.username)}" title="${tr('Ver perfil')}" aria-label="${tr('Ver perfil')}"><svg viewBox="0 0 16 16"><circle cx="8" cy="5.5" r="2.6"/><path d="M3 13.5c0-2.6 2.2-4.2 5-4.2s5 1.6 5 4.2"/></svg></button>`;
@@ -138,7 +138,7 @@ function renderFriends() {
     // Los perfiles privados no salen al buscar, pero sí se les puede añadir por su nombre exacto.
     if (![...friends, ...found].some((p) => same(p.username, q)) && !same(q, me)) html += `<button class="fr-send" data-add="${esc(q)}">${trf('Enviar solicitud a "{u}"', { u: esc(q) })}</button>`;
   } else if (!friends.length) html = `<div class="fr-empty"><b>${tr('Aún no tienes amigos.')}</b><br>${tr('Busca a alguien por su nombre arriba, o mira quién está en Comunidad.')}</div>`;
-  setHtml($('frList'), html);
+  setHtml($('frList'), html); renderMeRow();
 }
 let searchTimer = null;
 $('frSearch').addEventListener('input', () => {
@@ -191,10 +191,10 @@ $('frList').addEventListener('contextmenu', (e) => {
   const row = e.target.closest('[data-fr]'); if (!row) return;
   const f = friends.find((x) => String(x.friendship_id) === row.dataset.fr); if (!f || f.status !== 'accepted') return;
   const m = $('frMenu');
-  m.innerHTML = `<button data-a="chat">${tr('Enviar mensaje')}</button><button data-a="inv">${tr('Invitar a jugar')}</button><button data-a="prof">${tr('Ver perfil')}</button><button class="danger" data-a="del">${tr('Quitar amigo')}</button>`;
+  m.innerHTML = `<button data-a="chat">${tr('Enviar mensaje')}</button><button data-a="inv">${tr('Invitar a jugar')}</button><button data-a="gift">${tr('Hacer un regalo')}</button><button data-a="prof">${tr('Ver perfil')}</button><button class="danger" data-a="del">${tr('Quitar amigo')}</button><button class="danger" data-a="blk">${tr('Bloquear')}</button>`;
   m.classList.remove('hidden');
-  m.style.left = Math.min(e.clientX, innerWidth - 200) + 'px'; m.style.top = Math.min(e.clientY, innerHeight - 130) + 'px';
-  m.onclick = (ev) => { const a = ev.target.dataset.a; m.classList.add('hidden'); if (a === 'chat') openDm(f.other_id, f.username); if (a === 'inv') invite(f.other_id); if (a === 'prof') openPlayer(f.username); if (a === 'del') removeFriend(f); };
+  m.style.left = Math.min(e.clientX, innerWidth - 200) + 'px'; m.style.top = Math.min(e.clientY, innerHeight - 220) + 'px';
+  m.onclick = (ev) => { const a = ev.target.dataset.a; m.classList.add('hidden'); if (a === 'chat') openDm(f.other_id, f.username); if (a === 'inv') invite(f.other_id); if (a === 'prof') openPlayer(f.username); if (a === 'del') removeFriend(f); if (a === 'gift') giftTo(f.other_id, f.username); if (a === 'blk') blockUser(f.username, true); };
 });
 document.addEventListener('click', (e) => { if (!e.target.closest('#frMenu')) $('frMenu').classList.add('hidden'); });
 
@@ -250,7 +250,7 @@ function openDm(id, name) {
   if (chatWith !== id) {
     // Cada chat guarda su propio borrador: nunca pasa al de otra persona.
     const old = chats.find((c) => c.id === chatWith); if (old) old.draft = $('dmInput').value;
-    $('dmInput').value = chats.find((c) => c.id === id).draft || '';
+    setCompose('dm', null); $('dmInput').value = chats.find((c) => c.id === id).draft || '';
   }
   chatWith = id; delete unread[id];
   $('chatPop').classList.remove('hidden');
@@ -282,6 +282,7 @@ $('chatTabs').addEventListener('click', (e) => {
 $('btnChatClose').addEventListener('click', () => closeChat());
 $('btnChatInvite').addEventListener('click', () => { if (chatWith) invite(chatWith); });
 $('btnChatProfile').addEventListener('click', () => { const g = groups.find((x) => 'g' + x.id === chatWith); if (g) return groupOptions(g); const c = chats.find((k) => k.id === chatWith); if (c) openPlayer(c.name); });
+let dmRows = [];
 async function loadDm(jump) {
   const id = chatWith; if (!id) return;
   try {
@@ -289,12 +290,15 @@ async function loadDm(jump) {
     const rows = (grp ? await social('group_feed', { p_group: Number(id.slice(1)) }) : await social('dm_feed', { p_with: id }).catch(() => invoke('dm_history', { with: id }))) || [];
     if (id !== chatWith) return; // se ha cambiado de pestaña mientras cargaba
     const c = chats.find((k) => k.id === id);
-    drawMessages($('dmBox'), rows.slice().reverse(), { global: grp, empty: trf('Di hola a {u}.', { u: c ? c.name : '' }), jump });
+    dmRows = rows.slice().reverse();
+    drawMessages($('dmBox'), dmRows, { global: grp, kind: grp ? 'group' : 'dm', empty: trf('Di hola a {u}.', { u: c ? c.name : '' }), jump });
   } catch (err) { if (id === chatWith) setHtml($('dmBox'), `<span class="muted">${esc(errMsg(err))}</span>`); }
 }
 $('dmForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const body = $('dmInput').value.trim(), to = chatWith; if (!to || !body) return;
+  const ed = compose.dm && compose.dm.edit;
+  if (ed) { try { await social('msg_edit', { p_kind: to[0] === 'g' ? 'group' : 'dm', p_id: Number(ed), p_body: body }); setCompose('dm', null); loadDm(); } catch (err) { toast(errMsg(err), 'err'); } return; }
   $('dmInput').value = '';
   try { await (to[0] === 'g' ? social('group_send', { p_group: Number(to.slice(1)), p_body: body }) : invoke('dm_send', { to, body })); await loadDm(true); }
   catch (err) { // no se pierde lo escrito
@@ -305,25 +309,32 @@ $('dmForm').addEventListener('submit', async (e) => {
 });
 
 /** Pinta una conversación agrupando los mensajes seguidos de la misma persona. */
-function drawMessages(box, rows, { global = false, tools = false, empty = '', jump = false } = {}) {
-  const atBottom = jump || box.scrollHeight - box.scrollTop - box.clientHeight < 70;
-  const mod = tools && (isOwner() || perms.can_moderate);
-  let prev = null, day = '';
+function drawMessages(box, rows, { global = false, tools = false, kind = 'dm', empty = '', jump = false, before = '', newFrom = 0 } = {}) {
+  const atBottom = jump || box.scrollHeight - box.scrollTop - box.clientHeight < 70, mod = tools && canMod(), sql = kind !== 'chat' || !chatLegacy;
+  let prev = null, day = '', cut = !newFrom;
+  const act = (a, m, i, t) => `<button data-act="${a}" data-id="${m.id}" title="${tr(t)}" aria-label="${tr(t)}">${ico(i)}</button>`;
+  const last = rows.filter((m) => m.mine).pop();
   const html = rows.map((m) => {
     const d = new Date(m.created_at), ok = !isNaN(d.getTime()), dKey = ok ? d.toDateString() : '';
-    const head = dKey && dKey !== day ? `<div class="m-day">${dKey === new Date().toDateString() ? tr('Hoy') : esc(fmtDate(d))}</div>` : '';
-    const who = global ? m.username : String(m.mine), first = !!head || !prev || prev.who !== who || d - prev.d > 300000;
+    let head = dKey && dKey !== day ? `<div class="m-day">${dKey === new Date().toDateString() ? tr('Hoy') : esc(fmtDate(d))}</div>` : '';
+    if (!cut && Number(m.id) > newFrom && !m.mine) { cut = true; head += `<div class="m-new"><span>${tr('Nuevos mensajes')}</span></div>`; }
+    const who = global ? m.username : String(m.mine), first = !!head || !!m.reply || !prev || prev.who !== who || d - prev.d > 300000;
     day = dKey || day; prev = { who, d };
     const time = ok ? d.toLocaleTimeString(dLocale(), { hour: '2-digit', minute: '2-digit' }) : '';
-    const inv = m.invite && gameOf(m.invite), here = inv && catOf(m.invite).installed;
-    const body = m.deleted ? `<i>${tr('mensaje borrado')}</i>` : inv ? `<span class="inv"><span class="pop-cover">${artOf(inv, 'cover')}</span><span><small>${tr(m.mine ? 'Has invitado a jugar' : 'Te invita a jugar')}</small><b>${esc(inv.title)}</b>${m.mine ? '' : `<button class="btn gold sm" data-inv="${esc(m.invite)}">${tr(here ? 'JUGAR' : 'Ver juego')}</button>`}</span></span>` : esc(m.body);
-    const btns = !tools || m.deleted ? '' : mod ? `<span class="msg-mod"><button data-delmsg="${m.id}" title="${tr('Borrar')}">×</button><button data-ban="${esc(m.username)}" title="${tr('Silenciar 10 min')}">${ico('lock')}</button></span>` : m.mine ? '' : `<span class="msg-mod"><button data-report="${esc(m.username)}" title="${tr('Reportar')}" aria-label="${tr('Reportar')}">${ico('flag')}</button></span>`;
-    if (!global) return `${head}<div class="m${m.mine ? ' mine' : ''}${first ? ' first' : ''}" title="${time}"><span class="m-b${inv ? ' m-inv' : ''}">${body}</span>${first ? `<time>${time}</time>` : ''}</div>`;
-    return first
-      ? `${head}<div class="g first"><button class="g-av" data-prof="${esc(m.username)}">${avatarHtml(m)}</button><div class="g-c"><button class="g-who" data-prof="${esc(m.username)}">${colorSpan('', m.username || tr('Jugador'), m.color)}</button>${m.title ? `<span class="ttl">${esc(titleText(m.title))}</span>` : ''}<time>${time}</time><div class="g-b${m.deleted ? ' muted' : ''}">${body}${btns}</div></div></div>`
-      : `<div class="g" title="${time}"><div class="g-c"><div class="g-b${m.deleted ? ' muted' : ''}">${body}${btns}</div></div></div>`;
+    const inv = !m.deleted && m.invite && gameOf(m.invite), here = inv && catOf(m.invite).installed;
+    const body = m.deleted ? `<i>${tr('mensaje borrado')}</i>` : inv ? `<span class="inv"><span class="pop-cover">${artOf(inv, 'cover')}</span><span><small>${tr(m.mine ? 'Has invitado a jugar' : 'Te invita a jugar')}</small><b>${esc(inv.title)}</b>${m.mine ? '' : `<button class="btn gold sm" data-inv="${esc(m.invite)}">${tr(here ? 'JUGAR' : 'Ver juego')}</button>`}</span></span>` : `${fmtMsg(m.body)}${m.edited_at ? ` <small class="ed">(${tr('editado')})</small>` : ''}`;
+    const groupBoss = kind === 'group' && (groups.find((g) => 'g' + g.id === chatWith) || {}).mine;
+    const t = m.deleted ? '' : (tools && sql ? act('react', m, 'smile', 'Reaccionar') + act('reply', m, 'reply', 'Responder') : '') + (m.mine && sql && !inv && 'deleted' in m ? act('edit', m, 'pen', 'Editar') : '')
+      + (mod && sql ? act('pin', m, 'pin', m.pinned ? 'Quitar de fijados' : 'Fijar') : '') + (tools && !m.mine ? act('rep', m, 'flag', 'Reportar') : '') + (mod && !m.mine ? act('mute', m, 'lock', 'Moderar') : '')
+      + ((m.mine && sql && 'deleted' in m) || mod || groupBoss ? act('del', m, 'trash', 'Borrar') : '');
+    const btns = t ? `<span class="m-act">${t}</span>` : '';
+    if (!global) return `${head}<div class="m${m.mine ? ' mine' : ''}${first ? ' first' : ''}" data-mid="${m.id}" title="${time}"><span class="m-b${inv ? ' m-inv' : ''}${m.deleted ? ' gone' : ''}">${body}</span>${btns}${first ? `<time>${time}</time>` : ''}</div>${m === last && m.seen ? `<div class="m-seen">${tr('Visto')}</div>` : ''}`;
+    const reacts = !m.deleted && m.reacts ? `<div class="rx">${m.reacts.map((r) => `<button class="${r.me ? 'on' : ''}" data-act="emo" data-id="${m.id}" data-x="${esc(r.e)}">${esc(r.e)} <b>${r.n}</b></button>`).join('')}</div>` : '';
+    const quote = m.reply ? `<button class="qt" data-jump="${m.reply.id}">${ico('reply')}<b>${esc(m.reply.username)}</b> ${m.reply.body ? esc(plain(m.reply.body)) : `<i>${tr('mensaje no disponible')}</i>`}</button>` : '';
+    const main = `<div class="g-b${m.deleted ? ' muted' : ''}${!m.deleted && jumbo(m.body) ? ' jumbo' : ''}">${m.pinned && !m.deleted ? `<span class="pd" title="${tr('Fijados')}">${ico('pin')}</span>` : ''}${body}</div>${reacts}`;
+    return `${head}<div class="g${first ? ' first' : ''}${m.ping && !m.deleted ? ' ping' : ''}" data-mid="${m.id}" title="${first ? '' : time}">${first ? `<button class="g-av" data-card="${esc(m.username)}">${avatarHtml(m)}</button>` : ''}<div class="g-c">${quote}${first ? `<button class="g-who" data-card="${esc(m.username)}">${colorSpan('', m.username || tr('Jugador'), m.color)}</button>${m.role ? `<i class="tag2">${m.role === 'owner' ? 'Owner' : tr('Equipo')}</i>` : ''}${m.title ? `<span class="ttl">${esc(titleText(m.title))}</span>` : ''}<time>${time}</time>` : ''}${main}</div>${btns}</div>`;
   }).join('') || `<div class="m-empty">${esc(empty)}</div>`;
-  setHtml(box, html);
+  setHtml(box, before + html);
   if (atBottom) box.scrollTop = box.scrollHeight;
 }
 
@@ -338,7 +349,7 @@ async function openPlayer(name) {
   if (!name) return;
   navWho = name;
   switchView('player');
-  if (!player || !same(player.username, name)) { player = null; setHtml($('playerView'), `<div class="pl-wait"><div class="emblem"></div></div>`); }
+  if (!player || !same(player.username, name)) { player = null; wall = null; wallDraft = ''; setHtml($('playerView'), `<div class="pl-wait"><div class="emblem"></div></div>`); }
   await fetchPlayer(name);
 }
 async function fetchPlayer(name) {
@@ -349,7 +360,7 @@ async function fetchPlayer(name) {
     if (p.missing) { player = null; setHtml($('playerView'), `<div class="pl-msg">${tr('No se encuentra a ese jugador.')}</div>`); return; }
     player = p;
     if (p.relation === 'me') { mine = p; loadStats(); renderMeCard(); }
-    renderPlayer();
+    renderPlayer(); loadWall(p.username);
   } catch (err) {
     if (!viewOpen('player')) return;
     if (same(name, me)) switchView('profile'); // sin perfil online: la ficha local de siempre
@@ -366,13 +377,13 @@ function renderPlayer() {
   const art = gameOf(p.fav_game) || gameOf(favs[0]) || gameOf('eclipse') || games[0];
   const b = (a, t, c) => `<button class="btn ${c}" data-p="${a}">${tr(t)}</button>`;
   const btns = isMe ? b('edit', 'Editar perfil', 'gold') + b('ach', 'Logros', 'ghost')
-    : { friend: b('chat', 'Enviar mensaje', 'gold') + b('inv', 'Invitar a jugar', 'ghost'), in: b('yes', 'Aceptar solicitud', 'gold') + b('no', 'Rechazar', 'ghost'), out: b('no', 'Cancelar solicitud', 'ghost'), none: b('add', 'Añadir amigo', 'gold') }[p.relation] || '';
+    : { friend: b('chat', 'Enviar mensaje', 'gold') + b('inv', 'Invitar a jugar', 'ghost') + b('gift', 'Regalar', 'ghost'), in: b('yes', 'Aceptar solicitud', 'gold') + b('no', 'Rechazar', 'ghost'), out: b('no', 'Cancelar solicitud', 'ghost'), none: p.blocked ? b('unblk', 'Desbloquear', 'ghost') : b('add', 'Añadir amigo', 'gold') }[p.relation] || '';
   const lv = levelOf(p), have = new Set(p.achievements || []);
   const top = `${p.effect ? `<div class="pl-fx">${efxHtml(p.effect)}</div>` : ''}<div class="pl-hero"><div class="hero-art${p.banner ? ' bn-' + token(p.banner) : ''}">${art && !p.banner ? artOf(art, 'hero') : ''}</div>
     <div class="pl-top"><div class="pl-av ${p.visible ? stateCls(p) : 'st-off'}">${avatarHtml(p, 'xl')}</div>
       <div class="pl-id"><h2>${colorSpan('', p.username, p.color)}</h2>${p.title ? `<span class="ttl">${esc(titleText(p.title))}</span>` : ''}
         ${p.visible ? `<div class="pl-state ${stateCls(p)}">${esc(stateText(p))}</div>` : ''}
-        ${p.bio ? `<p class="pl-bio">${esc(p.bio)}</p>` : ''}</div>
+        ${p.status_text ? `<p class="uc-q">${esc(p.status_text)}</p>` : ''}${p.bio ? `<p class="pl-bio">${esc(p.bio)}</p>` : ''}</div>
       ${p.visible ? `<div class="pl-lv"><span>${trf('Nivel {n}', { n: `<b>${lv.n}</b>` })}</span><div class="pbar"><div class="pfill" style="width:${lv.pct}%"></div></div></div>` : ''}
       <div class="pl-btns">${btns}</div></div></div>`;
   if (!p.visible) { setHtml($('playerView'), top + `<div class="pl-msg"><b>${tr('Este perfil es privado.')}</b><br>${tr('Solo sus amigos pueden ver a qué juega.')}</div>`); scene.game(art); return; }
@@ -382,13 +393,15 @@ function renderPlayer() {
   }).join('') || `<p class="muted">${tr('Todavía no ha jugado a nada.')}</p>`;
   const achHtml = ACHS.map((a) => `<span class="pl-ach${have.has(a.code) ? ' on' : ''}" title="${esc(tr(a.t))}: ${esc(tr(a.d))}">${ico(a.icon)}</span>`).join('');
   const frHtml = (p.friends || []).map((f) => `<button data-prof="${esc(f.username)}">${avatarHtml(f)}<span>${esc(f.username)}</span></button>`).join('') || `<p class="muted">${tr('Todavía no hay amigos que mostrar.')}</p>`;
-  const mod = isMe ? '' : `<div class="pl-more">${p.relation === 'friend' ? `<button class="link danger" data-p="del">${tr('Quitar amigo')}</button>` : ''}<button class="link" data-p="rep">${tr('Reportar')}</button>${canMod() || canStats() ? `<button class="link" data-p="mod">${tr('Moderar')}</button>` : ''}</div>`;
+  const mod = isMe ? '' : `<div class="pl-more">${p.relation === 'friend' ? `<button class="link danger" data-p="del">${tr('Quitar amigo')}</button>` : ''}<button class="link" data-p="rep">${tr('Reportar')}</button>${p.blocked ? '' : `<button class="link" data-p="blk">${tr('Bloquear')}</button>`}${canMod() || canStats() ? `<button class="link" data-p="mod">${tr('Moderar')}</button>` : ''}</div>`;
+  const typing = document.activeElement && document.activeElement.id === 'wallText';
   setHtml($('playerView'), top + (local ? `<div class="update-note pl-note"><span class="un-text">${tr('Tu foto solo se ve en este equipo.')}</span><button class="un-btn" data-p="pub">${tr('Mostrarla a los demás')}</button></div>` : '')
-    + `<div class="pl-cols"><div class="pl-main"><h3>${tr('Actividad')}</h3>${gamesHtml}</div>
+    + `<div class="pl-cols"><div class="pl-main"><h3>${tr('Actividad')}</h3>${gamesHtml}${wallHtml(p)}</div>
       <aside class="pl-side"><div class="pl-nums"><div><b>${fmtPlaytime(p.total_seconds)}</b><span>${tr('Horas jugadas')}</span></div><div><b>${p.times_played}</b><span>${tr('Partidas')}</span></div></div>
         <h3>${tr('Logros')} <span class="muted">${ACHS.filter((a) => have.has(a.code)).length}/${ACHS.length}</span></h3><div class="pl-achs">${achHtml}</div>${p.game_achs ? `<p class="muted sm pad-t">${trf('{n} de los juegos', { n: `+${p.game_achs}` })}</p>` : ''}
         <h3>${tr('Amigos')} <span class="muted">${(p.friends || []).length}</span></h3><div class="pl-friends">${frHtml}</div>
         ${p.since ? `<p class="muted">${trf('Miembro desde {d}', { d: fmtDate(p.since) })}</p>` : ''}${mod}</aside></div>`);
+  if ($('wallText') && $('wallText').value !== wallDraft) { $('wallText').value = wallDraft; if (typing) $('wallText').focus(); }
   scene.game(art);
 }
 $('playerView').addEventListener('click', async (e) => {
@@ -408,6 +421,9 @@ $('playerView').addEventListener('click', async (e) => {
     case 'del': return removeFriend(p);
     case 'pub': return publishAvatar(await invoke('get_avatar')).then(refreshPlayer);
     case 'mod': return managePlayer(p.username);
+    case 'gift': return giftTo(p.id, p.username);
+    case 'blk': return blockUser(p.username, true);
+    case 'unblk': return blockUser(p.username, false);
   }
 });
 
@@ -473,22 +489,10 @@ async function loadOnlineList() {
   $('comCount').textContent = (items || []).length;
   setHtml(box, (items || []).map((p) => {
     const x = { ...p, username: p.name || tr('Jugador anónimo'), online: true };
-    return `<button class="on-card ${stateCls(x)}"${p.name ? ` data-prof="${esc(p.name)}"` : ' disabled'}>${plateHtml(p.plate)}${avatarHtml(p.name ? x : { username: '?' })}<span class="fr-t">${colorSpan('fr-name', x.username, p.color)}<span class="fr-sub">${esc(stateText(x))}${p.hidden && p.name ? ' · ' + tr('oculto') : ''}</span></span></button>`;
+    return `<button class="on-card ${stateCls(x)}"${p.name ? ` data-prof="${esc(p.name)}"` : ' disabled'}>${plateHtml(p.plate)}${avatarHtml(p.name ? x : { username: '?' })}<span class="fr-t">${colorSpan('fr-name', x.username, p.color)}<span class="fr-sub">${esc(p.status_text && !p.playing ? p.status_text : stateText(x))}${p.hidden && p.name ? ' · ' + tr('oculto') : ''}</span></span></button>`;
   }).join('') || `<span class="muted">${tr('No hay nadie conectado ahora mismo.')}</span>`);
 }
-async function loadChat(jump) {
-  let rows;
-  try { rows = await social('community_feed'); } catch {
-    try { rows = await invoke('community_history'); } catch (err) { setHtml($('chatBox'), `<span class="muted">${esc(errMsg(err))}</span>`); return; }
-  }
-  drawMessages($('chatBox'), (rows || []).slice().reverse(), { global: true, tools: true, empty: tr('Sé el primero en escribir.'), jump: jump === true });
-}
-['onlineList', 'chatBox', 'dmBox'].forEach((id) => $(id).addEventListener('click', (e) => {
-  const b = e.target.closest('[data-prof], [data-inv], [data-report]'); if (!b) return;
-  if (b.dataset.prof) openPlayer(b.dataset.prof);
-  if (b.dataset.inv) acceptInvite(b.dataset.inv);
-  if (b.dataset.report) reportPlayer(b.dataset.report, b.closest('.g-b').textContent.trim());
-}));
+$('onlineList').addEventListener('click', (e) => { const b = e.target.closest('[data-prof]'); if (b) openCard(b.dataset.prof, b); });
 
 // ======================= ARRANQUE Y CIERRE =======================
 function startSocial() {
@@ -499,6 +503,7 @@ function startSocial() {
 }
 function stopSocial() {
   clearInterval(friendsTimer); closeChat();
+  channels = []; feed = { rows: [], pins: [], typing: [] }; older = []; online = []; compose.chat = compose.dm = null; mentionTop = null; pendingSheets = []; lastNotice = 0; wall = null; wallDraft = ''; giftFor = null; myMode = 'on'; myText = ''; notif.mentions = []; notif.wall = 0; $('chatInput').value = '';
   friends = []; groups = []; friendsReady = false; unread = {}; player = null; mine = null; found = [];
   $('pops').innerHTML = ''; setHtml($('frList'), '');
 }
