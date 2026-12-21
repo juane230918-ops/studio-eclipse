@@ -3,6 +3,9 @@
 // paquetes cifrados (AES-256-GCM) con verificación de integridad, y panel de administración.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod games;
+use games::{Catalog, NewsItem, Progress};
+
 use aes_gcm::aead::{Aead, KeyInit};
 use aes_gcm::{Aes256Gcm, Nonce};
 use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
@@ -100,11 +103,6 @@ fn signing_key(password: &str) -> SigningKey {
     pbkdf2::pbkdf2_hmac::<Sha256>(password.as_bytes(), SIGN_SALT, 200_000, &mut seed);
     SigningKey::from_bytes(&seed)
 }
-/// Texto canónico que se firma: ata la versión, el paquete, su tamaño y su hash.
-fn catalog_signed_message(version: &str, pak: &str, size: u64, sha256: &str) -> Vec<u8> {
-    format!("ECLIPSE-CATALOG-v1|{version}|{pak}|{size}|{}", sha256.to_lowercase()).into_bytes()
-}
-
 // ---------- Errores ----------
 #[derive(Debug, Serialize, Clone)]
 struct AppError {
@@ -152,7 +150,8 @@ struct AppState {
     user: Mutex<Option<String>>,
     admin_account: Mutex<bool>, // true si la cuenta con sesión es la cuenta administradora
     token: Mutex<Option<(String, u64)>>, // token de acceso cacheado (valor, caduca_en_epoch)
-    in_game: Arc<AtomicBool>, // true mientras ECLIPSE está en ejecución ("jugando ahora")
+    playing: Arc<Mutex<Vec<String>>>, // juegos abiertos ahora ("jugando ahora")
+    releases: Mutex<Option<Arc<games::Releases>>>, // última lista de Releases de GitHub
     tray_on: AtomicBool, // true = al cerrar la ventana, se minimiza a la bandeja en vez de salir
 }
 
@@ -190,9 +189,6 @@ fn base_dir(app: &AppHandle) -> Res<PathBuf> {
     fs::create_dir_all(&dir).map_err(io_err)?;
     Ok(dir)
 }
-fn game_dir(base: &Path) -> PathBuf {
-    base.join("games").join("eclipse")
-}
 fn read_json<T: for<'de> Deserialize<'de>>(p: &Path) -> Option<T> {
     fs::read(p).ok().and_then(|b| serde_json::from_slice(&b).ok())
 }
@@ -205,58 +201,7 @@ fn write_json<T: Serialize>(p: &Path, v: &T) -> Res<()> {
     fs::rename(&tmp, p).map_err(io_err)
 }
 
-#[derive(Serialize, Deserialize, Clone)]
-struct Installed {
-    version: String,
-    exe: String,
-    sha256: String,
-    installed_at: u64,
-}
-fn installed_ok(base: &Path) -> Option<Installed> {
-    let inst: Installed = read_json(&base.join("eclipse.install.json"))?;
-    game_dir(base).join(&inst.exe).is_file().then_some(inst)
-}
-
-// ---------- GitHub Releases / catálogo ----------
-#[derive(Deserialize)]
-#[allow(dead_code)]
-struct GhRelease {
-    #[serde(default)]
-    tag_name: String,
-    #[serde(default)]
-    assets: Vec<GhAsset>,
-}
-#[derive(Deserialize)]
-#[allow(dead_code)]
-struct GhAsset {
-    name: String,
-    size: u64,
-    #[serde(default)]
-    updated_at: String,
-    browser_download_url: String,
-}
-#[derive(Serialize, Deserialize, Clone)]
-struct NewsItem {
-    #[serde(default)]
-    date: String,
-    title: String,
-    #[serde(default)]
-    body: String,
-}
-/// catalog.json que el administrador publica junto al paquete cifrado.
-#[derive(Serialize, Deserialize, Clone)]
-struct Catalog {
-    version: String,
-    pak: String,
-    exe: String,
-    size: u64,
-    sha256: String,
-    #[serde(default)]
-    sig: String,
-    #[serde(default)]
-    news: Vec<NewsItem>,
-}
-
+// ---------- Red ----------
 fn client() -> Res<reqwest::Client> {
     reqwest::Client::builder()
         .https_only(!cfg!(debug_assertions))
@@ -267,71 +212,10 @@ fn client() -> Res<reqwest::Client> {
         .map_err(net_err)
 }
 
-async fn latest_release() -> Res<GhRelease> {
-    let resp = client()?
-        .get(format!("https://api.github.com/repos/{REPO}/releases/latest"))
-        .header("Accept", "application/vnd.github+json")
-        .timeout(Duration::from_secs(30))
-        .send()
-        .await
-        .map_err(net_err)?;
-    match resp.status().as_u16() {
-        404 => Err(AppError::new("NO_BUILD", "Todavía no hay ninguna versión publicada.")),
-        403 | 429 => Err(AppError::new("NETWORK", "Servidor ocupado. Inténtalo en unos minutos.")),
-        s if !(200..300).contains(&s) => Err(AppError::new("DOWNLOAD_FAILED", format!("Error del servidor ({s})."))),
-        _ => resp.json().await.map_err(|_| AppError::new("BAD_RESPONSE", "Respuesta no válida de GitHub.")),
-    }
-}
-
-struct RemoteCatalog {
-    catalog: Catalog,
-    pak_url: String,
-}
-async fn fetch_catalog() -> Res<RemoteCatalog> {
-    let rel = latest_release().await?;
-    let cat_asset = rel
-        .assets
-        .iter()
-        .find(|a| a.name.eq_ignore_ascii_case("catalog.json"))
-        .ok_or_else(|| AppError::new("NO_CATALOG", "La versión publicada no incluye catalog.json."))?;
-    let catalog: Catalog = client()?
-        .get(&cat_asset.browser_download_url)
-        .timeout(Duration::from_secs(30))
-        .send()
-        .await
-        .map_err(net_err)?
-        .json()
-        .await
-        .map_err(|_| AppError::new("BAD_RESPONSE", "El catálogo publicado no es válido."))?;
-    let pak_url = rel
-        .assets
-        .iter()
-        .find(|a| a.name == catalog.pak)
-        .map(|a| a.browser_download_url.clone())
-        .ok_or_else(|| AppError::new("NO_PAK", "No se encontró el paquete del juego en la versión publicada."))?;
-    if catalog.sha256.len() != 64 || catalog.size == 0 {
-        return Err(AppError::new("BAD_RESPONSE", "El catálogo publicado no es válido."));
-    }
-    // Verificación de la firma digital: solo se aceptan versiones firmadas por STUDIO ECLIPSE.
-    verify_catalog_signature(&catalog)?;
-    Ok(RemoteCatalog { catalog, pak_url })
-}
-
-fn verify_catalog_signature(c: &Catalog) -> Res<()> {
-    let bad = || AppError::new("BAD_SIGNATURE", "Esta versión no está firmada por STUDIO ECLIPSE. Por seguridad, no se instalará.");
-    let pk = VerifyingKey::from_bytes(&<[u8; 32]>::try_from(hex::decode(SIGN_PUBKEY_HEX).unwrap()).unwrap()).map_err(|_| bad())?;
-    let sig_bytes = hex::decode(c.sig.trim()).map_err(|_| bad())?;
-    let sig = Signature::from_slice(&sig_bytes).map_err(|_| bad())?;
-    pk.verify(&catalog_signed_message(&c.version, &c.pak, c.size, &c.sha256), &sig).map_err(|_| bad())?;
-    Ok(())
-}
-
-// ---------- Comandos: sesión / cuentas ----------
 #[derive(Serialize)]
 struct BootInfo {
     app_version: &'static str,
     user: Option<String>,
-    installed: Option<Installed>,
     feedback_enabled: bool,
     is_admin: bool,
 }
@@ -345,7 +229,7 @@ fn boot(app: AppHandle, state: State<'_, AppState>) -> Res<BootInfo> {
     *state.user.lock().unwrap() = user.clone();
     let is_admin = session.email.as_deref().map(is_admin_email).unwrap_or(false);
     *state.admin_account.lock().unwrap() = is_admin;
-    Ok(BootInfo { app_version: APP_VERSION, user, installed: installed_ok(&base), feedback_enabled: !FEEDBACK_WEBHOOK.trim().is_empty(), is_admin })
+    Ok(BootInfo { app_version: APP_VERSION, user, feedback_enabled: !FEEDBACK_WEBHOOK.trim().is_empty(), is_admin })
 }
 
 // ---------- Llamadas de autenticación a Supabase ----------
@@ -499,436 +383,6 @@ fn admin_status(state: State<'_, AppState>) -> bool {
     *state.admin_account.lock().unwrap()
 }
 
-// ---------- Comandos: catálogo ----------
-#[derive(Serialize)]
-struct CatalogView {
-    version: String,
-    size: u64,
-    news: Vec<NewsItem>,
-    installed: Option<Installed>,
-    update_available: bool,
-}
-
-#[tauri::command]
-async fn get_catalog(app: AppHandle, state: State<'_, AppState>) -> Res<CatalogView> {
-    require_user(&state)?;
-    let base = base_dir(&app)?;
-    let installed = installed_ok(&base);
-    let rc = fetch_catalog().await?;
-    // guarda una copia del catálogo para mostrar noticias sin conexión
-    let _ = write_json(&base.join("catalog.cache.json"), &rc.catalog);
-    let update_available = installed.as_ref().map_or(false, |i| !i.sha256.eq_ignore_ascii_case(&rc.catalog.sha256));
-    Ok(CatalogView {
-        version: rc.catalog.version,
-        size: rc.catalog.size,
-        news: rc.catalog.news,
-        installed,
-        update_available,
-    })
-}
-
-// ---------- Historial de noticias de versiones ----------
-/// Noticias de una Release ya publicada. `key` cambia si se vuelve a subir su catalog.json.
-#[derive(Serialize, Deserialize, Clone)]
-struct ReleaseNews {
-    key: String,
-    version: String,
-    news: Vec<NewsItem>,
-}
-#[derive(Deserialize)]
-struct GhReleaseItem {
-    #[serde(default)]
-    published_at: Option<String>,
-    #[serde(default)]
-    assets: Vec<GhAsset>,
-}
-
-/// Reúne las noticias de TODAS las versiones publicadas (de la más nueva a la más antigua),
-/// para que no se pierdan al subir otra versión. Sin conexión devuelve lo guardado.
-#[tauri::command]
-async fn news_history(app: AppHandle, state: State<'_, AppState>) -> Res<Vec<ReleaseNews>> {
-    require_user(&state)?;
-    let path = base_dir(&app)?.join("news.cache.json");
-    let cached: Vec<ReleaseNews> = read_json(&path).unwrap_or_default();
-    let Ok((fresh, complete)) = fetch_news_history(&cached).await else { return Ok(cached) };
-    // Si alguna descarga ha fallado no se pisa lo guardado: se reintenta la próxima vez.
-    if complete || fresh.len() >= cached.len() {
-        let _ = write_json(&path, &fresh);
-        Ok(fresh)
-    } else {
-        Ok(cached)
-    }
-}
-
-async fn fetch_news_history(cached: &[ReleaseNews]) -> Res<(Vec<ReleaseNews>, bool)> {
-    let http = client()?;
-    let mut rels: Vec<GhReleaseItem> = http
-        .get(format!("https://api.github.com/repos/{REPO}/releases?per_page=100"))
-        .header("Accept", "application/vnd.github+json")
-        .timeout(Duration::from_secs(30))
-        .send()
-        .await
-        .and_then(|r| r.error_for_status())
-        .map_err(net_err)?
-        .json()
-        .await
-        .map_err(|_| AppError::new("BAD_RESPONSE", "Respuesta no válida de GitHub."))?;
-    rels.sort_by(|a, b| b.published_at.cmp(&a.published_at));
-
-    let jobs = rels.iter().filter_map(|r| r.assets.iter().find(|a| a.name.eq_ignore_ascii_case("catalog.json"))).map(|a| {
-        let key = format!("{}#{}", a.browser_download_url, a.updated_at);
-        let hit = cached.iter().find(|c| c.key == key).cloned();
-        let req = http.get(&a.browser_download_url).timeout(Duration::from_secs(20));
-        async move {
-            if hit.is_some() {
-                return hit;
-            }
-            let c: Catalog = req.send().await.ok()?.error_for_status().ok()?.json().await.ok()?;
-            Some(ReleaseNews { key, version: c.version, news: c.news })
-        }
-    });
-    let got = futures_util::future::join_all(jobs).await;
-    let complete = got.iter().all(|g| g.is_some());
-    Ok((got.into_iter().flatten().collect(), complete))
-}
-
-/// Catálogo offline (solo lo cacheado): para mostrar noticias y poder JUGAR sin conexión.
-#[tauri::command]
-fn get_catalog_offline(app: AppHandle, state: State<'_, AppState>) -> Res<CatalogView> {
-    require_user(&state)?;
-    let base = base_dir(&app)?;
-    let installed = installed_ok(&base);
-    let cat: Option<Catalog> = read_json(&base.join("catalog.cache.json"));
-    Ok(CatalogView {
-        version: cat.as_ref().map(|c| c.version.clone()).or_else(|| installed.as_ref().map(|i| i.version.clone())).unwrap_or_default(),
-        size: cat.as_ref().map(|c| c.size).unwrap_or(0),
-        news: cat.map(|c| c.news).unwrap_or_default(),
-        installed,
-        update_available: false,
-    })
-}
-
-// ---------- Progreso ----------
-#[derive(Serialize, Clone)]
-struct Progress {
-    phase: &'static str,
-    done: u64,
-    total: u64,
-    speed: f64,
-    message: Option<String>,
-}
-
-// ---------- Comandos: instalación ----------
-#[tauri::command]
-fn pause_download(state: State<'_, AppState>) {
-    state.pause.store(true, Ordering::SeqCst);
-}
-
-#[tauri::command]
-async fn install_game(app: AppHandle, state: State<'_, AppState>) -> Res<Installed> {
-    require_user(&state)?;
-    if state.running.swap(true, Ordering::SeqCst) {
-        return Err(AppError::new("BUSY", "Ya hay una operación en curso."));
-    }
-    state.pause.store(false, Ordering::SeqCst);
-    let r = run_install(&app, &state).await;
-    state.running.store(false, Ordering::SeqCst);
-    r
-}
-
-async fn run_install(app: &AppHandle, state: &AppState) -> Res<Installed> {
-    let base = base_dir(app)?;
-    let rc = fetch_catalog().await?;
-    let cat = rc.catalog;
-
-    if let Some(inst) = installed_ok(&base) {
-        if inst.sha256.eq_ignore_ascii_case(&cat.sha256) {
-            return Ok(inst);
-        }
-    }
-
-    let dl_dir = base.join("downloads");
-    fs::create_dir_all(&dl_dir).map_err(io_err)?;
-    let part = dl_dir.join(format!("{}.part", &cat.sha256[..16.min(cat.sha256.len())]));
-    // limpia descargas de versiones anteriores
-    if let Ok(rd) = fs::read_dir(&dl_dir) {
-        for e in rd.flatten() {
-            let p = e.path();
-            if p.extension().is_some_and(|x| x == "part") && p != part {
-                let _ = fs::remove_file(p);
-            }
-        }
-    }
-
-    // ---- Descarga con reanudación ----
-    let mut attempt = 0;
-    loop {
-        match download_to(app, state, &rc.pak_url, cat.size, &part).await {
-            Ok(()) => break,
-            Err(e) if e.code == "PAUSED" => return Err(e),
-            Err(e) if e.code == "NETWORK" && attempt < MAX_RETRIES => {
-                attempt += 1;
-                let _ = app.emit("progress", Progress {
-                    phase: "download", done: part_len(&part), total: cat.size, speed: 0.0,
-                    message: Some(format!("Reconectando ({attempt}/{MAX_RETRIES})…")),
-                });
-                tokio::time::sleep(Duration::from_secs(2 * attempt as u64)).await;
-                if state.pause.load(Ordering::SeqCst) {
-                    return Err(AppError::new("PAUSED", "Descarga en pausa."));
-                }
-            }
-            Err(e) => return Err(e),
-        }
-    }
-
-    // ---- Verificación de integridad ----
-    let _ = app.emit("progress", Progress { phase: "verify", done: 0, total: cat.size, speed: 0.0, message: None });
-    let (app2, part2, total) = (app.clone(), part.clone(), cat.size);
-    let digest = tauri::async_runtime::spawn_blocking(move || hash_file(&app2, &part2, total))
-        .await
-        .map_err(|_| AppError::new("IO_ERROR", "Error al verificar."))??;
-    if !digest.eq_ignore_ascii_case(&cat.sha256) {
-        let _ = fs::remove_file(&part);
-        return Err(AppError::new("HASH_MISMATCH", "El paquete descargado está dañado. Pulsa REINTENTAR.").at("install"));
-    }
-
-    // ---- Descifrado + extracción + instalación ----
-    let (app2, base2, part2) = (app.clone(), base.clone(), part.clone());
-    let (version, exe, sha) = (cat.version.clone(), cat.exe.clone(), cat.sha256.to_lowercase());
-    let installed = tauri::async_runtime::spawn_blocking(move || install_pak(&app2, &base2, &part2, &version, &exe, &sha))
-        .await
-        .map_err(|_| AppError::new("IO_ERROR", "Error al instalar."))?
-        .map_err(|e| e.at("install"))?;
-    let _ = fs::remove_file(&part);
-    Ok(installed)
-}
-
-fn part_len(p: &Path) -> u64 {
-    fs::metadata(p).map(|m| m.len()).unwrap_or(0)
-}
-
-async fn download_to(app: &AppHandle, state: &AppState, url: &str, size: u64, part: &Path) -> Res<()> {
-    let mut have = part_len(part);
-    if have > size {
-        fs::remove_file(part).map_err(io_err)?;
-        have = 0;
-    }
-    if have == size {
-        return Ok(());
-    }
-    let mut req = client()?.get(url);
-    if have > 0 {
-        req = req.header(reqwest::header::RANGE, format!("bytes={have}-"));
-    }
-    let resp = req.send().await.map_err(net_err)?;
-    let mut file = match resp.status().as_u16() {
-        206 => tokio::fs::OpenOptions::new().append(true).open(part).await.map_err(io_err)?,
-        200 => {
-            have = 0;
-            tokio::fs::File::create(part).await.map_err(io_err)?
-        }
-        403 | 404 => return Err(AppError::new("NETWORK", "El enlace de descarga no está disponible.")),
-        416 => {
-            let _ = fs::remove_file(part);
-            return Err(AppError::new("NETWORK", "Rango de descarga no válido."));
-        }
-        s => return Err(AppError::new("DOWNLOAD_FAILED", format!("El servidor respondió con un error ({s})."))),
-    };
-
-    let mut stream = resp.bytes_stream();
-    let mut done = have;
-    let (mut last_emit, mut win_start, mut win_bytes, mut speed) = (Instant::now(), Instant::now(), 0u64, 0.0f64);
-    let _ = app.emit("progress", Progress { phase: "download", done, total: size, speed: 0.0, message: None });
-    while let Some(chunk) = stream.next().await {
-        if state.pause.load(Ordering::SeqCst) {
-            file.flush().await.map_err(io_err)?;
-            return Err(AppError::new("PAUSED", "Descarga en pausa."));
-        }
-        let chunk = chunk.map_err(net_err)?;
-        file.write_all(&chunk).await.map_err(io_err)?;
-        done += chunk.len() as u64;
-        win_bytes += chunk.len() as u64;
-        let el = win_start.elapsed().as_secs_f64();
-        if el >= 1.0 {
-            let inst = win_bytes as f64 / el;
-            speed = if speed == 0.0 { inst } else { speed * 0.6 + inst * 0.4 };
-            win_start = Instant::now();
-            win_bytes = 0;
-        }
-        if last_emit.elapsed() >= Duration::from_millis(150) {
-            last_emit = Instant::now();
-            let _ = app.emit("progress", Progress { phase: "download", done, total: size, speed, message: None });
-        }
-    }
-    file.flush().await.map_err(io_err)?;
-    drop(file);
-    if done != size {
-        return Err(AppError::new("NETWORK", "La descarga se interrumpió."));
-    }
-    Ok(())
-}
-
-fn hash_file(app: &AppHandle, path: &Path, total: u64) -> Res<String> {
-    let mut f = fs::File::open(path).map_err(io_err)?;
-    let mut h = Sha256::new();
-    let mut buf = vec![0u8; 1 << 20];
-    let (mut done, mut last) = (0u64, Instant::now());
-    loop {
-        let n = f.read(&mut buf).map_err(io_err)?;
-        if n == 0 {
-            break;
-        }
-        h.update(&buf[..n]);
-        done += n as u64;
-        if last.elapsed() >= Duration::from_millis(150) {
-            last = Instant::now();
-            let _ = app.emit("progress", Progress { phase: "verify", done, total, speed: 0.0, message: None });
-        }
-    }
-    Ok(hex::encode(h.finalize()))
-}
-
-/// Descifra el .pak (AES-256-GCM), lo descomprime (ZIP) e instala, intercambiando carpetas al final.
-fn install_pak(app: &AppHandle, base: &Path, pak: &Path, version: &str, exe: &str, sha: &str) -> Res<Installed> {
-    let _ = app.emit("progress", Progress { phase: "decrypt", done: 0, total: 1, speed: 0.0, message: None });
-    let data = fs::read(pak).map_err(io_err)?;
-    let zip_bytes = decrypt_pak(&data)?;
-
-    let target = game_dir(base);
-    let staging = base.join("games").join("eclipse.new");
-    let old = base.join("games").join("eclipse.old");
-    let _ = fs::remove_dir_all(&staging);
-    fs::create_dir_all(&staging).map_err(io_err)?;
-
-    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(zip_bytes))
-        .map_err(|_| AppError::new("BAD_ARCHIVE", "El paquete del juego está dañado."))?;
-    let total = zip.len() as u64;
-    for i in 0..zip.len() {
-        let mut entry = zip.by_index(i).map_err(|_| AppError::new("BAD_ARCHIVE", "El paquete está dañado."))?;
-        let Some(rel) = entry.enclosed_name() else { continue };
-        let out = staging.join(rel);
-        if entry.is_dir() {
-            fs::create_dir_all(&out).map_err(io_err)?;
-        } else {
-            if let Some(p) = out.parent() {
-                fs::create_dir_all(p).map_err(io_err)?;
-            }
-            let mut w = fs::File::create(&out).map_err(io_err)?;
-            std::io::copy(&mut entry, &mut w).map_err(io_err)?;
-        }
-        let _ = app.emit("progress", Progress { phase: "install", done: i as u64 + 1, total, speed: 0.0, message: None });
-    }
-    flatten_single_root(&staging)?;
-
-    let exe_name = if staging.join(exe).is_file() {
-        exe.to_string()
-    } else {
-        find_exe(&staging).ok_or_else(|| AppError::new("NO_EXE", "No se encontró el ejecutable del juego en el paquete."))?
-    };
-
-    let _ = fs::remove_dir_all(&old);
-    if target.exists() {
-        fs::rename(&target, &old).map_err(|_| AppError::new("IN_USE", "Cierra ECLIPSE si está abierto e inténtalo de nuevo."))?;
-    }
-    if let Some(p) = target.parent() {
-        fs::create_dir_all(p).map_err(io_err)?;
-    }
-    fs::rename(&staging, &target).map_err(io_err)?;
-    let _ = fs::remove_dir_all(&old);
-
-    let inst = Installed { version: version.into(), exe: exe_name, sha256: sha.into(), installed_at: now() };
-    write_json(&base.join("eclipse.install.json"), &inst)?;
-    Ok(inst)
-}
-
-fn decrypt_pak(data: &[u8]) -> Res<Vec<u8>> {
-    if data.len() < 20 || &data[..8] != PAK_MAGIC {
-        return Err(AppError::new("BAD_PAK", "El paquete no tiene el formato de STUDIO ECLIPSE."));
-    }
-    let nonce = Nonce::from_slice(&data[8..20]);
-    let cipher = Aes256Gcm::new_from_slice(&aes_key()).unwrap();
-    cipher
-        .decrypt(nonce, &data[20..])
-        .map_err(|_| AppError::new("DECRYPT_FAILED", "No se pudo descifrar el paquete (clave o archivo no válidos)."))
-}
-
-fn flatten_single_root(dir: &Path) -> Res<()> {
-    let entries: Vec<_> = fs::read_dir(dir).map_err(io_err)?.flatten().collect();
-    if entries.len() == 1 && entries[0].path().is_dir() {
-        let inner = entries[0].path();
-        for e in fs::read_dir(&inner).map_err(io_err)?.flatten() {
-            fs::rename(e.path(), dir.join(e.file_name())).map_err(io_err)?;
-        }
-        fs::remove_dir(&inner).map_err(io_err)?;
-    }
-    Ok(())
-}
-fn find_exe(dir: &Path) -> Option<String> {
-    fs::read_dir(dir).ok()?.flatten().find_map(|e| {
-        let n = e.file_name().to_string_lossy().to_string();
-        (n.to_lowercase().ends_with(".exe") && !n.to_lowercase().contains("console") && !n.to_lowercase().contains("unins")).then_some(n)
-    })
-}
-
-#[tauri::command]
-fn play_game(app: AppHandle, state: State<'_, AppState>) -> Res<()> {
-    require_user(&state)?;
-    let base = base_dir(&app)?;
-    let inst = installed_ok(&base).ok_or_else(|| AppError::new("NOT_INSTALLED", "ECLIPSE no está instalado."))?;
-    let dir = game_dir(&base);
-    let child = std::process::Command::new(dir.join(&inst.exe))
-        .current_dir(&dir)
-        .spawn()
-        .map_err(|e| AppError::new("LAUNCH_FAILED", format!("No se pudo iniciar ECLIPSE: {e}")))?;
-
-    // "Jugando ahora": marca presencia en juego mientras el proceso esté vivo.
-    state.in_game.store(true, Ordering::SeqCst);
-    let in_game = state.in_game.clone();
-
-    // Estadísticas: cuenta la partida al lanzar y suma el tiempo jugado al cerrar el juego.
-    if let Some(name) = state.user.lock().unwrap().clone() {
-        let n_inc = name.clone();
-        tauri::async_runtime::spawn(async move {
-            let _ = supabase_rpc("inc_play", serde_json::json!({ "p_name": n_inc })).await;
-        });
-        tauri::async_runtime::spawn(async move {
-            let secs = tauri::async_runtime::spawn_blocking(move || {
-                let start = Instant::now();
-                let mut c = child;
-                let _ = c.wait();
-                start.elapsed().as_secs() as i64
-            })
-            .await
-            .unwrap_or(0);
-            in_game.store(false, Ordering::SeqCst); // el juego se cerró
-            if secs > 0 {
-                let _ = supabase_rpc("add_playtime", serde_json::json!({ "p_name": name, "secs": secs })).await;
-            }
-        });
-    } else {
-        // Sin sesión no debería ocurrir (require_user), pero por si acaso: espera y apaga el flag.
-        let in_game = state.in_game.clone();
-        tauri::async_runtime::spawn(async move {
-            let _ = tauri::async_runtime::spawn_blocking(move || {
-                let mut c = child;
-                let _ = c.wait();
-            })
-            .await;
-            in_game.store(false, Ordering::SeqCst);
-        });
-    }
-    Ok(())
-}
-
-#[tauri::command]
-fn uninstall_game(app: AppHandle, state: State<'_, AppState>) -> Res<()> {
-    require_user(&state)?;
-    let base = base_dir(&app)?;
-    let _ = fs::remove_dir_all(game_dir(&base));
-    let _ = fs::remove_file(base.join("eclipse.install.json"));
-    Ok(())
-}
-
 // ---------- Comandos: administración ----------
 #[tauri::command]
 async fn admin_unlock(state: State<'_, AppState>, password: String) -> Res<()> {
@@ -962,16 +416,19 @@ fn admin_lock(state: State<'_, AppState>) {
 struct PackResult {
     out_dir: String,
     pak: String,
+    catalog: String,
+    version: String,
     size: u64,
     sha256: String,
 }
 
 /// Empaqueta: toma el .exe (o la carpeta exportada) del juego, lo comprime, lo cifra y
-/// genera el .pak y catalog.json listos para subir a una Release de GitHub.
-#[tauri::command]
+/// genera el .pak y su catálogo listos para subir a una Release de GitHub.
+#[tauri::command(async)]
 fn admin_package(
     app: AppHandle,
     state: State<'_, AppState>,
+    game: String,
     source: String,
     out_dir: String,
     version: String,
@@ -979,6 +436,7 @@ fn admin_package(
     news: Vec<NewsItem>,
 ) -> Res<PackResult> {
     let seed = state.admin.lock().unwrap().ok_or_else(|| AppError::new("UNAUTHORIZED", "Modo administrador bloqueado."))?;
+    games::check_slug(&game)?;
     // Normaliza la versión: coma -> punto y solo caracteres que GitHub respeta en nombres de archivo.
     let version: String = version.trim().replace(',', ".").chars().filter(|c| c.is_ascii_alphanumeric() || *c == '.' || *c == '-' || *c == '_').collect();
     if version.is_empty() {
@@ -1022,7 +480,11 @@ fn admin_package(
 
     // 3) Escribir .pak + catalog.json
     let _ = app.emit("progress", Progress { phase: "pack", done: 2, total: 3, speed: 0.0, message: Some("Guardando…".into()) });
-    let pak_name = format!("eclipse-{version}.pak");
+    // GitHub no admite archivos de 2 GB o más en una Release.
+    if pak.len() as u64 >= 2 * 1024 * 1024 * 1024 {
+        return Err(AppError::new("TOO_BIG", "El paquete ocupa más de 2 GB y GitHub no permite subirlo. Reduce el tamaño del juego."));
+    }
+    let pak_name = format!("{game}-{version}.pak");
     fs::write(out.join(&pak_name), &pak).map_err(io_err)?;
     let sha = hex::encode(Sha256::digest(&pak));
     let exe = if exe_name.trim().is_empty() {
@@ -1031,12 +493,12 @@ fn admin_package(
         exe_name.trim().to_string()
     };
     // Firma digital del catálogo con la clave derivada de la contraseña de admin.
-    let sig = hex::encode(SigningKey::from_bytes(&seed).sign(&catalog_signed_message(&version, &pak_name, pak.len() as u64, &sha)).to_bytes());
-    let catalog = Catalog { version: version.clone(), pak: pak_name.clone(), exe, size: pak.len() as u64, sha256: sha.clone(), sig, news };
-    fs::write(out.join("catalog.json"), serde_json::to_vec_pretty(&catalog).unwrap()).map_err(io_err)?;
+    let mut catalog = Catalog { game: game.clone(), version, pak: pak_name.clone(), exe, size: pak.len() as u64, sha256: sha.clone(), sig: String::new(), news };
+    catalog.sig = hex::encode(SigningKey::from_bytes(&seed).sign(&games::signed_message(&catalog)).to_bytes());
+    let catalog_name = games::catalog_name(&game);
+    fs::write(out.join(&catalog_name), serde_json::to_vec_pretty(&catalog).unwrap()).map_err(io_err)?;
     let _ = app.emit("progress", Progress { phase: "pack", done: 3, total: 3, speed: 0.0, message: Some("Listo".into()) });
-    let _ = app;
-    Ok(PackResult { out_dir: out.to_string_lossy().into(), pak: pak_name, size: pak.len() as u64, sha256: sha })
+    Ok(PackResult { out_dir: out.to_string_lossy().into(), pak: pak_name, catalog: catalog_name, version: catalog.version, size: pak.len() as u64, sha256: sha })
 }
 
 // ---------- Perfil y cuenta (Supabase) ----------
@@ -1170,10 +632,17 @@ async fn remove_role(app: AppHandle, state: State<'_, AppState>, username: Strin
 async fn get_announcements() -> Res<serde_json::Value> {
     supabase_rpc("announcements_list", serde_json::json!({})).await
 }
+// Solo se manda la imagen si la hay: así publicar sin foto funciona aunque falte el SQL nuevo.
+fn with_image(mut args: serde_json::Value, image: String) -> serde_json::Value {
+    if !image.is_empty() {
+        args["p_image"] = image.into();
+    }
+    args
+}
 #[tauri::command]
-async fn post_announcement(app: AppHandle, state: State<'_, AppState>, title: String, body: String) -> Res<()> {
+async fn post_announcement(app: AppHandle, state: State<'_, AppState>, title: String, body: String, image: String) -> Res<()> {
     let access = user_access(&app, &state).await?;
-    supabase_rpc_user(&access, "post_announcement", serde_json::json!({ "p_title": title, "p_body": body })).await?;
+    supabase_rpc_user(&access, "post_announcement", with_image(serde_json::json!({ "p_title": title, "p_body": body }), image)).await?;
     Ok(())
 }
 #[tauri::command]
@@ -1183,9 +652,14 @@ async fn delete_announcement(app: AppHandle, state: State<'_, AppState>, id: i64
     Ok(())
 }
 #[tauri::command]
-async fn edit_announcement(app: AppHandle, state: State<'_, AppState>, id: i64, title: String, body: String) -> Res<()> {
+async fn edit_announcement(app: AppHandle, state: State<'_, AppState>, id: i64, title: String, body: String, image: Option<String>) -> Res<()> {
     let access = user_access(&app, &state).await?;
-    supabase_rpc_user(&access, "edit_announcement", serde_json::json!({ "p_id": id, "p_title": title, "p_body": body })).await?;
+    let mut args = serde_json::json!({ "p_id": id, "p_title": title, "p_body": body });
+    // None = no tocar la imagen; "" = quitarla.
+    if let Some(i) = image {
+        args["p_image"] = i.into();
+    }
+    supabase_rpc_user(&access, "edit_announcement", args).await?;
     Ok(())
 }
 
@@ -1302,12 +776,6 @@ fn tray_get(state: State<'_, AppState>) -> bool {
 fn quit_app(app: AppHandle) {
     app.exit(0);
 }
-// ¿Está el juego abierto? (para avisar antes de salir).
-#[tauri::command]
-fn game_running(state: State<'_, AppState>) -> bool {
-    state.in_game.load(Ordering::SeqCst)
-}
-
 #[tauri::command]
 async fn change_password(app: AppHandle, state: State<'_, AppState>, new_password: String) -> Res<()> {
     require_user(&state)?;
@@ -1363,8 +831,11 @@ async fn change_username(app: AppHandle, state: State<'_, AppState>, new_usernam
         .send()
         .await;
     // 3) Actualiza el estado local y la sesión recordada.
-    *state.user.lock().unwrap() = Some(uname.clone());
+    let before = state.user.lock().unwrap().replace(uname.clone());
     let base = base_dir(&app)?;
+    if let Some(old) = before.filter(|o| *o != uname) {
+        games::rename_play(&base, &old, &uname);
+    }
     let mut s: Session = read_json(&base.join("session.json")).unwrap_or_default();
     if s.username.is_some() {
         s.username = Some(uname.clone());
@@ -1495,7 +966,7 @@ async fn heartbeat(state: State<'_, AppState>, sid: String, public: bool) -> Res
     // Siempre se guarda el nombre real + si el perfil es público. Los jugadores ven
     // "Jugador anónimo" para los no públicos; el staff ve el nombre real igualmente.
     // "playing" indica si el jugador está dentro del juego ahora mismo.
-    let playing = state.in_game.load(Ordering::SeqCst);
+    let playing = !state.playing.lock().unwrap().is_empty();
     let _ = supabase_rpc("heartbeat", serde_json::json!({ "sid": sid, "name": user, "is_public": public, "playing": playing })).await;
     Ok(())
 }
@@ -1567,60 +1038,6 @@ async fn check_update(app: AppHandle) -> Res<Option<String>> {
         }
         Ok(None) => Ok(None),
         Err(e) => Err(AppError::new("UPDATE", format!("No se pudo comprobar actualizaciones: {e}"))),
-    }
-}
-
-// ---------- Utilidades del juego ----------
-fn dir_size(p: &Path) -> u64 {
-    let mut total = 0u64;
-    if let Ok(rd) = fs::read_dir(p) {
-        for e in rd.flatten() {
-            let path = e.path();
-            if path.is_dir() {
-                total += dir_size(&path);
-            } else if let Ok(m) = e.metadata() {
-                total += m.len();
-            }
-        }
-    }
-    total
-}
-
-#[tauri::command]
-fn open_game_folder(app: AppHandle) -> Res<()> {
-    let base = base_dir(&app)?;
-    let dir = game_dir(&base);
-    let target = if dir.is_dir() { dir } else { base };
-    std::process::Command::new("explorer")
-        .arg(target)
-        .spawn()
-        .map_err(|e| AppError::new("OPEN_FAILED", format!("No se pudo abrir la carpeta: {e}")))?;
-    Ok(())
-}
-
-#[derive(Serialize)]
-struct VerifyResult {
-    ok: bool,
-    message: String,
-    size: u64,
-    installed: bool,
-}
-
-#[tauri::command]
-fn verify_game(app: AppHandle, state: State<'_, AppState>) -> Res<VerifyResult> {
-    require_user(&state)?;
-    let base = base_dir(&app)?;
-    match installed_ok(&base) {
-        Some(inst) => {
-            let dir = game_dir(&base);
-            let size = dir_size(&dir);
-            if dir.join(&inst.exe).is_file() && size > 0 {
-                Ok(VerifyResult { ok: true, message: format!("Todo correcto. ECLIPSE v{} está intacto.", inst.version), size, installed: true })
-            } else {
-                Ok(VerifyResult { ok: false, message: "Faltan archivos del juego. Pulsa Reparar para reinstalarlo.".into(), size, installed: true })
-            }
-        }
-        None => Ok(VerifyResult { ok: false, message: "El juego no está instalado.".into(), size: 0, installed: false }),
     }
 }
 
@@ -1757,7 +1174,8 @@ fn main() {
             user: Mutex::new(None),
             admin_account: Mutex::new(false),
             token: Mutex::new(None),
-            in_game: Arc::new(AtomicBool::new(false)),
+            playing: Arc::new(Mutex::new(Vec::new())),
+            releases: Mutex::new(None),
             tray_on: AtomicBool::new(true),
         })
         .setup(|app| {
@@ -1775,18 +1193,27 @@ fn main() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            games::games_list,
+            games::game_save,
+            games::game_delete,
+            games::upload_media,
+            games::open_trailer,
+            games::get_catalogs,
+            games::news_history,
+            games::install_game,
+            games::pause_download,
+            games::play_times,
+            games::play_game,
+            games::games_running,
+            games::uninstall_game,
+            games::disk_usage,
+            games::open_game_folder,
+            games::verify_game,
             boot,
             register,
             login,
             logout,
             admin_status,
-            get_catalog,
-            get_catalog_offline,
-            news_history,
-            install_game,
-            pause_download,
-            play_game,
-            uninstall_game,
             admin_unlock,
             admin_lock,
             admin_package,
@@ -1795,8 +1222,6 @@ fn main() {
             change_password,
             reset_password,
             admin_user_count,
-            open_game_folder,
-            verify_game,
             autostart_get,
             autostart_set,
             set_avatar,
@@ -1836,7 +1261,6 @@ fn main() {
             tray_set,
             tray_get,
             quit_app,
-            game_running,
             admin_grant_coins,
             open_discord,
             check_update

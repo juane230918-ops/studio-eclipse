@@ -46,9 +46,9 @@
   <div class="welcome-box">
     <div class="emblem" aria-hidden="true"></div>
     <h2 class="welcome-title" data-i18n="¡Bienvenido a STUDIO ECLIPSE!">¡Bienvenido a STUDIO ECLIPSE!</h2>
-    <p class="welcome-sub" data-i18n="Gracias por unirte y apoyar el proyecto. Aquí tienes tu casa para jugar a ECLIPSE y estar al día.">Gracias por unirte y apoyar el proyecto. Aquí tienes tu casa para jugar a ECLIPSE y estar al día.</p>
+    <p class="welcome-sub" data-i18n="Gracias por unirte y apoyar el proyecto. Aquí tienes tu casa para jugar a nuestros juegos y estar al día.">Gracias por unirte y apoyar el proyecto. Aquí tienes tu casa para jugar a nuestros juegos y estar al día.</p>
     <ul class="welcome-tips">
-      <li data-i18n="Instala y juega a ECLIPSE desde la Biblioteca.">Instala y juega a ECLIPSE desde la Biblioteca.</li>
+      <li data-i18n="Instala y juega a todos nuestros juegos desde la Biblioteca.">Instala y juega a todos nuestros juegos desde la Biblioteca.</li>
       <li data-i18n="Haz amigos y charla en la Comunidad.">Haz amigos y charla en la Comunidad.</li>
       <li data-i18n="Gana logros y monedas, y gástalas en la Tienda.">Gana logros y monedas, y gástalas en la Tienda.</li>
     </ul>
@@ -96,6 +96,11 @@
       <button class="nav-item" data-view="settings"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M12.6 3.4l-1.4 1.4M4.8 11.2l-1.4 1.4"/></svg><span data-i18n="Ajustes">Ajustes</span></button>
       <button class="nav-item" data-view="admin"><svg viewBox="0 0 16 16"><path d="M8 2l5 2v4c0 3-2 5-5 6-3-1-5-3-5-6V4z"/></svg><span data-i18n="Administración">Administración</span></button>
     </nav>
+    <button class="dock hidden" id="dock">
+      <span class="dock-top"><b id="dockName"></b><span id="dockPct"></span></span>
+      <span class="pbar"><span class="pfill" id="dockFill"></span></span>
+      <span class="dock-sub" id="dockSub"></span>
+    </button>
     <div class="side-foot">
       <button class="discord-btn" id="btnDiscord">
         <svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M19.3 5.3A17 17 0 0 0 15 4l-.2.4a12 12 0 0 1 3.7 1.9c-4-1.9-8.6-1.9-12.6 0A12 12 0 0 1 9.4 4.4L9.1 4A17 17 0 0 0 4.7 5.3C2.3 8.9 1.7 12.4 2 15.8a17 17 0 0 0 5.2 2.6l.6-1a11 11 0 0 1-1.8-.9l.4-.3c3.5 1.6 7.3 1.6 10.8 0l.4.3c-.6.4-1.2.7-1.8.9l.6 1a17 17 0 0 0 5.2-2.6c.4-4-.6-7.5-2.3-10.5zM8.9 14c-.8 0-1.5-.7-1.5-1.6S8 10.8 8.9 10.8s1.5.7 1.5 1.6S9.7 14 8.9 14zm6.2 0c-.8 0-1.5-.7-1.5-1.6s.7-1.6 1.5-1.6 1.5.7 1.5 1.6S15.9 14 15.1 14z"/></svg>
@@ -111,40 +116,63 @@
   <main class="content">
     <!-- BIBLIOTECA -->
     <section class="view" data-view="library">
-      <div class="hero">
-        <div class="hero-art" aria-hidden="true"><div class="hero-eclipse"></div></div>
+      <div class="feat" id="feat"></div>
+      <div class="lib-bar">
+        <h2 data-i18n="Biblioteca">Biblioteca</h2>
+        <div class="seg" id="libFilter">
+          <button class="on" data-f="all" data-i18n="Todos">Todos</button>
+          <button data-f="inst" data-i18n="Instalados">Instalados</button>
+        </div>
+        <input id="libSearch" class="in lib-search" placeholder="Buscar juego…" data-i18n-ph="Buscar juego…" spellcheck="false">
+      </div>
+      <div class="game-grid" id="gameGrid"></div>
+      <div class="lib-news hidden" id="libNews"></div>
+    </section>
+
+    <!-- FICHA DE UN JUEGO -->
+    <section class="view hidden" data-view="game">
+      <div class="hero gp-hero">
+        <div class="hero-art" id="gpArt"></div>
+        <button class="gp-back" id="btnGameBack"><svg viewBox="0 0 16 16"><path d="M10 3L5 8l5 5"/></svg><span data-i18n="Biblioteca">Biblioteca</span></button>
         <div class="hero-overlay">
           <div class="hero-meta">
-            <span class="tag">STUDIO ECLIPSE</span>
-            <h2 class="hero-title">ECLIPSE</h2>
-            <p class="hero-desc" data-i18n="Adéntrate en un mundo de fantasía oscura. Tu aventura comienza aquí.">Adéntrate en un mundo de fantasía oscura. Tu aventura comienza aquí.</p>
-            <div class="hero-sub" id="verLine" data-i18n="Comprobando versión…">Comprobando versión…</div>
+            <span class="tag" id="gpGenre"></span>
+            <h2 class="hero-title" id="gpTitle"></h2>
+            <p class="hero-desc" id="gpTagline"></p>
           </div>
           <div class="hero-action">
             <div class="progress-wrap hidden" id="progWrap">
-              <div class="progress-top"><span id="progLabel" data-i18n="Descargando">Descargando</span><span id="progPct">0%</span></div>
+              <div class="progress-top"><span id="progLabel"></span><span id="progPct">0%</span></div>
               <div class="pbar"><div class="pfill" id="pfill"></div></div>
               <div class="progress-meta"><span id="progSize">—</span><span id="progSpeed"></span></div>
             </div>
             <div class="action-row">
-              <button class="btn ghost hidden" id="btnPause" data-i18n="PAUSAR">PAUSAR</button>
+              <button class="btn ghost hidden" id="btnTrailer" data-i18n="▶ TRÁILER">▶ TRÁILER</button>
               <button class="btn gold big" id="btnAction" disabled>…</button>
+              <div class="gp-more" id="gpMore">
+                <button class="btn ghost gp-cog" id="btnMore" title="Gestionar" data-i18n-title="Gestionar" aria-label="Gestionar" data-i18n-aria="Gestionar">⋯</button>
+                <div class="menu hidden" id="gpMenu">
+                  <button data-m="folder" data-i18n="Abrir carpeta">Abrir carpeta</button>
+                  <button data-m="verify" data-i18n="Verificar archivos">Verificar archivos</button>
+                  <button data-m="repair" data-i18n="Reparar">Reparar</button>
+                  <button data-m="uninstall" class="danger" data-i18n="Desinstalar">Desinstalar</button>
+                  <button data-m="edit" class="owner" data-i18n="Editar ficha">Editar ficha</button>
+                </div>
+              </div>
             </div>
-            <button class="link danger hidden" id="btnUninstall" data-i18n="Desinstalar">Desinstalar</button>
           </div>
         </div>
       </div>
       <div class="update-note hidden" id="updateNote">
         <span class="un-dot"></span>
-        <span class="un-text" id="updateNoteText" data-i18n="Hay una nueva versión de ECLIPSE disponible.">Hay una nueva versión de ECLIPSE disponible.</span>
+        <span class="un-text" id="updateNoteText"></span>
         <button class="un-btn" id="btnUpdateNow" data-i18n="Actualizar ahora">Actualizar ahora</button>
-        <button class="un-close" id="btnUpdateDismiss" title="Ocultar" data-i18n-title="Ocultar">×</button>
       </div>
       <div class="status inline" id="libStatus"><span class="dot"></span><span class="text"></span></div>
-      <div class="changelog hidden" id="changelog">
-        <div class="changelog-head" id="changelogHead" data-i18n="Novedades">Novedades</div>
-        <div id="changelogBody"></div>
-      </div>
+      <div class="gp-stats" id="gpStats"></div>
+      <div class="gp-block hidden" id="gpShotsBox"><h3 data-i18n="Capturas">Capturas</h3><div class="shots" id="gpShots"></div></div>
+      <div class="gp-block hidden" id="gpAboutBox"><h3 data-i18n="Acerca del juego">Acerca del juego</h3><p id="gpAbout"></p></div>
+      <div class="gp-block hidden" id="changelog"><h3 id="changelogHead"></h3><div id="changelogBody"></div></div>
     </section>
 
     <!-- NOTICIAS -->
@@ -155,6 +183,7 @@
       <div class="card news-composer hidden" id="newsComposer">
         <input id="ncTitle" class="in" placeholder="Título de la noticia" data-i18n-ph="Título de la noticia" maxlength="120">
         <textarea id="ncBody" class="in" rows="4" placeholder="Escribe la noticia…" data-i18n-ph="Escribe la noticia…" maxlength="4000"></textarea>
+        <div class="img-pick" id="ncImage"></div>
         <div class="action-row end">
           <button class="btn ghost sm" id="btnNewsCancel" data-i18n="Cancelar">Cancelar</button>
           <button class="btn gold sm" id="btnNewsPublish" data-i18n="Publicar">Publicar</button>
@@ -258,6 +287,7 @@
           <button type="button" class="fb-kind on" data-kind="bug"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="13" rx="5" ry="6"/><path d="M8.5 8.5a3.5 3.5 0 0 1 7 0M12 7V4M7 11H3M21 11h-4M7.2 16.5l-3 1.8M16.8 16.5l3 1.8M7 7 5 5M17 7l2-2"/></svg> <span data-i18n="Reportar un fallo">Reportar un fallo</span></button>
           <button type="button" class="fb-kind" data-kind="idea"><svg viewBox="0 0 24 24"><path d="M9.5 18h5M10.5 21h3"/><path d="M12 3a6 6 0 0 0-3.8 10.6c.8.7 1.3 1.5 1.3 2.4h5c0-.9.5-1.7 1.3-2.4A6 6 0 0 0 12 3z"/></svg> <span data-i18n="Sugerir una mejora">Sugerir una mejora</span></button>
         </div>
+        <label class="field hidden" id="fbGameRow"><span data-i18n="JUEGO">JUEGO</span><select id="fbGame" class="in"></select></label>
         <label class="field"><span id="fbLabel" data-i18n="DESCRIBE EL FALLO">DESCRIBE EL FALLO</span>
           <textarea id="fbMessage" class="in" rows="5" maxlength="1800" placeholder="Cuéntanos con el mayor detalle posible: qué pasó, qué esperabas, y cómo reproducirlo…" data-i18n-ph="Cuéntanos con el mayor detalle posible: qué pasó, qué esperabas, y cómo reproducirlo…"></textarea></label>
         <label class="field"><span data-i18n="CAPTURA (OPCIONAL)">CAPTURA (OPCIONAL)</span>
@@ -290,16 +320,17 @@
       <div id="adminTools" class="hidden">
         <div class="card" id="cardPublish">
           <h3 data-i18n="Publicar una versión">Publicar una versión</h3>
-          <p class="muted" data-i18n-html="Selecciona tu <b>ECLIPSE.exe</b> (o la carpeta exportada de Godot). STUDIO ECLIPSE lo comprime, lo <b>cifra</b> y genera el paquete y el catálogo listos para subir a GitHub.">Selecciona tu <b>ECLIPSE.exe</b> (o la carpeta exportada de Godot). STUDIO ECLIPSE lo comprime, lo <b>cifra</b> y genera el paquete y el catálogo listos para subir a GitHub.</p>
+          <p class="muted" data-i18n-html="Elige el juego y su <b>.exe</b> (o la carpeta exportada de Godot). STUDIO ECLIPSE lo comprime, lo <b>cifra</b> y genera el paquete y el catálogo listos para subir a GitHub.">Elige el juego y su <b>.exe</b> (o la carpeta exportada de Godot). STUDIO ECLIPSE lo comprime, lo <b>cifra</b> y genera el paquete y el catálogo listos para subir a GitHub.</p>
           <div class="form-grid">
+            <label class="field"><span data-i18n="JUEGO">JUEGO</span><select id="pkGame" class="in"></select></label>
             <label class="field"><span data-i18n="ARCHIVO O CARPETA DEL JUEGO">ARCHIVO O CARPETA DEL JUEGO</span>
               <div class="pick"><input id="pkSource" class="in" readonly placeholder="Ningún archivo seleccionado" data-i18n-ph="Ningún archivo seleccionado">
                 <button class="btn ghost sm" id="btnPickFile" data-i18n="Archivo…">Archivo…</button>
                 <button class="btn ghost sm" id="btnPickDir" data-i18n="Carpeta…">Carpeta…</button></div></label>
             <label class="field"><span data-i18n="VERSIÓN">VERSIÓN</span><input id="pkVersion" class="in" placeholder="1.0.0"></label>
-            <label class="field"><span data-i18n="NOMBRE DEL .EXE (dentro del paquete)">NOMBRE DEL .EXE (dentro del paquete)</span><input id="pkExe" class="in" placeholder="ECLIPSE.exe"></label>
+            <label class="field"><span data-i18n="NOMBRE DEL .EXE (dentro del paquete)">NOMBRE DEL .EXE (dentro del paquete)</span><input id="pkExe" class="in" placeholder="juego.exe"></label>
             <label class="field"><span data-i18n="CARPETA DONDE GUARDAR LOS ARCHIVOS">CARPETA DONDE GUARDAR LOS ARCHIVOS</span>
-              <div class="pick"><input id="pkOut" class="in" readonly placeholder="Elige dónde guardar el .pak y catalog.json" data-i18n-ph="Elige dónde guardar el .pak y catalog.json">
+              <div class="pick"><input id="pkOut" class="in" readonly placeholder="Elige dónde guardar los dos archivos" data-i18n-ph="Elige dónde guardar los dos archivos">
                 <button class="btn ghost sm" id="btnPickOut" data-i18n="Elegir…">Elegir…</button></div></label>
           </div>
           <div class="news-editor">
@@ -367,8 +398,8 @@
           <h3 data-i18n="¿Cómo publico lo generado?">¿Cómo publico lo generado?</h3>
           <ol class="steps-list">
             <li data-i18n-html="Entra en tu repositorio de GitHub → <b>Releases</b> → <b>Draft a new release</b>.">Entra en tu repositorio de GitHub → <b>Releases</b> → <b>Draft a new release</b>.</li>
-            <li data-i18n-html="En <i>Tag</i> escribe la versión (por ejemplo <code>v1.0.0</code>).">En <i>Tag</i> escribe la versión (por ejemplo <code>v1.0.0</code>).</li>
-            <li data-i18n-html="Arrastra los <b>dos archivos</b> generados: <code>eclipse-x.pak</code> y <code>catalog.json</code>.">Arrastra los <b>dos archivos</b> generados: <code>eclipse-x.pak</code> y <code>catalog.json</code>.</li>
+            <li data-i18n-html="En <i>Tag</i> escribe la etiqueta que te indique el launcher al generar el paquete.">En <i>Tag</i> escribe la etiqueta que te indique el launcher al generar el paquete.</li>
+            <li data-i18n-html="Arrastra los <b>dos archivos</b> generados (el <code>.pak</code> y el <code>.json</code>), sin cambiarles el nombre.">Arrastra los <b>dos archivos</b> generados (el <code>.pak</code> y el <code>.json</code>), sin cambiarles el nombre.</li>
             <li data-i18n-html="Pulsa <b>Publish release</b>. Los jugadores verán la nueva versión al abrir el launcher.">Pulsa <b>Publish release</b>. Los jugadores verán la nueva versión al abrir el launcher.</li>
           </ol>
           <button class="link" id="btnAdmLock" data-i18n="Bloquear modo administrador">Bloquear modo administrador</button>
@@ -401,6 +432,10 @@
           <div class="stat-box"><div class="stat-num" id="stTimes">—</div><div class="stat-lbl" data-i18n="Veces jugado">Veces jugado</div></div>
           <div class="stat-box"><div class="stat-num" id="stLast">—</div><div class="stat-lbl" data-i18n="Última vez">Última vez</div></div>
         </div>
+      </div>
+      <div class="card hidden" id="cardMyGames">
+        <h3 data-i18n="Mis juegos">Mis juegos</h3>
+        <div id="myGames" class="storage"></div>
       </div>
       <div class="card">
         <div class="ach-head">
@@ -459,17 +494,52 @@
         </label>
       </div>
       <div class="card">
-        <h3 data-i18n="Juego instalado">Juego instalado</h3>
-        <div class="settings-info" id="gameInfo"><span class="muted" data-i18n="Comprobando…">Comprobando…</span></div>
-        <div class="action-row">
-          <button class="btn ghost sm" id="btnOpenFolder" data-i18n="Abrir carpeta">Abrir carpeta</button>
-          <button class="btn ghost sm" id="btnVerify" data-i18n="Verificar archivos">Verificar archivos</button>
-          <button class="btn ghost sm hidden" id="btnRepair" data-i18n="Reparar">Reparar</button>
-        </div>
-        <div class="status" id="setStatus"><span class="dot"></span><span class="text"></span></div>
+        <h3 data-i18n="Juegos instalados">Juegos instalados</h3>
+        <div id="storageList" class="storage"></div>
       </div>
     </section>
   </main>
+
+  <!-- Editor de un juego (owner) -->
+  <div class="modal hidden" id="gameEditor">
+    <div class="modal-box">
+      <div class="modal-head"><h3 id="geHead"></h3><button class="un-close" id="btnGeClose" aria-label="Cerrar" data-i18n-aria="Cerrar">×</button></div>
+      <div class="modal-body">
+        <div class="ge-cols">
+          <div class="ge-art">
+            <div class="ge-lbl" data-i18n="PORTADA (vertical, 600×800)">PORTADA (vertical, 600×800)</div>
+            <button class="ge-drop cover" id="geCover"></button>
+            <div class="ge-lbl" data-i18n="FONDO (imagen 1920×1080 o vídeo corto)">FONDO (imagen 1920×1080 o vídeo corto)</div>
+            <button class="ge-drop wide" id="geHero"></button>
+          </div>
+          <div class="ge-form">
+            <label class="field"><span data-i18n="NOMBRE DEL JUEGO">NOMBRE DEL JUEGO</span><input id="geTitle" maxlength="60"></label>
+            <label class="field"><span data-i18n="IDENTIFICADOR (no se puede cambiar después)">IDENTIFICADOR (no se puede cambiar después)</span><input id="geSlug" maxlength="32" spellcheck="false"></label>
+            <div class="ge-row">
+              <label class="field"><span data-i18n="GÉNERO">GÉNERO</span><input id="geGenre" maxlength="40"></label>
+              <label class="field"><span data-i18n="ORDEN">ORDEN</span><input id="geSort" type="number" min="0" max="999"></label>
+            </div>
+            <label class="field"><span data-i18n="ESTADO">ESTADO</span><select id="geStatus" class="in">
+              <option value="live" data-i18n="Disponible">Disponible</option>
+              <option value="soon" data-i18n="Próximamente">Próximamente</option>
+              <option value="hidden" data-i18n="Oculto (solo lo ves tú)">Oculto (solo lo ves tú)</option></select></label>
+            <label class="field"><span data-i18n="FRASE CORTA">FRASE CORTA</span><input id="geTagline" maxlength="200"></label>
+            <label class="field"><span data-i18n="TRÁILER (enlace de YouTube, opcional)">TRÁILER (enlace de YouTube, opcional)</span><input id="geTrailer" maxlength="200" spellcheck="false"></label>
+          </div>
+        </div>
+        <label class="field"><span data-i18n="DESCRIPCIÓN">DESCRIPCIÓN</span><textarea id="geDesc" rows="5" maxlength="4000"></textarea></label>
+        <div class="ge-lbl" data-i18n="CAPTURAS (hasta 12)">CAPTURAS (hasta 12)</div>
+        <div class="ge-shots" id="geShots"></div>
+      </div>
+      <div class="modal-foot">
+        <div class="status" id="geStatusLine"><span class="dot"></span><span class="text"></span></div>
+        <button class="link danger" id="btnGeDelete" data-i18n="Borrar juego">Borrar juego</button>
+        <button class="btn gold" id="btnGeSave" data-i18n="GUARDAR">GUARDAR</button>
+      </div>
+    </div>
+  </div>
+  <!-- Captura a pantalla completa -->
+  <div class="lightbox hidden" id="lightbox"></div>
 
   <div class="toasts" id="toasts" aria-live="polite"></div>
 
@@ -495,5 +565,6 @@
 </template>
 
 <script src="app.js"></script>
+<script src="games.js"></script>
 </body>
 </html>

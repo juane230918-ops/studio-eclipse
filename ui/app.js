@@ -7,7 +7,6 @@ const T = window.__TAURI__;
 const invoke = T ? T.core.invoke : null;
 
 let me = null;          // usuario con sesión iniciada
-let catalog = null;     // último catálogo cargado
 let busy = false;
 let authMode = 'login';
 let appVersion = '';    // versión del launcher
@@ -52,7 +51,7 @@ const EN = {
   // v1.0.9: salir, monedas de prueba
   'Salir del launcher': 'Quit launcher',
   '¿Salir de STUDIO ECLIPSE?': 'Quit STUDIO ECLIPSE?',
-  'ECLIPSE está abierto. Si sales ahora, el tiempo de esta partida no se guardará en tus estadísticas. ¿Salir igualmente?': 'ECLIPSE is running. If you quit now, the time of this session will not be saved to your stats. Quit anyway?',
+  '{g} está abierto. Si sales ahora, el tiempo de esta partida no se guardará en tus estadísticas. ¿Salir igualmente?': '{g} is running. If you quit now, the time of this session will not be saved to your stats. Quit anyway?',
   'Hay una operación en curso. ¿Salir igualmente?': 'Something is still in progress. Quit anyway?',
   'Monedas de prueba': 'Test coins',
   'Date monedas para probar la tienda. Deja el usuario vacío para dártelas a ti. Con un número negativo se quitan.': 'Give yourself coins to test the shop. Leave the user empty to give them to yourself. A negative number takes them away.',
@@ -274,14 +273,14 @@ function setLang(l) {
 // Refresca los textos que el JS controla dinámicamente (no cubiertos por data-i18n).
 function relocalizeDynamic() {
   applyAuthMode();
-  if (catalog) { renderCatalog(); renderNews(); renderChangelog(); }
+  renderAll(); renderNews();
   if (typeof fbKind === 'string') setFbKind(fbKind);
   setOnline(onlineState);
   if (appVersion) { $('sbVersion').textContent = 'v' + appVersion; $('fbVer').textContent = trf('Versión detectada: v{v}', { v: appVersion }); }
   const active = document.querySelector('.content .view:not(.hidden)');
   const v = active && active.dataset.view;
   if (v === 'profile') loadProfile();
-  if (v === 'settings') refreshGameInfo();
+  if (v === 'settings') loadStorage();
   if (v === 'community') {
     if (dmWith) loadDm();
     else if (comTab === 'friends') loadFriends();
@@ -350,7 +349,7 @@ $('btnLogout').addEventListener('click', async () => {
   if (!confirm(tr('¿Seguro que quieres cerrar sesión?'))) return;
   stopPresence();
   await invoke('logout');
-  me = null; catalog = null; hasAvatar = false; isAdminAccount = false;
+  me = null; resetGames(); hasAvatar = false; isAdminAccount = false;
   progress = { coins: 0, name_color: null, avatar_frame: null, achievements: [], cosmetics: [] };
   closeBell();
   $('bellBtn').classList.add('hidden');
@@ -366,10 +365,10 @@ function enterShell() {
   $('pName').textContent = me;
   applyAvatar(null); // letra por defecto hasta cargar la foto
   switchView('library');
-  loadCatalog();
+  loadGames();
   loadAvatar();
   startPresence();
-  refreshAdminStatus().then(loadAnnouncements).then(loadNotifications);
+  refreshAdminStatus().then(() => { if (isOwner()) refreshGames('admin'); }).then(loadAnnouncements).then(loadNotifications);
   $('bellBtn').classList.remove('hidden');
   loadProgress();
   syncTray();
@@ -454,7 +453,8 @@ function stopPresence() {
 document.querySelectorAll('.nav-item').forEach((n) => n.addEventListener('click', () => switchView(n.dataset.view)));
 $('profileBtn').addEventListener('click', () => switchView('profile'));
 function switchView(view) {
-  document.querySelectorAll('.nav-item').forEach((n) => n.classList.toggle('on', n.dataset.view === view));
+  const nav = view === 'game' ? 'library' : view; // la ficha cuelga de la Biblioteca
+  document.querySelectorAll('.nav-item').forEach((n) => n.classList.toggle('on', n.dataset.view === nav));
   document.querySelectorAll('.content .view').forEach((v) => v.classList.toggle('hidden', v.dataset.view !== view));
   if (view === 'news') { $('newsBadge').classList.add('hidden'); loadAnnouncements().then(markNewsSeen); }
   if (view !== 'community') { stopComTimer(); closeDm(); }
@@ -463,6 +463,9 @@ function switchView(view) {
   if (view === 'community') enterCommunity();
   if (view === 'admin') enterAdmin();
   if (view === 'shop') loadProgress();
+  if (view === 'library' || view === 'game') renderAll();
+  if (view === 'feedback' || view === 'admin') fillGameSelects();
+  document.querySelector('.content').scrollTop = 0;
 }
 // Al abrir Administración: el owner y los desarrolladores con permiso entran sin contraseña.
 function enterAdmin() {
@@ -539,91 +542,11 @@ $('btnForgot').addEventListener('click', async () => {
   } catch (err) { setStatus($('auStatus'), 'err', errMsg(err)); }
 });
 
-// ---------- Catálogo / biblioteca ----------
-async function loadCatalog() {
-  setLib('busy', tr('Conectando con STUDIO ECLIPSE…'));
-  $('btnAction').disabled = true;
-  try {
-    catalog = await invoke('get_catalog');
-    setLib('', '');
-    setOnline(true);
-  } catch (err) {
-    // sin conexión: usa lo cacheado para poder JUGAR y ver noticias
-    try { catalog = await invoke('get_catalog_offline'); } catch { catalog = null; }
-    setLib(catalog && catalog.installed ? '' : 'err',
-      catalog && catalog.installed ? tr('Sin conexión. Puedes jugar a la versión instalada.') : tr('Sin conexión con el servidor. ') + errMsg(err));
-    setOnline(false);
-  }
-  renderCatalog();
-  renderNews();
-  renderChangelog();
-  loadNewsHistory();
-}
-// Noticias de las versiones anteriores: se cargan aparte para no retrasar la biblioteca.
-let newsHistory = [];
-async function loadNewsHistory() {
-  try { newsHistory = await invoke('news_history') || []; } catch { return; }
-  renderNews();
-}
-// Noticias de versión: primero la actual y después las antiguas, sin repetir.
-function versionNews() {
-  const seen = new Set(), out = [];
-  const add = (n, version, current) => {
-    const k = n.title + '\n' + (n.body || '');
-    if (!seen.has(k)) { seen.add(k); out.push({ ...n, version, current }); }
-  };
-  if (catalog) (catalog.news || []).forEach((n) => add(n, catalog.version, true));
-  newsHistory.forEach((r) => (r.news || []).forEach((n) => add(n, r.version, false)));
-  return out;
-}
-
-function renderChangelog() {
-  const box = $('changelog');
-  const news = (catalog && catalog.news) || [];
-  if (!news.length) { box.classList.add('hidden'); return; }
-  $('changelogHead').textContent = (catalog && catalog.version) ? trf('Novedades · v{v}', { v: catalog.version }) : tr('Novedades');
-  $('changelogBody').innerHTML = news.slice(0, 4).map((n) =>
-    `<div class="cl-item"><div class="cl-title">${esc(n.title)}</div>${n.body ? `<div class="cl-body">${esc(n.body)}</div>` : ''}</div>`).join('');
-  box.classList.remove('hidden');
-}
-
 function setOnline(ok) {
   onlineState = ok;
   $('statusbar').classList.toggle('offline', !ok);
   $('sbState').textContent = ok ? tr('En línea') : tr('Sin conexión');
 }
-
-function renderCatalog() {
-  const inst = catalog && catalog.installed;
-  if (catalog && catalog.version) $('verLine').textContent =
-    (inst ? trf('Instalado: v{v}', { v: inst.version }) : tr('No instalado')) +
-    (catalog.size ? trf(' · Descarga: {s}', { s: fmtBytes(catalog.size) }) : '') +
-    (catalog.update_available ? trf(' · ¡Actualización a v{v}!', { v: catalog.version }) : '');
-  else $('verLine').textContent = inst ? trf('Instalado: v{v}', { v: inst.version }) : tr('Versión no disponible');
-
-  const btn = $('btnAction');
-  btn.disabled = false;
-  $('btnUninstall').classList.toggle('hidden', !inst);
-  if (inst && catalog && catalog.update_available) { btn.textContent = tr('ACTUALIZAR'); btn.dataset.act = 'install'; }
-  else if (inst) { btn.textContent = tr('JUGAR'); btn.dataset.act = 'play'; }
-  else if (catalog && catalog.version) { btn.textContent = tr('INSTALAR'); btn.dataset.act = 'install'; }
-  else { btn.textContent = tr('NO DISPONIBLE'); btn.disabled = true; }
-
-  // Aviso discreto de nueva versión del juego
-  const hasUpdate = !!(inst && catalog && catalog.update_available);
-  $('libBadge').classList.toggle('hidden', !hasUpdate);
-  if (hasUpdate && !updateDismissed) {
-    $('updateNoteText').textContent = catalog.version
-      ? trf('Nueva versión de ECLIPSE disponible (v{v}).', { v: catalog.version })
-      : tr('Nueva versión de ECLIPSE disponible.');
-    $('updateNote').classList.remove('hidden');
-  } else {
-    $('updateNote').classList.add('hidden');
-  }
-}
-let updateDismissed = false;
-$('btnUpdateNow').addEventListener('click', () => { switchView('library'); $('btnAction').click(); });
-$('btnUpdateDismiss').addEventListener('click', () => { updateDismissed = true; $('updateNote').classList.add('hidden'); });
 
 let announcements = [];
 async function loadAnnouncements() {
@@ -638,7 +561,8 @@ function renderNews() {
   // Botón "+" solo si puede publicar
   $('btnNewsAdd').classList.toggle('hidden', !canEditNews);
 
-  const annCards = anns.map((a) => `<article class="news-card">
+  const annCards = anns.map((a, i) => `<article class="news-card${a.image ? ' with-img' : ''}${a.image && i === 0 ? ' lead' : ''}">
+    ${a.image ? `<img class="nc-img" src="${esc(a.image)}" alt="" loading="lazy">` : ''}
     <div class="nc-top">
       <div class="nc-date">${a.created_at ? esc(fmtDate(a.created_at)) : ''}</div>
       ${canEditNews ? `<span class="nc-actions"><button class="nc-edit" data-edit="${a.id}" title="${tr('Editar') || 'Editar'}">✎</button><button class="nc-del" data-ann="${a.id}" title="${tr('Borrar')}">×</button></span>` : ''}
@@ -648,10 +572,10 @@ function renderNews() {
   </article>`).join('');
 
   const verCards = news.map((n) => `<article class="news-card">
-    <div class="nc-date">${esc(n.date || '')}${n.version ? `<span class="nc-ver">v${esc(n.version)}</span>` : ''}</div>
+    <div class="nc-date">${esc(n.date || '')}<span class="nc-ver">${esc(n.gameTitle)}${n.version ? ' · v' + esc(n.version) : ''}</span></div>
     <div class="nc-title">${esc(n.title)}</div>
     ${n.body ? `<div class="nc-body">${esc(n.body)}</div>` : ''}
-    ${n.current ? `<div class="nc-cta"><span>${tr('¿Has probado esta versión? Cuéntanos qué tal')}</span><button class="btn ghost sm" data-fb="idea">${tr('Dar feedback')}</button></div>` : ''}
+    ${n.current ? `<div class="nc-cta"><span>${tr('¿Has probado esta versión? Cuéntanos qué tal')}</span><button class="btn ghost sm" data-fb="idea" data-game="${esc(n.game)}">${tr('Dar feedback')}</button></div>` : ''}
   </article>`).join('');
 
   const all = annCards + verCards;
@@ -665,6 +589,7 @@ function openComposer(ann) {
   editingAnnId = ann ? ann.id : null;
   $('ncTitle').value = ann ? ann.title : '';
   $('ncBody').value = ann && ann.body ? ann.body : '';
+  ncImage.set(ann && ann.image ? ann.image : '');
   $('btnNewsPublish').textContent = ann ? tr('Guardar cambios') : tr('Publicar');
   $('newsComposer').classList.remove('hidden');
   $('ncTitle').focus();
@@ -676,8 +601,8 @@ $('btnNewsPublish').addEventListener('click', async () => {
   if (!title) return setStatus($('ncStatus'), 'err', tr('Ponle un título.'));
   setStatus($('ncStatus'), 'busy', tr('Guardando…'));
   try {
-    if (editingAnnId) await invoke('edit_announcement', { id: Number(editingAnnId), title, body });
-    else await invoke('post_announcement', { title, body });
+    if (editingAnnId) await invoke('edit_announcement', { id: Number(editingAnnId), title, body, image: ncImage.changed() ? ncImage.get() : null });
+    else await invoke('post_announcement', { title, body, image: ncImage.get() });
     editingAnnId = null;
     $('ncTitle').value = ''; $('ncBody').value = ''; $('newsComposer').classList.add('hidden');
     setStatus($('ncStatus'), '', '');
@@ -700,70 +625,6 @@ $('newsList').addEventListener('click', async (e) => {
   }
 });
 
-const setLib = (k, t) => setStatus($('libStatus'), k, t);
-function setProgress(phase, done, total, speed) {
-  $('progWrap').classList.remove('hidden');
-  const labels = { download: tr('Descargando'), verify: tr('Verificando integridad'), decrypt: tr('Descifrando'), install: tr('Instalando') };
-  $('progLabel').textContent = labels[phase] || tr('Trabajando');
-  const p = total > 0 ? Math.min(100, (done / total) * 100) : 0;
-  $('pfill').style.width = p.toFixed(1) + '%';
-  $('progPct').textContent = Math.round(p) + '%';
-  if (phase === 'download') {
-    $('progSize').textContent = `${fmtBytes(done)} / ${fmtBytes(total)}`;
-    $('progSpeed').textContent = speed > 0 ? fmtBytes(speed) + '/s' : '';
-  } else if (phase === 'install') {
-    $('progSize').textContent = trf('{a} / {b} archivos', { a: done, b: total });
-    $('progSpeed').textContent = '';
-  } else { $('progSpeed').textContent = ''; }
-}
-
-$('btnAction').addEventListener('click', () => {
-  const act = $('btnAction').dataset.act;
-  if (act === 'play') return playGame();
-  if (act === 'install') return installGame();
-});
-$('btnPause').addEventListener('click', async () => { $('btnPause').disabled = true; try { await invoke('pause_download'); } finally { $('btnPause').disabled = false; } });
-
-async function installGame() {
-  if (busy) return;
-  busy = true;
-  $('btnAction').disabled = true;
-  $('btnPause').classList.remove('hidden');
-  $('btnUninstall').classList.add('hidden');
-  setLib('busy', tr('Preparando la descarga…'));
-  try {
-    await invoke('install_game');
-    catalog = await invoke('get_catalog').catch(() => catalog);
-    setLib('ok', tr('ECLIPSE está instalado y listo para jugar.'));
-    toast(tr('ECLIPSE instalado y listo'), 'ok');
-    award('ach_install');
-  } catch (err) {
-    if (err && err.code === 'PAUSED') setLib('', tr('Descarga en pausa. Pulsa INSTALAR para reanudar.'));
-    else setLib('err', errMsg(err));
-  } finally {
-    busy = false;
-    $('btnPause').classList.add('hidden');
-    $('progWrap').classList.add('hidden');
-    renderCatalog();
-  }
-}
-
-async function playGame() {
-  $('btnAction').disabled = true;
-  setLib('busy', tr('Iniciando ECLIPSE…'));
-  try { await invoke('play_game'); setLib('ok', tr('ECLIPSE en ejecución. ¡Disfruta!')); pingPresence(); award('ach_firstplay'); }
-  catch (err) {
-    if (err && err.code === 'NOT_INSTALLED') { catalog.installed = null; renderCatalog(); }
-    setLib('err', errMsg(err));
-  } finally { $('btnAction').disabled = false; }
-}
-
-$('btnUninstall').addEventListener('click', async () => {
-  if (!confirm(tr('¿Desinstalar ECLIPSE? Se borrarán los archivos del juego de este equipo.'))) return;
-  try { await invoke('uninstall_game'); catalog.installed = null; setLib('', tr('ECLIPSE desinstalado.')); renderCatalog(); }
-  catch (err) { setLib('err', errMsg(err)); }
-});
-
 // ======================= ADMINISTRACIÓN =======================
 $('btnAdmLogin').addEventListener('click', adminLogin);
 $('admPw').addEventListener('keydown', (e) => { if (e.key === 'Enter') adminLogin(); });
@@ -777,6 +638,7 @@ async function adminLogin() {
     adminUnlocked = true;
     signingUnlocked = true; updateSignLock();
     if (!$('newsRows').children.length) addNewsRow();
+    fillGameSelects();
     loadPlayerStats();
   } catch (err) { setStatus($('admGateStatus'), 'err', errMsg(err)); }
 }
@@ -1029,7 +891,9 @@ $('btnPackage').addEventListener('click', async () => {
   $('packWrap').classList.remove('hidden');
   setStatus($('packStatus'), 'busy', tr('Generando el paquete cifrado…'));
   try {
+    const game = $('pkGame').value;
     const r = await invoke('admin_package', {
+      game,
       source: $('pkSource').value,
       outDir: $('pkOut').value,
       version: $('pkVersion').value.trim(),
@@ -1040,8 +904,8 @@ $('btnPackage').addEventListener('click', async () => {
     $('packResult').classList.remove('hidden');
     $('packResult').innerHTML = `${tr('Se han creado estos <b>2 archivos</b> en:')}<br><code>${esc(r.out_dir)}</code>
       <br><br>• <code>${esc(r.pak)}</code> &nbsp;(${fmtBytes(r.size)}) — ${tr('el juego cifrado')}
-      <br>• <code>catalog.json</code> — ${tr('versión, noticias y firma SHA-256')}
-      <br><br>${tr('<b>Sube los dos a una Release de GitHub</b> con la etiqueta')} <code>v${esc($('pkVersion').value.trim())}</code>.`;
+      <br>• <code>${esc(r.catalog)}</code> — ${tr('versión, noticias y firma SHA-256')}
+      <br><br>${tr('<b>Sube los dos a una Release de GitHub</b> con la etiqueta')} <code>${esc(releaseTag(game, r.version))}</code>.`;
   } catch (err) {
     setStatus($('packStatus'), 'err', errMsg(err));
   } finally {
@@ -1083,7 +947,7 @@ $('btnFbSend').addEventListener('click', async () => {
   $('btnFbSend').disabled = true;
   setStatus($('fbStatus'), 'busy', tr('Enviando…'));
   try {
-    await invoke('send_feedback', { kind: fbKind, message, screenshot: fbShot });
+    await invoke('send_feedback', { kind: fbKind, message: feedbackPrefix() + message, screenshot: fbShot });
     setStatus($('fbStatus'), 'ok', tr('¡Gracias! Tu mensaje se ha enviado al estudio.'));
     toast(tr('Mensaje enviado. ¡Gracias!'), 'ok');
     $('fbMessage').value = '';
@@ -1099,11 +963,12 @@ $('btnFbSend').addEventListener('click', async () => {
 // Enlace "Dar feedback" dentro de cada noticia
 $('newsList').addEventListener('click', (e) => {
   const b = e.target.closest('[data-fb]');
-  if (b) openFeedback(b.dataset.fb);
+  if (b) { openFeedback(b.dataset.fb); $('fbGame').value = b.dataset.game; }
 });
 
 // ======================= PERFIL =======================
 async function loadProfile() {
+  renderMyGames();
   try {
     const p = await invoke('get_profile');
     const name = p.username || me || '—';
@@ -1187,7 +1052,7 @@ async function loadSettings() {
   try { $('setAutostart').checked = await invoke('autostart_get'); } catch { /* ignore */ }
   $('setPublic').checked = isPublicProfile();
   $('setTray').checked = localStorage.getItem('trayOnClose') !== '0';
-  await refreshGameInfo();
+  loadStorage();
 }
 $('setPublic').addEventListener('change', () => {
   const on = $('setPublic').checked;
@@ -1196,34 +1061,11 @@ $('setPublic').addEventListener('change', () => {
   if (on) award('ach_public');
   pingPresence();
 });
-async function refreshGameInfo() {
-  try {
-    const v = await invoke('verify_game');
-    $('gameInfo').innerHTML = v.installed
-      ? `<b>${v.ok ? tr('ECLIPSE instalado') : tr('Instalado (con avisos)')}</b><br><span class="muted">${trf('Tamaño en disco: {s}', { s: fmtBytes(v.size) })}</span>`
-      : `<span class="muted">${tr('El juego no está instalado.')}</span>`;
-    $('btnRepair').classList.toggle('hidden', v.ok || !v.installed);
-  } catch { $('gameInfo').innerHTML = '<span class="muted">—</span>'; }
-}
 $('setAutostart').addEventListener('change', async () => {
   const on = $('setAutostart').checked;
   try { await invoke('autostart_set', { on }); toast(on ? tr('Se abrirá con Windows') : tr('Inicio automático desactivado'), 'ok'); }
   catch (err) { $('setAutostart').checked = !on; toast(errMsg(err), 'err'); }
 });
-$('btnOpenFolder').addEventListener('click', async () => {
-  try { await invoke('open_game_folder'); } catch (err) { toast(errMsg(err), 'err'); }
-});
-$('btnVerify').addEventListener('click', async () => {
-  setStatus($('setStatus'), 'busy', tr('Verificando…'));
-  try {
-    const v = await invoke('verify_game');
-    setStatus($('setStatus'), v.ok ? 'ok' : 'err', v.message);
-    $('btnRepair').classList.toggle('hidden', v.ok || !v.installed);
-    await refreshGameInfo();
-  } catch (err) { setStatus($('setStatus'), 'err', errMsg(err)); }
-});
-$('btnRepair').addEventListener('click', () => { switchView('library'); installGame(); });
-
 // ======================= ADMIN: recuento de usuarios =======================
 $('btnUserCount').addEventListener('click', async () => {
   setStatus($('countStatus'), 'busy', tr('Consultando…'));
@@ -1259,10 +1101,10 @@ async function boot() {
   $('btnMax').addEventListener('click', () => win.toggleMaximize());
   $('btnClose').addEventListener('click', () => win.close());
   $('btnQuit').addEventListener('click', async () => {
-    let playing = false;
-    try { playing = await invoke('game_running'); } catch { /* sin dato: pregunta normal */ }
-    const msg = playing ? tr('ECLIPSE está abierto. Si sales ahora, el tiempo de esta partida no se guardará en tus estadísticas. ¿Salir igualmente?')
-      : busy ? tr('Hay una operación en curso. ¿Salir igualmente?') : tr('¿Salir de STUDIO ECLIPSE?');
+    let open = [];
+    try { open = await invoke('games_running'); } catch { /* sin dato: pregunta normal */ }
+    const msg = open.length ? trf('{g} está abierto. Si sales ahora, el tiempo de esta partida no se guardará en tus estadísticas. ¿Salir igualmente?', { g: gameTitle(open[0]) })
+      : (busy || installing) ? tr('Hay una operación en curso. ¿Salir igualmente?') : tr('¿Salir de STUDIO ECLIPSE?');
     if (confirm(msg)) invoke('quit_app');
   });
   document.addEventListener('contextmenu', (e) => { if (!e.target.matches('input, textarea')) e.preventDefault(); });
@@ -1274,10 +1116,11 @@ async function boot() {
       const pct = p.total > 0 ? (p.done / p.total) * 100 : 0;
       $('packFill').style.width = pct + '%'; $('packPct').textContent = Math.round(pct) + '%';
     } else {
-      setProgress(p.phase, p.done, p.total, p.speed);
-      if (p.message) setLib('busy', p.message);
+      setProgress(p);
     }
   });
+
+  await listenGames();
 
   try {
     const info = await invoke('boot');
@@ -1550,5 +1393,4 @@ $('setTray').addEventListener('change', () => {
   toast(on ? tr('Se minimizará a la bandeja al cerrar') : tr('Se cerrará del todo al cerrar la ventana'), 'ok');
 });
 
-applyLang();
-boot();
+// El arranque está al final de games.js, cuando ya se ha cargado todo.
