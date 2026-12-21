@@ -1213,6 +1213,13 @@ async fn unread_dms(app: AppHandle, state: State<'_, AppState>) -> Res<serde_jso
     supabase_rpc_user(&access, "unread_dms", serde_json::json!({})).await
 }
 
+// Monedas de prueba (solo owner): se añaden a ti mismo o a un usuario por nombre.
+#[tauri::command]
+async fn admin_grant_coins(app: AppHandle, state: State<'_, AppState>, username: String, amount: i64) -> Res<serde_json::Value> {
+    let access = user_access(&app, &state).await?;
+    supabase_rpc_user(&access, "grant_coins", serde_json::json!({ "p_username": username.trim(), "p_amount": amount })).await
+}
+
 // ---------- Bandeja del sistema ----------
 // El frontend sincroniza la preferencia "cerrar a la bandeja" (guardada en localStorage).
 #[tauri::command]
