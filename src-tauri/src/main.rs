@@ -231,6 +231,8 @@ struct GhRelease {
 struct GhAsset {
     name: String,
     size: u64,
+    #[serde(default)]
+    updated_at: String,
     browser_download_url: String,
 }
 #[derive(Serialize, Deserialize, Clone)]
@@ -523,6 +525,71 @@ async fn get_catalog(app: AppHandle, state: State<'_, AppState>) -> Res<CatalogV
         installed,
         update_available,
     })
+}
+
+// ---------- Historial de noticias de versiones ----------
+/// Noticias de una Release ya publicada. `key` cambia si se vuelve a subir su catalog.json.
+#[derive(Serialize, Deserialize, Clone)]
+struct ReleaseNews {
+    key: String,
+    version: String,
+    news: Vec<NewsItem>,
+}
+#[derive(Deserialize)]
+struct GhReleaseItem {
+    #[serde(default)]
+    published_at: Option<String>,
+    #[serde(default)]
+    assets: Vec<GhAsset>,
+}
+
+/// Reúne las noticias de TODAS las versiones publicadas (de la más nueva a la más antigua),
+/// para que no se pierdan al subir otra versión. Sin conexión devuelve lo guardado.
+#[tauri::command]
+async fn news_history(app: AppHandle, state: State<'_, AppState>) -> Res<Vec<ReleaseNews>> {
+    require_user(&state)?;
+    let path = base_dir(&app)?.join("news.cache.json");
+    let cached: Vec<ReleaseNews> = read_json(&path).unwrap_or_default();
+    let Ok((fresh, complete)) = fetch_news_history(&cached).await else { return Ok(cached) };
+    // Si alguna descarga ha fallado no se pisa lo guardado: se reintenta la próxima vez.
+    if complete || fresh.len() >= cached.len() {
+        let _ = write_json(&path, &fresh);
+        Ok(fresh)
+    } else {
+        Ok(cached)
+    }
+}
+
+async fn fetch_news_history(cached: &[ReleaseNews]) -> Res<(Vec<ReleaseNews>, bool)> {
+    let http = client()?;
+    let mut rels: Vec<GhReleaseItem> = http
+        .get(format!("https://api.github.com/repos/{REPO}/releases?per_page=100"))
+        .header("Accept", "application/vnd.github+json")
+        .timeout(Duration::from_secs(30))
+        .send()
+        .await
+        .and_then(|r| r.error_for_status())
+        .map_err(net_err)?
+        .json()
+        .await
+        .map_err(|_| AppError::new("BAD_RESPONSE", "Respuesta no válida de GitHub."))?;
+    rels.sort_by(|a, b| b.published_at.cmp(&a.published_at));
+
+    let jobs = rels.iter().filter_map(|r| r.assets.iter().find(|a| a.name.eq_ignore_ascii_case("catalog.json"))).map(|a| {
+        let key = format!("{}#{}", a.browser_download_url, a.updated_at);
+        let hit = cached.iter().find(|c| c.key == key).cloned();
+        let req = http.get(&a.browser_download_url).timeout(Duration::from_secs(20));
+        async move {
+            if hit.is_some() {
+                return hit;
+            }
+            let c: Catalog = req.send().await.ok()?.error_for_status().ok()?.json().await.ok()?;
+            Some(ReleaseNews { key, version: c.version, news: c.news })
+        }
+    });
+    let got = futures_util::future::join_all(jobs).await;
+    let complete = got.iter().all(|g| g.is_some());
+    Ok((got.into_iter().flatten().collect(), complete))
 }
 
 /// Catálogo offline (solo lo cacheado): para mostrar noticias y poder JUGAR sin conexión.
@@ -1235,6 +1302,11 @@ fn tray_get(state: State<'_, AppState>) -> bool {
 fn quit_app(app: AppHandle) {
     app.exit(0);
 }
+// ¿Está el juego abierto? (para avisar antes de salir).
+#[tauri::command]
+fn game_running(state: State<'_, AppState>) -> bool {
+    state.in_game.load(Ordering::SeqCst)
+}
 
 #[tauri::command]
 async fn change_password(app: AppHandle, state: State<'_, AppState>, new_password: String) -> Res<()> {
@@ -1710,6 +1782,7 @@ fn main() {
             admin_status,
             get_catalog,
             get_catalog_offline,
+            news_history,
             install_game,
             pause_download,
             play_game,
@@ -1763,6 +1836,8 @@ fn main() {
             tray_set,
             tray_get,
             quit_app,
+            game_running,
+            admin_grant_coins,
             open_discord,
             check_update
         ])

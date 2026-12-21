@@ -49,6 +49,17 @@ function toast(text, kind = '') {
 // El idioma de autor es español. Aquí solo traducimos a inglés cuando hace falta.
 let lang = (localStorage.getItem('lang') === 'en') ? 'en' : 'es';
 const EN = {
+  // v1.0.9: salir, monedas de prueba
+  'Salir del launcher': 'Quit launcher',
+  '¿Salir de STUDIO ECLIPSE?': 'Quit STUDIO ECLIPSE?',
+  'ECLIPSE está abierto. Si sales ahora, el tiempo de esta partida no se guardará en tus estadísticas. ¿Salir igualmente?': 'ECLIPSE is running. If you quit now, the time of this session will not be saved to your stats. Quit anyway?',
+  'Hay una operación en curso. ¿Salir igualmente?': 'Something is still in progress. Quit anyway?',
+  'Monedas de prueba': 'Test coins',
+  'Date monedas para probar la tienda. Deja el usuario vacío para dártelas a ti. Con un número negativo se quitan.': 'Give yourself coins to test the shop. Leave the user empty to give them to yourself. A negative number takes them away.',
+  'Cantidad': 'Amount', 'Usuario (opcional)': 'User (optional)', 'Dar monedas': 'Give coins',
+  'Escribe una cantidad entre -100000 y 100000.': 'Enter an amount between -100000 and 100000.',
+  'No existe ese usuario.': 'That user does not exist.',
+  'Hecho. Saldo actual: {n} monedas.': 'Done. Current balance: {n} coins.',
   // Barra de título / navegación
   'Minimizar': 'Minimize', 'Maximizar': 'Maximize', 'Cerrar': 'Close',
   'Biblioteca': 'Library', 'Noticias': 'News', 'Comunidad': 'Community',
@@ -75,7 +86,7 @@ const EN = {
   'Adéntrate en un mundo de fantasía oscura. Tu aventura comienza aquí.': 'Step into a world of dark fantasy. Your adventure begins here.',
   'Comprobando versión…': 'Checking version…', 'Descargando': 'Downloading', 'PAUSAR': 'PAUSE',
   'Desinstalar': 'Uninstall', 'Hay una nueva versión de ECLIPSE disponible.': 'A new version of ECLIPSE is available.',
-  'Actualizar': 'Update', 'Ocultar': 'Hide', 'Novedades': "What's new",
+  'Actualizar ahora': 'Update now', 'Ocultar': 'Hide', 'Novedades': "What's new",
   'Conectando con STUDIO ECLIPSE…': 'Connecting to STUDIO ECLIPSE…',
   'Sin conexión. Puedes jugar a la versión instalada.': 'Offline. You can play the installed version.',
   'Sin conexión con el servidor. ': 'No connection to the server. ', 'Sin conexión': 'Offline', 'En línea': 'Online',
@@ -358,10 +369,9 @@ function enterShell() {
   loadCatalog();
   loadAvatar();
   startPresence();
-  refreshAdminStatus().then(loadAnnouncements);
+  refreshAdminStatus().then(loadAnnouncements).then(loadNotifications);
   $('bellBtn').classList.remove('hidden');
   loadProgress();
-  loadNotifications();
   syncTray();
   maybeWelcome();
 }
@@ -446,7 +456,7 @@ $('profileBtn').addEventListener('click', () => switchView('profile'));
 function switchView(view) {
   document.querySelectorAll('.nav-item').forEach((n) => n.classList.toggle('on', n.dataset.view === view));
   document.querySelectorAll('.content .view').forEach((v) => v.classList.toggle('hidden', v.dataset.view !== view));
-  if (view === 'news') { $('newsBadge').classList.add('hidden'); markNewsSeen(); loadAnnouncements(); }
+  if (view === 'news') { $('newsBadge').classList.add('hidden'); loadAnnouncements().then(markNewsSeen); }
   if (view !== 'community') { stopComTimer(); closeDm(); }
   if (view === 'profile') { loadProfile(); loadProgress(); }
   if (view === 'settings') loadSettings();
@@ -466,6 +476,7 @@ function enterAdmin() {
   show('cardPublish', owner);
   show('cardHowto', owner);
   show('cardTeam', owner);
+  show('cardCoins', owner);
   show('cardUsers', canStats);
   show('cardPlayerStats', canStats);
   if (owner) { if (!$('newsRows').children.length) addNewsRow(); updateSignLock(); loadTeam(); }
@@ -546,6 +557,24 @@ async function loadCatalog() {
   renderCatalog();
   renderNews();
   renderChangelog();
+  loadNewsHistory();
+}
+// Noticias de las versiones anteriores: se cargan aparte para no retrasar la biblioteca.
+let newsHistory = [];
+async function loadNewsHistory() {
+  try { newsHistory = await invoke('news_history') || []; } catch { return; }
+  renderNews();
+}
+// Noticias de versión: primero la actual y después las antiguas, sin repetir.
+function versionNews() {
+  const seen = new Set(), out = [];
+  const add = (n, version, current) => {
+    const k = n.title + '\n' + (n.body || '');
+    if (!seen.has(k)) { seen.add(k); out.push({ ...n, version, current }); }
+  };
+  if (catalog) (catalog.news || []).forEach((n) => add(n, catalog.version, true));
+  newsHistory.forEach((r) => (r.news || []).forEach((n) => add(n, r.version, false)));
+  return out;
 }
 
 function renderChangelog() {
@@ -605,7 +634,7 @@ function renderNews() {
   const list = $('newsList');
   const canEditNews = isOwner() || perms.can_news;
   const anns = Array.isArray(announcements) ? announcements : [];
-  const news = (catalog && catalog.news) || [];
+  const news = versionNews();
   // Botón "+" solo si puede publicar
   $('btnNewsAdd').classList.toggle('hidden', !canEditNews);
 
@@ -619,15 +648,15 @@ function renderNews() {
   </article>`).join('');
 
   const verCards = news.map((n) => `<article class="news-card">
-    ${n.date ? `<div class="nc-date">${esc(n.date)}</div>` : ''}
+    <div class="nc-date">${esc(n.date || '')}${n.version ? `<span class="nc-ver">v${esc(n.version)}</span>` : ''}</div>
     <div class="nc-title">${esc(n.title)}</div>
     ${n.body ? `<div class="nc-body">${esc(n.body)}</div>` : ''}
-    <div class="nc-cta"><span>${tr('¿Has probado esta versión? Cuéntanos qué tal')}</span><button class="btn ghost sm" data-fb="idea">${tr('Dar feedback')}</button></div>
+    ${n.current ? `<div class="nc-cta"><span>${tr('¿Has probado esta versión? Cuéntanos qué tal')}</span><button class="btn ghost sm" data-fb="idea">${tr('Dar feedback')}</button></div>` : ''}
   </article>`).join('');
 
   const all = annCards + verCards;
   list.innerHTML = all || `<div class="news-empty">${tr('No hay noticias por ahora.')}</div>`;
-  const total = anns.length + news.length;
+  const total = anns.length + news.filter((n) => n.current).length; // las antiguas no cuentan como aviso
   if (total) { $('newsBadge').textContent = total; $('newsBadge').classList.remove('hidden'); }
 }
 // Publicar / editar / borrar noticias
@@ -1208,6 +1237,20 @@ $('btnUserCount').addEventListener('click', async () => {
   }
 });
 
+// Monedas de prueba (solo owner; el servidor lo vuelve a comprobar)
+$('btnGrantCoins').addEventListener('click', async () => {
+  const amount = Number($('gcAmount').value);
+  if (!Number.isInteger(amount) || !amount || Math.abs(amount) > 100000) return setStatus($('gcStatus'), 'err', tr('Escribe una cantidad entre -100000 y 100000.'));
+  $('btnGrantCoins').disabled = true;
+  setStatus($('gcStatus'), 'busy', tr('Enviando…'));
+  try {
+    const r = await invoke('admin_grant_coins', { username: $('gcUser').value.trim(), amount });
+    if (r && r.ok) { setStatus($('gcStatus'), 'ok', trf('Hecho. Saldo actual: {n} monedas.', { n: r.coins })); loadProgress(); }
+    else setStatus($('gcStatus'), 'err', tr('No existe ese usuario.'));
+  } catch (err) { setStatus($('gcStatus'), 'err', errMsg(err)); }
+  $('btnGrantCoins').disabled = false;
+});
+
 // ======================= ARRANQUE =======================
 async function boot() {
   if (!T) return;
@@ -1215,6 +1258,13 @@ async function boot() {
   $('btnMin').addEventListener('click', () => win.minimize());
   $('btnMax').addEventListener('click', () => win.toggleMaximize());
   $('btnClose').addEventListener('click', () => win.close());
+  $('btnQuit').addEventListener('click', async () => {
+    let playing = false;
+    try { playing = await invoke('game_running'); } catch { /* sin dato: pregunta normal */ }
+    const msg = playing ? tr('ECLIPSE está abierto. Si sales ahora, el tiempo de esta partida no se guardará en tus estadísticas. ¿Salir igualmente?')
+      : busy ? tr('Hay una operación en curso. ¿Salir igualmente?') : tr('¿Salir de STUDIO ECLIPSE?');
+    if (confirm(msg)) invoke('quit_app');
+  });
   document.addEventListener('contextmenu', (e) => { if (!e.target.matches('input, textarea')) e.preventDefault(); });
 
   await T.event.listen('progress', ({ payload: p }) => {

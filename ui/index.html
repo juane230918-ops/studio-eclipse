@@ -22,6 +22,9 @@
       <svg viewBox="0 0 16 16"><path d="M8 2a3.5 3.5 0 0 0-3.5 3.5c0 3-1.2 4-1.7 4.6-.2.2 0 .6.3.6h9.8c.3 0 .5-.4.3-.6-.5-.6-1.7-1.6-1.7-4.6A3.5 3.5 0 0 0 8 2z"/><path d="M6.5 12.5a1.5 1.5 0 0 0 3 0"/></svg>
       <span class="bell-badge hidden" id="bellBadge"></span>
     </button>
+    <button id="btnQuit" class="bell-btn quit-btn" aria-label="Salir del launcher" title="Salir del launcher" data-i18n-title="Salir del launcher" data-i18n-aria="Salir del launcher">
+      <svg viewBox="0 0 16 16"><path d="M8 1.8v6"/><path d="M4.6 4a5.5 5.5 0 1 0 6.8 0"/></svg>
+    </button>
     <div class="lang-switch" id="langSwitch" title="Idioma / Language">
       <button class="lang-opt on" data-lang="es">ES</button>
       <button class="lang-opt" data-lang="en">EN</button>
@@ -134,7 +137,7 @@
       <div class="update-note hidden" id="updateNote">
         <span class="un-dot"></span>
         <span class="un-text" id="updateNoteText" data-i18n="Hay una nueva versión de ECLIPSE disponible.">Hay una nueva versión de ECLIPSE disponible.</span>
-        <button class="un-btn" id="btnUpdateNow" data-i18n="Actualizar">Actualizar</button>
+        <button class="un-btn" id="btnUpdateNow" data-i18n="Actualizar ahora">Actualizar ahora</button>
         <button class="un-close" id="btnUpdateDismiss" title="Ocultar" data-i18n-title="Ocultar">×</button>
       </div>
       <div class="status inline" id="libStatus"><span class="dot"></span><span class="text"></span></div>
@@ -333,6 +336,14 @@
           </div>
           <div class="status" id="teamStatus"><span class="dot"></span><span class="text"></span></div>
           <div id="teamList" class="team-list"><span class="muted">—</span></div>
+        </div>
+        <div class="card" id="cardCoins">
+          <h3 data-i18n="Monedas de prueba">Monedas de prueba</h3>
+          <p class="muted" data-i18n="Date monedas para probar la tienda. Deja el usuario vacío para dártelas a ti. Con un número negativo se quitan.">Date monedas para probar la tienda. Deja el usuario vacío para dártelas a ti. Con un número negativo se quitan.</p>
+          <label class="field"><span data-i18n="Cantidad">Cantidad</span><input id="gcAmount" type="number" step="50" min="-100000" max="100000" value="500"></label>
+          <label class="field"><span data-i18n="Usuario (opcional)">Usuario (opcional)</span><input id="gcUser" type="text" maxlength="20" autocomplete="off" spellcheck="false"></label>
+          <button class="btn gold sm" id="btnGrantCoins" data-i18n="Dar monedas">Dar monedas</button>
+          <div class="status" id="gcStatus"><span class="dot"></span><span class="text"></span></div>
         </div>
         <div class="card" id="cardUsers">
           <h3 data-i18n="Usuarios registrados">Usuarios registrados</h3>
