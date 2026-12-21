@@ -805,6 +805,35 @@ async fn change_password(app: AppHandle, state: State<'_, AppState>, new_passwor
     }
 }
 
+/// Pone el nombre de la cuenta en la sesión de este equipo (y mueve sus horas si ha cambiado).
+fn set_local_name(app: &AppHandle, state: &State<'_, AppState>, uname: &str) -> Res<()> {
+    let before = state.user.lock().unwrap().replace(uname.to_string());
+    let base = base_dir(app)?;
+    if let Some(old) = before.filter(|o| o != uname) {
+        games::rename_play(&base, &old, uname);
+    }
+    let mut s: Session = read_json(&base.join("session.json")).unwrap_or_default();
+    if s.username.is_some() {
+        s.username = Some(uname.to_string());
+        let _ = write_json(&base.join("session.json"), &s);
+    }
+    Ok(())
+}
+
+/// Mi perfil online, según la cuenta con la que he entrado. El nombre bueno es el de la base de datos.
+#[tauri::command]
+async fn my_profile(app: AppHandle, state: State<'_, AppState>) -> Res<serde_json::Value> {
+    let access = user_access(&app, &state).await?;
+    let p = supabase_rpc_user(&access, "my_profile", serde_json::json!({})).await?;
+    let known = state.user.lock().unwrap().clone();
+    if let Some(name) = p.get("username").and_then(|v| v.as_str()) {
+        if known.is_some_and(|k| k != name) {
+            set_local_name(&app, &state, name)?;
+        }
+    }
+    Ok(p)
+}
+
 #[tauri::command]
 async fn change_username(app: AppHandle, state: State<'_, AppState>, new_username: String) -> Res<String> {
     require_user(&state)?;
@@ -831,16 +860,7 @@ async fn change_username(app: AppHandle, state: State<'_, AppState>, new_usernam
         .send()
         .await;
     // 3) Actualiza el estado local y la sesión recordada.
-    let before = state.user.lock().unwrap().replace(uname.clone());
-    let base = base_dir(&app)?;
-    if let Some(old) = before.filter(|o| *o != uname) {
-        games::rename_play(&base, &old, &uname);
-    }
-    let mut s: Session = read_json(&base.join("session.json")).unwrap_or_default();
-    if s.username.is_some() {
-        s.username = Some(uname.clone());
-        let _ = write_json(&base.join("session.json"), &s);
-    }
+    set_local_name(&app, &state, &uname)?;
     Ok(uname)
 }
 
@@ -959,8 +979,12 @@ async fn supabase_rpc(name: &str, body: serde_json::Value) -> Res<serde_json::Va
 
 /// Funciones sociales que la interfaz puede llamar con el login del jugador.
 /// Lista cerrada: el permiso real lo decide cada función en la base de datos.
-const SOCIAL_RPC: [&str; 8] = [
+const SOCIAL_RPC: [&str; 36] = [
     "friends_list", "search_players", "player_profile", "save_profile", "mod_clear_profile", "sync_game_time", "online_players", "community_feed",
+    "groups_list", "group_create", "group_add", "group_rename", "group_leave", "group_send", "group_feed", "dm_feed", "send_invite", "inbox",
+    "set_activity", "game_achs", "game_ach_save", "game_ach_delete", "game_ach_unlock", "ach_rarity", "shop_state",
+    "pass_tick", "pass_state", "pass_buy", "pass_claim", "mission_claim", "season_save",
+    "report_player", "report_resolve", "mod_queue", "admin_overview", "players_admin",
 ];
 #[tauri::command]
 async fn social(app: AppHandle, state: State<'_, AppState>, name: String, args: serde_json::Value) -> Res<serde_json::Value> {
@@ -1291,6 +1315,7 @@ fn main() {
             delete_announcement,
             edit_announcement,
             change_username,
+            my_profile,
             online_list_admin,
             friend_request,
             friend_respond,
@@ -1312,6 +1337,7 @@ fn main() {
             quit_app,
             social,
             publish_avatar,
+            games::save_link_script,
             admin_grant_coins,
             open_discord,
             check_update

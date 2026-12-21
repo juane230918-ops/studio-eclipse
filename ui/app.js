@@ -29,7 +29,11 @@ const fmtBytes = (b) => {
   if (b >= 1048576) return (b / 1048576).toFixed(1) + ' MB';
   return (b / 1024).toFixed(0) + ' KB';
 };
-const errMsg = (e) => (e == null ? 'Error.' : typeof e === 'string' ? e : e.message || 'Error.');
+const NO_SQL = 'Falta activar esta parte en la base de datos (el SQL de la última versión).';
+const errMsg = (e) => {
+  const m = e == null ? 'Error.' : typeof e === 'string' ? e : e.message || 'Error.';
+  return /could not find the function/i.test(m) ? tr(NO_SQL) : m;
+};
 function setStatus(el, kind, text) { el.className = 'status' + (el.classList.contains('inline') ? ' inline' : '') + (kind ? ' ' + kind : ''); el.querySelector('.text').textContent = text; }
 
 // Notificación flotante (toast). kind: '' | 'ok' | 'err'
@@ -44,10 +48,65 @@ function toast(text, kind = '') {
   setTimeout(() => { t.classList.remove('in'); setTimeout(() => t.remove(), 300); }, 3600);
 }
 
+let myAvatar = ''; // mi foto en este equipo
+// ---------- Iconos (trazo, 24×24) ----------
+const ICONS = {
+  download: '<path d="M12 4v11M7.5 11 12 15.5 16.5 11M5 20h14"/>', pad: '<path d="M7 8h10a5 5 0 0 1 4.8 6.3c-.6 2.3-3.2 2.9-4.6 1L15.500 13h-7l-1.700 2.300c-1.400 1.900-4 1.300-4.600-1A5 5 0 0 1 7 8z"/><path d="M8 10v2.500M6.700 11.200h2.600M16 10.500h.01M17.500 12h.01"/>',
+  clock: '<circle cx="12" cy="12" r="8"/><path d="M12 7.500V12l3 2"/>', trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0zM8 5.500H4.500c0 3 1.300 4.500 3.700 4.700M16 5.500h3.500c0 3-1.300 4.500-3.700 4.700M12 13v4M8.500 20h7M10 17h4"/>',
+  crown: '<path d="M4 8l4 4 4-7 4 7 4-4-1.500 10h-13z"/>', flame: '<path d="M12 3c.5 3.500 5 5.500 5 10.500a5 5 0 0 1-10 0c0-2 1-3 1.800-4 .5 1.500 1.200 2 2 2C10.300 8.500 10.500 5.500 12 3z"/>',
+  star: '<path d="M12 4l2.400 5.100 5.600.700-4.100 3.800 1.100 5.500-5-2.800-5 2.800 1.100-5.500L4 9.800l5.600-.7z"/>', users: '<circle cx="9" cy="8.500" r="3"/><path d="M3.500 19c0-3.200 2.400-5 5.500-5s5.500 1.800 5.500 5M15.500 5.800a3 3 0 0 1 0 5.500M17 14.300c2.200.5 3.500 2.200 3.500 4.700"/>',
+  heart: '<path d="M12 19.500S4.500 15 4.500 9.700A3.900 3.900 0 0 1 12 8a3.900 3.900 0 0 1 7.500 1.700c0 5.300-7.500 9.800-7.500 9.800z"/>', chat: '<path d="M4 5h16v11H11l-4.500 3.500V16H4z"/>', flag: '<path d="M6 21V4M6 5h11l-2.500 3.500L17 12H6"/>',
+  eye: '<path d="M3 12s3.500-6 9-6 9 6 9 6-3.500 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.500"/>', image: '<rect x="4" y="5" width="16" height="14" rx="1.500"/><circle cx="9" cy="10" r="1.500"/><path d="M4.500 17l5-4 3.500 2.500L16 12l4 4"/>',
+  pen: '<path d="M5 19l1-4L16 5l3 3L9 18z"/>', gem: '<path d="M7 5h10l4 5-9 10L3 10zM3 10h18M9.500 10 12 20l2.500-10L12 5z"/>', medal: '<path d="M8 3l4 7 4-7"/><circle cx="12" cy="15" r="5"/><path d="M12 12.800v4.400"/>',
+  lock: '<rect x="6" y="11" width="12" height="9" rx="1.500"/><path d="M8.500 11V8a3.500 3.500 0 0 1 7 0v3"/>', check: '<path d="M5 12.500l4.500 4.500L19 7.500"/>', news: '<path d="M4 5h12v14H6a2 2 0 0 1-2-2zM16 9h4v8a2 2 0 0 1-4 0M7 9h6M7 12.500h6"/>', plus: '<path d="M12 5v14M5 12h14"/>',
+};
+const ico = (n) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ICONS.star}</svg>`;
+
+// ---------- Ventanas propias (en lugar de las del sistema) ----------
+let sheetBack = null;
+/** Ventana con título, contenido y botones. `on(accion, boton)` recibe los [data-s] pulsados. */
+function sheet({ title, body, foot = '', cls = '' }, on) {
+  const el = $('sheet');
+  if (el.classList.contains('hidden')) sheetBack = document.activeElement;
+  el.innerHTML = `<div class="modal-box ${cls}" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="modal-head"><h3>${esc(title)}</h3><button class="un-close" data-x aria-label="${tr('Cerrar')}">×</button></div><div class="modal-body">${body}</div>${foot ? `<div class="modal-foot">${foot}</div>` : ''}</div>`;
+  el.classList.remove('hidden');
+  el.onclick = (e) => {
+    if (e.target === el || e.target.closest('[data-x]')) return closeSheet();
+    const b = e.target.closest('[data-s]'); if (b && !b.disabled && on) on(b.dataset.s, b);
+  };
+  const first = el.querySelector('.modal-body input, .modal-body textarea') || el.querySelector('.modal-foot .btn:not(:disabled)');
+  if (first) first.focus();
+}
+function closeSheet() { $('sheet').classList.add('hidden'); if (sheetBack && sheetBack.isConnected) sheetBack.focus(); }
+/** Pregunta de sí o no. Devuelve una promesa. */
+function ask(text, { ok, danger = false } = {}) {
+  const el = $('ask'), was = document.activeElement;
+  if (el._done) el._done(false);
+  $('askText').textContent = text; $('askOk').textContent = ok || tr('Aceptar'); $('askOk').className = 'btn ' + (danger ? 'red' : 'gold');
+  el.classList.remove('hidden'); $('askOk').focus();
+  return new Promise((r) => { el._done = (v) => { el._done = null; el.classList.add('hidden'); if (was && was.isConnected) was.focus(); r(v); }; });
+}
+$('askOk').addEventListener('click', () => $('ask')._done(true));
+$('askNo').addEventListener('click', () => $('ask')._done(false));
+$('ask').addEventListener('click', (e) => { if (e.target === $('ask')) $('ask')._done(false); });
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if ($('ask')._done) $('ask')._done(false); else if (!$('sheet').classList.contains('hidden')) closeSheet();
+});
+
 // ======================= IDIOMA (i18n) =======================
 // El idioma de autor es español. Aquí solo traducimos a inglés cuando hace falta.
 let lang = (localStorage.getItem('lang') === 'en') ? 'en' : 'es';
 const EN = {
+  // v1.3.0
+  'Foto de perfil': 'Profile photo', 'Ver como lo ven los demás': 'View as others see it', '{u} te invita a jugar': '{u} invites you to play',
+  'Descarga <code>studio_link.gd</code> y cópialo en la carpeta de tu proyecto de Godot 4.': 'Download <code>studio_link.gd</code> and copy it into your Godot 4 project folder.',
+  'En Godot: <b>Proyecto → Configuración del proyecto → Globales → Autoload</b>. Añádelo con el nombre <code>Studio</code>.': 'In Godot: <b>Project → Project Settings → Globals → Autoload</b>. Add it with the name <code>Studio</code>.',
+  'Usa estas líneas donde quieras dar un logro o contar qué hace el jugador:': 'Use these lines wherever you want to grant an achievement or show what the player is doing:',
+  'Falta activar esta parte en la base de datos (el SQL de la última versión).': 'This part is not enabled in the database yet (run the latest SQL).',
+  'Aceptar': 'OK', 'Volver': 'Back', 'Ir a la biblioteca': 'Go to the library',
+  'Perfil': 'Profile', 'Inventario': 'Inventory', 'Cuenta': 'Account', 'Privacidad': 'Privacy', 'Apariencia y sonido': 'Appearance and sound', 'Acerca de': 'About', 'Tu perfil': 'Your profile', 'Tu cuenta': 'Your account', 'Salir': 'Quit',
+  'Acceso de administrador': 'Administrator access', 'Entrar con la contraseña de administrador.': 'Sign in with the administrator password.', 'Abrir': 'Open', 'Versión del launcher': 'Launcher version', 'Se actualiza solo al abrirlo.': 'It updates itself on launch.', 'Correo': 'Email', 'Solo lo ves tú.': 'Only you can see it.', 'Mis datos de juego': 'My play stats', 'Ver mi perfil': 'View my profile',
   // v1.0.9: salir, monedas de prueba
   'Salir del launcher': 'Quit launcher',
   '¿Salir de STUDIO ECLIPSE?': 'Quit STUDIO ECLIPSE?',
@@ -285,11 +344,9 @@ function relocalizeDynamic() {
     if (comTab === 'chat') loadChat();
     else loadOnlineList();
   }
-  if (v === 'admin' && !$('adminTools').classList.contains('hidden')) {
-    if (isOwner()) loadTeam();
-    if (isOwner() || perms.can_stats) loadPlayerStats();
-  }
-  renderCoins(); renderAchievements(); renderShop(); renderBell(); renderFriends(); renderChatTabs(); renderPlayer(); scene.update();
+  if (v === 'admin') enterAdmin(secs.admin);
+  if (v === 'achievements') loadAchievements();
+  renderEconomy(); renderMeCard(); renderBell(); renderFriends(); renderChatTabs(); renderPlayer(); scene.update();
 }
 document.querySelectorAll('.lang-switch .lang-opt').forEach((b) => b.addEventListener('click', () => setLang(b.dataset.lang)));
 
@@ -344,11 +401,11 @@ $('authForm').addEventListener('submit', async (e) => {
 });
 
 $('btnLogout').addEventListener('click', async () => {
-  if (!confirm(tr('¿Seguro que quieres cerrar sesión?'))) return;
+  if (!await ask(tr('¿Seguro que quieres cerrar sesión?'), { ok: tr('Cerrar sesión'), danger: true })) return;
   stopPresence();
   await invoke('logout');
   me = null; resetGames(); hasAvatar = false; isAdminAccount = false;
-  progress = { coins: 0, name_color: null, avatar_frame: null, achievements: [], cosmetics: [] };
+  progress = { coins: 0, achievements: [], cosmetics: [] }; pass = null; gameAchs = []; hist = []; here = null;
   stopSocial(); closeBell();
   $('bellBtn').classList.add('hidden');
   $('shell').classList.add('hidden');
@@ -362,6 +419,7 @@ function enterShell() {
   $('shell').classList.remove('hidden');
   $('pName').textContent = me;
   applyAvatar(null); // letra por defecto hasta cargar la foto
+  hist = []; here = null;
   switchView('library');
   loadGames();
   loadAvatar();
@@ -369,7 +427,7 @@ function enterShell() {
   startSocial();
   refreshAdminStatus().then(() => { if (isOwner()) refreshGames('admin'); }).then(loadAnnouncements).then(loadNotifications);
   $('bellBtn').classList.remove('hidden');
-  loadProgress();
+  loadProgress(); loadPass(); loadStats(); flushAchs();
   syncTray();
   maybeWelcome();
 }
@@ -377,21 +435,19 @@ async function refreshAdminStatus() {
   try { isAdminAccount = await invoke('admin_status'); } catch { isAdminAccount = false; }
   try { perms = await invoke('my_permissions'); } catch { perms = { owner: isAdminAccount, can_stats: false, can_news: false, can_moderate: false }; }
   if (isAdminAccount) perms.owner = true;
+  $('navAdmin').classList.toggle('hidden', !isStaff());
 }
 function isOwner() { return isAdminAccount || perms.owner; }
 
 // ---------- Foto de perfil ----------
 function applyAvatar(dataUrl) {
-  hasAvatar = !!dataUrl;
+  hasAvatar = !!dataUrl; myAvatar = dataUrl || '';
   const letter = (me || 'E').charAt(0).toUpperCase();
-  [['avatar'], ['profAvatar']].forEach(([id]) => {
-    const el = $(id);
-    if (!el) return;
-    if (dataUrl) { el.style.backgroundImage = `url("${dataUrl}")`; el.classList.add('has-img'); el.textContent = ''; }
-    else { el.style.backgroundImage = ''; el.classList.remove('has-img'); el.textContent = letter; }
-  });
+  const el = $('avatar');
+  el.style.backgroundImage = dataUrl ? `url("${dataUrl}")` : ''; el.classList.toggle('has-img', !!dataUrl); el.textContent = dataUrl ? '' : letter;
   const rm = $('btnAvatarRemove');
   if (rm) rm.classList.toggle('hidden', !dataUrl);
+  renderMeCard();
 }
 async function loadAvatar() {
   try { applyAvatar(await invoke('get_avatar')); } catch { /* ignore */ }
@@ -424,75 +480,58 @@ function stopPresence() {
 }
 
 document.querySelectorAll('.nav-item').forEach((n) => n.addEventListener('click', () => switchView(n.dataset.view)));
-$('profileBtn').addEventListener('click', () => openPlayer(me));
-function switchView(view) {
-  const nav = view === 'game' ? 'library' : view; // la ficha cuelga de la Biblioteca
-  document.querySelectorAll('.nav-item').forEach((n) => n.classList.toggle('on', n.dataset.view === nav));
-  document.querySelectorAll('.content .view').forEach((v) => v.classList.toggle('hidden', v.dataset.view !== view));
+$('profileBtn').addEventListener('click', () => switchView('profile'));
+$('homeBtn').addEventListener('click', () => switchView('library'));
+
+// ---------- Navegación con historial ----------
+let hist = [];        // pantallas anteriores, para "Volver"
+let here = null;      // pantalla actual: { view, sec, cur, who }
+let navWho = '';      // jugador que se va a abrir
+let goingBack = false;
+const secs = {};      // última sección abierta de cada pantalla
+const NAV_OF = { game: 'library', player: '', profile: '' };
+/** Marca la sección visible de una pantalla con menú interno. */
+function showSec(view, sec) {
+  const v = document.querySelector(`.view[data-view="${view}"]`), tabs = [...v.querySelectorAll('[data-sec]')];
+  if (!tabs.length) return '';
+  if (!tabs.some((t) => t.dataset.sec === sec)) sec = tabs[0].dataset.sec;
+  tabs.forEach((t) => t.classList.toggle('on', t.dataset.sec === sec));
+  v.querySelectorAll('[data-secpane]').forEach((p) => p.classList.toggle('hidden', p.dataset.secpane !== sec));
+  secs[view] = sec; if (here && here.view === view) here.sec = sec;
+  return sec;
+}
+document.querySelectorAll('.view [data-sec]').forEach((b) => b.addEventListener('click', () => switchView(b.closest('.view').dataset.view, b.dataset.sec)));
+function switchView(view, sec) {
+  const from = here, entering = !here || here.view !== view;
+  here = { view, sec: '', cur: view === 'game' ? cur : '', who: view === 'player' ? navWho : '' };
+  document.querySelectorAll('.nav-item').forEach((n) => n.classList.toggle('on', n.dataset.view === (NAV_OF[view] ?? view)));
+  if (entering) document.querySelectorAll('.content .view').forEach((v) => v.classList.toggle('hidden', v.dataset.view !== view));
+  if (view === 'admin') enterAdmin(sec || (entering ? '' : secs.admin)); else showSec(view, sec);
   if (view === 'news') { $('newsBadge').classList.add('hidden'); loadAnnouncements().then(markNewsSeen); }
   if (view !== 'community') stopComTimer();
   if (view !== 'player') scene.game(view === 'game' ? gameOf(cur) : view === 'library' ? featured() : null);
-  if (view === 'profile') { loadProfile(); fillMyProfile(); loadProgress(); }
-  if (view === 'settings') loadSettings();
+  if (view === 'profile' && entering) { loadProfile(); fillMyProfile(); loadProgress(); }
+  if (view === 'settings' && entering) loadSettings();
   if (view === 'community') enterCommunity();
-  if (view === 'admin') enterAdmin();
-  if (view === 'shop') loadProgress();
+  if (view === 'shop' && entering) loadShop();
+  if (view === 'achievements') { loadStats(); loadPass(); loadAchievements(); }
   if (view === 'library' || view === 'game') renderAll();
-  if (view === 'feedback' || view === 'admin') fillGameSelects();
+  if (view === 'feedback') fillGameSelects();
   document.querySelector('.content').scrollTop = 0;
+  const same = from && ['view', 'sec', 'cur', 'who'].every((k) => from[k] === here[k]);
+  if (from && !same && !goingBack) { hist.push(from); if (hist.length > 40) hist.shift(); }
+  $('btnBack').classList.toggle('off', !hist.length);
 }
-// Al abrir Administración: el owner y los desarrolladores con permiso entran sin contraseña.
-function enterAdmin() {
-  const owner = isOwner();
-  const canStats = owner || perms.can_stats;
-  // Quien no tenga ningún permiso ve la pantalla de contraseña (compatibilidad).
-  if (!owner && !canStats && !perms.can_news && !perms.can_moderate) return;
-  $('adminGate').classList.add('hidden');
-  $('adminTools').classList.remove('hidden');
-  // Mostrar u ocultar cada tarjeta según el permiso
-  show('cardPublish', owner);
-  show('cardHowto', owner);
-  show('cardTeam', owner);
-  show('cardCoins', owner);
-  show('cardUsers', canStats);
-  show('cardPlayerStats', canStats);
-  if (owner) { if (!$('newsRows').children.length) addNewsRow(); updateSignLock(); loadTeam(); }
-  if (canStats) loadPlayerStats();
+function goBack() {
+  const h = hist.pop(); if (!h) return;
+  goingBack = true;
+  if (h.view === 'player') openPlayer(h.who); else if (h.view === 'game') openGame(h.cur); else switchView(h.view, h.sec);
+  goingBack = false;
 }
-function show(id, on) { const el = $(id); if (el) el.classList.toggle('hidden', !on); }
+$('btnBack').addEventListener('click', goBack);
+document.addEventListener('keydown', (e) => { if (e.altKey && e.key === 'ArrowLeft') { e.preventDefault(); goBack(); } });
+document.addEventListener('mouseup', (e) => { if (e.button === 3) { e.preventDefault(); goBack(); } }); // botón lateral del ratón
 
-// ---------- Equipo (roles) ----------
-async function loadTeam() {
-  const box = $('teamList');
-  try {
-    const rows = await invoke('team_list');
-    if (!rows || !rows.length) { box.innerHTML = `<span class="muted">${tr('Aún no has dado permisos a nadie.')}</span>`; return; }
-    box.innerHTML = rows.map((r) => {
-      const tags = [r.can_stats && tr('Estadísticas'), r.can_news && tr('Noticias'), r.can_moderate && tr('Moderar')].filter(Boolean).join(' · ') || tr('sin permisos');
-      return `<div class="team-row"><span class="team-name">${esc(r.username)}</span><span class="team-tags">${tags}</span>
-        <button class="link danger" data-user="${esc(r.username)}">${tr('Quitar')}</button></div>`;
-    }).join('');
-  } catch (err) { box.innerHTML = `<span class="muted">${esc(errMsg(err))}</span>`; }
-}
-$('btnTeamAdd').addEventListener('click', async () => {
-  const u = $('teamUser').value.trim();
-  if (!u) return setStatus($('teamStatus'), 'err', tr('Escribe un nombre de usuario.'));
-  setStatus($('teamStatus'), 'busy', tr('Guardando…'));
-  try {
-    const r = await invoke('set_role', { username: u, stats: $('teamStats').checked, news: $('teamNews').checked, moderate: $('teamMod').checked });
-    if (typeof r === 'string' && r !== 'ok') { setStatus($('teamStatus'), 'err', r); return; }
-    setStatus($('teamStatus'), 'ok', trf('Permisos dados a {u}.', { u }));
-    $('teamUser').value = '';
-    loadTeam();
-  } catch (err) { setStatus($('teamStatus'), 'err', errMsg(err)); }
-});
-$('teamList').addEventListener('click', async (e) => {
-  const btn = e.target.closest('button[data-user]');
-  if (!btn) return;
-  if (!confirm(trf('¿Quitar los permisos de {u}?', { u: btn.dataset.user }))) return;
-  try { await invoke('remove_role', { username: btn.dataset.user }); loadTeam(); }
-  catch (err) { setStatus($('teamStatus'), 'err', errMsg(err)); }
-});
 // Muestra el aviso/campo para desbloquear la firma (solo hace falta al PUBLICAR).
 function updateSignLock() {
   const el = $('signLock');
@@ -593,7 +632,7 @@ $('newsList').addEventListener('click', async (e) => {
     return;
   }
   if (del) {
-    if (!confirm(tr('¿Borrar esta noticia?'))) return;
+    if (!await ask(tr('¿Borrar esta noticia?'), { danger: true })) return;
     try { await invoke('delete_announcement', { id: Number(del.dataset.ann) }); loadAnnouncements(); }
     catch (err) { toast(errMsg(err), 'err'); }
   }
@@ -607,13 +646,10 @@ async function adminLogin() {
   try {
     await invoke('admin_unlock', { password: $('admPw').value });
     $('admPw').value = '';
-    $('adminGate').classList.add('hidden');
-    $('adminTools').classList.remove('hidden');
     adminUnlocked = true;
-    signingUnlocked = true; updateSignLock();
-    if (!$('newsRows').children.length) addNewsRow();
-    fillGameSelects();
-    loadPlayerStats();
+    signingUnlocked = true;
+    setStatus($('admGateStatus'), '', '');
+    enterAdmin();
   } catch (err) { setStatus($('admGateStatus'), 'err', errMsg(err)); }
 }
 $('btnAdmLock').addEventListener('click', async () => {
@@ -626,8 +662,7 @@ $('btnAdmLock').addEventListener('click', async () => {
     return;
   }
   adminUnlocked = false;
-  $('adminTools').classList.add('hidden');
-  $('adminGate').classList.remove('hidden');
+  enterAdmin();
   setStatus($('admGateStatus'), '', '');
 });
 // Desbloquear la firma (meter la contraseña) solo cuando se va a publicar.
@@ -642,8 +677,6 @@ $('btnSignUnlock').addEventListener('click', async () => {
 });
 $('signPw').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btnSignUnlock').click(); });
 
-// ---------- Estadísticas de jugadores (admin) ----------
-let adminUnlocked = false;
 function fmtPlaytime(secs) {
   secs = secs || 0;
   return secs < 3600 ? (Math.round(secs / 60) + ' min') : ((secs / 3600).toFixed(1) + ' h');
@@ -653,20 +686,6 @@ function fmtDate(s) {
   const d = new Date(s);
   return isNaN(d.getTime()) ? '—' : d.toLocaleDateString(dLocale(), { day: 'numeric', month: 'short', year: 'numeric' });
 }
-async function loadPlayerStats() {
-  const box = $('playerStats');
-  box.innerHTML = `<span class="muted">${tr('Cargando…')}</span>`;
-  try {
-    const rows = await invoke('admin_all_stats');
-    if (!rows || !rows.length) { box.innerHTML = `<span class="muted">${tr('Todavía no hay partidas registradas.')}</span>`; return; }
-    box.innerHTML = `<table class="pstats-table">
-      <thead><tr><th>${tr('Jugador')}</th><th>${tr('Horas')}</th><th>${tr('Veces')}</th><th>${tr('Última vez')}</th></tr></thead>
-      <tbody>${rows.map((r) => `<tr><td>${esc(r.name)}</td><td>${fmtPlaytime(r.total_seconds)}</td><td>${r.times_played || 0}</td><td>${fmtDate(r.last_played)}</td></tr>`).join('')}</tbody>
-    </table>`;
-  } catch (err) { box.innerHTML = `<span class="muted">${esc(errMsg(err))}</span>`; }
-}
-$('btnPlayerStats').addEventListener('click', loadPlayerStats);
-
 // ===================== COMUNIDAD: pestañas, amigos y chats =====================
 let comTimer = null;    // refresco de la pestaña activa (chat/dm)
 let comTab = 'online';
@@ -693,7 +712,7 @@ async function sendChat() {
 $('chatBox').addEventListener('click', async (e) => {
   const del = e.target.closest('button[data-delmsg]'); const ban = e.target.closest('button[data-ban]');
   if (del) { try { await invoke('community_delete', { id: Number(del.dataset.delmsg) }); loadChat(); } catch (err) { toast(errMsg(err), 'err'); } }
-  if (ban) { if (!confirm(trf('¿Silenciar a {u} 10 minutos?', { u: ban.dataset.ban }))) return; try { await invoke('chat_ban', { username: ban.dataset.ban, minutes: 10 }); toast(tr('Usuario silenciado 10 min'), 'ok'); } catch (err) { toast(errMsg(err), 'err'); } }
+  if (ban) { if (!await ask(trf('¿Silenciar a {u} 10 minutos?', { u: ban.dataset.ban }), { danger: true })) return; try { await invoke('chat_ban', { username: ban.dataset.ban, minutes: 10 }); toast(tr('Usuario silenciado 10 min'), 'ok'); } catch (err) { toast(errMsg(err), 'err'); } }
 });
 
 async function pickPath(opts) {
@@ -816,8 +835,6 @@ async function loadProfile() {
   try {
     const p = await invoke('get_profile');
     const name = p.username || me || '—';
-    $('profName').textContent = name;
-    if (!hasAvatar) $('profAvatar').textContent = name.charAt(0).toUpperCase();
     $('profMail').textContent = p.email || tr('(sesión no recordada en este equipo)');
     if (p.created_at) {
       const d = new Date(p.created_at);
@@ -836,7 +853,8 @@ $('btnChangeUser').addEventListener('click', async () => {
     const nn = await invoke('change_username', { newUsername: n });
     me = nn;
     $('unNew').value = '';
-    $('profName').textContent = nn;
+    if (mine) mine.username = nn;
+    renderMeCard();
     $('pName').textContent = nn;
     if (!hasAvatar) applyAvatar(null);
     setStatus($('unStatus'), 'ok', tr('Nombre actualizado.'));
@@ -849,20 +867,12 @@ $('btnChangeUser').addEventListener('click', async () => {
 async function loadStats() {
   try {
     const s = await invoke('get_stats');
-    const secs = s.total_seconds || 0;
-    $('stHours').textContent = secs < 3600 ? (Math.round(secs / 60) + ' min') : ((secs / 3600).toFixed(1) + ' h');
-    $('stTimes').textContent = s.times_played || 0;
-    if (s.last_played) {
-      const d = new Date(s.last_played);
-      $('stLast').textContent = isNaN(d.getTime()) ? '—' : d.toLocaleDateString(dLocale(), { day: 'numeric', month: 'short', year: 'numeric' });
-    } else $('stLast').textContent = tr('Nunca');
-    // Logros por tiempo de juego / partidas (el servidor ignora los ya desbloqueados).
-    if (secs >= 3600) award('ach_play1h');
-    if (secs >= 18000) award('ach_play5h');
-    if ((s.times_played || 0) >= 10) award('ach_times10');
-  } catch {
-    $('stHours').textContent = '—'; $('stTimes').textContent = '—'; $('stLast').textContent = '—';
-  }
+    myStats = { total_seconds: s.total_seconds || 0, times_played: s.times_played || 0 };
+    $('stHours').textContent = fmtPlaytime(myStats.total_seconds);
+    $('stTimes').textContent = myStats.times_played;
+    $('stLast').textContent = fmtDate(s.last_played);
+    renderAchievements(); checkAchs();
+  } catch { ['stHours', 'stTimes', 'stLast'].forEach((id) => { $(id).textContent = '—'; }); }
 }
 
 $('btnAvatar').addEventListener('click', async () => {
@@ -898,6 +908,8 @@ async function loadSettings() {
   $('setFx').checked = localStorage.getItem('fx') !== '0';
   $('setSound').checked = soundOn();
   $('setTray').checked = localStorage.getItem('trayOnClose') !== '0';
+  $('abVersion').textContent = appVersion ? 'v' + appVersion : '—';
+  $('abAdmin').classList.toggle('hidden', isStaff());
   loadStorage();
 }
 $('setPublic').addEventListener('change', () => {
@@ -913,33 +925,6 @@ $('setAutostart').addEventListener('change', async () => {
   try { await invoke('autostart_set', { on }); toast(on ? tr('Se abrirá con Windows') : tr('Inicio automático desactivado'), 'ok'); }
   catch (err) { $('setAutostart').checked = !on; toast(errMsg(err), 'err'); }
 });
-// ======================= ADMIN: recuento de usuarios =======================
-$('btnUserCount').addEventListener('click', async () => {
-  setStatus($('countStatus'), 'busy', tr('Consultando…'));
-  try {
-    const n = await invoke('admin_user_count');
-    $('userCount').textContent = n;
-    setStatus($('countStatus'), '', '');
-  } catch (err) {
-    if (err && err.code === 'COUNT_UNAVAILABLE') setStatus($('countStatus'), 'err', tr('Aún no está activado el contador (hace falta pegar 1 línea en Supabase).'));
-    else setStatus($('countStatus'), 'err', errMsg(err));
-  }
-});
-
-// Monedas de prueba (solo owner; el servidor lo vuelve a comprobar)
-$('btnGrantCoins').addEventListener('click', async () => {
-  const amount = Number($('gcAmount').value);
-  if (!Number.isInteger(amount) || !amount || Math.abs(amount) > 100000) return setStatus($('gcStatus'), 'err', tr('Escribe una cantidad entre -100000 y 100000.'));
-  $('btnGrantCoins').disabled = true;
-  setStatus($('gcStatus'), 'busy', tr('Enviando…'));
-  try {
-    const r = await invoke('admin_grant_coins', { username: $('gcUser').value.trim(), amount });
-    if (r && r.ok) { setStatus($('gcStatus'), 'ok', trf('Hecho. Saldo actual: {n} monedas.', { n: r.coins })); loadProgress(); }
-    else setStatus($('gcStatus'), 'err', tr('No existe ese usuario.'));
-  } catch (err) { setStatus($('gcStatus'), 'err', errMsg(err)); }
-  $('btnGrantCoins').disabled = false;
-});
-
 // ======================= ARRANQUE =======================
 async function boot() {
   if (!T) return;
@@ -952,7 +937,7 @@ async function boot() {
     try { open = await invoke('games_running'); } catch { /* sin dato: pregunta normal */ }
     const msg = open.length ? trf('{g} está abierto. Si sales ahora, el tiempo de esta partida no se guardará en tus estadísticas. ¿Salir igualmente?', { g: gameTitle(open[0]) })
       : (busy || installing) ? tr('Hay una operación en curso. ¿Salir igualmente?') : tr('¿Salir de STUDIO ECLIPSE?');
-    if (confirm(msg)) invoke('quit_app');
+    if (await ask(msg, { ok: tr('Salir') })) invoke('quit_app');
   });
   document.addEventListener('contextmenu', (e) => { if (!e.target.matches('input, textarea')) e.preventDefault(); });
 
@@ -984,189 +969,6 @@ async function boot() {
   // Auto-actualización del launcher: si hay versión nueva, se instala y reinicia solo.
   invoke('check_update').catch(() => {});
 }
-// ======================= PROGRESO: LOGROS, MONEDAS, TIENDA =======================
-let progress = { coins: 0, name_color: null, avatar_frame: null, achievements: [], cosmetics: [] };
-
-// Catálogo de logros (los textos se traducen; las monedas las decide el servidor).
-const ACHS = [
-  { code: 'ach_install',   icon: '📥', coins: 50 },
-  { code: 'ach_firstplay', icon: '🎮', coins: 50 },
-  { code: 'ach_play1h',    icon: '⏱️', coins: 100 },
-  { code: 'ach_play5h',    icon: '🏆', coins: 250 },
-  { code: 'ach_times10',   icon: '🔥', coins: 150 },
-  { code: 'ach_friend',    icon: '🤝', coins: 50 },
-  { code: 'ach_chat',      icon: '💬', coins: 30 },
-  { code: 'ach_public',    icon: '👤', coins: 20 },
-  { code: 'ach_avatar',    icon: '🖼️', coins: 40 },
-  { code: 'ach_name',      icon: '✏️', coins: 30 },
-];
-const ACH_TEXT = {
-  ach_install:   { t: 'Bienvenido', d: 'Instala ECLIPSE' },
-  ach_firstplay: { t: 'Primer paso', d: 'Juega por primera vez' },
-  ach_play1h:    { t: 'Explorador', d: 'Juega 1 hora en total' },
-  ach_play5h:    { t: 'Veterano', d: 'Juega 5 horas en total' },
-  ach_times10:   { t: 'Constante', d: 'Juega 10 partidas' },
-  ach_friend:    { t: 'Social', d: 'Añade tu primer amigo' },
-  ach_chat:      { t: 'Saludo', d: 'Escribe en el chat global' },
-  ach_public:    { t: 'Cara visible', d: 'Activa tu perfil público' },
-  ach_avatar:    { t: 'Tu rostro', d: 'Pon una foto de perfil' },
-  ach_name:      { t: 'Identidad', d: 'Cambia tu nombre de usuario' },
-};
-// Catálogo de cosméticos (precio y valor coinciden con cosmetic_defs en Supabase).
-const COSMETICS = {
-  nc_gold:    { kind: 'name_color', price: 200, value: '#e8c879' },
-  nc_crimson: { kind: 'name_color', price: 200, value: '#e24b4b' },
-  nc_azure:   { kind: 'name_color', price: 200, value: '#4ba3e2' },
-  nc_emerald: { kind: 'name_color', price: 250, value: '#49c57e' },
-  nc_violet:  { kind: 'name_color', price: 250, value: '#a06cf0' },
-  nc_rainbow: { kind: 'name_color', price: 800, value: 'rainbow' },
-  af_gold:    { kind: 'avatar_frame', price: 300, value: 'gold' },
-  af_glow:    { kind: 'avatar_frame', price: 400, value: 'glow' },
-  af_flames:  { kind: 'avatar_frame', price: 700, value: 'flames' },
-  af_aurora:  { kind: 'avatar_frame', price: 900, value: 'aurora' },
-};
-const COSMETIC_TEXT = {
-  nc_gold: 'Dorado', nc_crimson: 'Carmesí', nc_azure: 'Azul', nc_emerald: 'Esmeralda', nc_violet: 'Violeta', nc_rainbow: 'Arcoíris',
-  af_gold: 'Aro dorado', af_glow: 'Resplandor', af_flames: 'Llamas', af_aurora: 'Aurora',
-};
-
-// Span con color de nombre: hex -> estilo; token (rainbow…) -> clase nc-<token>.
-function colorSpan(cls, text, color) {
-  let extra = '', style = '';
-  if (color) {
-    if (String(color).charAt(0) === '#') style = ` style="color:${esc(color)}"`;
-    else extra = ' nc-' + String(color).replace(/[^a-z0-9]/gi, '');
-  }
-  return `<span class="${cls}${extra}"${style}>${esc(text)}</span>`;
-}
-
-async function loadProgress() {
-  if (!invoke) return;
-  try {
-    const p = await invoke('my_progress');
-    progress = {
-      coins: p.coins || 0,
-      name_color: p.name_color || null,
-      avatar_frame: p.avatar_frame || null,
-      achievements: Array.isArray(p.achievements) ? p.achievements : [],
-      cosmetics: Array.isArray(p.cosmetics) ? p.cosmetics : [],
-    };
-  } catch { /* sin "recordar sesión" no hay JWT: progreso en blanco */ }
-  applyCosmetics(); renderCoins(); renderAchievements(); renderShop();
-}
-
-// Desbloquea un logro (idempotente en el servidor). Avisa con un toast y suma monedas.
-async function award(code) {
-  if (!invoke) return;
-  if (progress.achievements && progress.achievements.includes(code)) return;
-  try {
-    const r = await invoke('award_achievement', { code });
-    if (r && r.granted) {
-      if (!progress.achievements) progress.achievements = [];
-      progress.achievements.push(code);
-      if (typeof r.coins === 'number') progress.coins = r.coins;
-      achPopup(code, r.awarded || 0);
-      renderCoins(); renderAchievements(); renderShop();
-    }
-  } catch { /* sin JWT: se ignora */ }
-}
-
-function renderCoins() {
-  const c = progress.coins || 0;
-  if ($('profCoins')) $('profCoins').textContent = c;
-  if ($('shopCoins')) $('shopCoins').textContent = c;
-}
-
-function renderAchievements() {
-  const box = $('achList'); if (!box) return;
-  const have = new Set(progress.achievements || []);
-  const got = ACHS.filter((a) => have.has(a.code)).length;
-  box.innerHTML = ACHS.map((a) => {
-    const unlocked = have.has(a.code);
-    const txt = ACH_TEXT[a.code] || { t: a.code, d: '' };
-    return `<div class="ach${unlocked ? ' on' : ''}">
-      <div class="ach-ico">${a.icon}</div>
-      <div class="ach-info"><div class="ach-t">${esc(tr(txt.t))}</div><div class="ach-d">${esc(tr(txt.d))}</div></div>
-      <div class="ach-reward">${unlocked ? '✓' : '+' + a.coins}</div>
-    </div>`;
-  }).join('') + `<div class="ach-count">${trf('{a}/{b} logros', { a: got, b: ACHS.length })}</div>`;
-}
-
-function renderShop() {
-  const colors = $('shopColors'); const frames = $('shopFrames');
-  if (!colors || !frames) return;
-  const owned = new Set(progress.cosmetics || []);
-  const item = (code) => {
-    const c = COSMETICS[code]; const name = tr(COSMETIC_TEXT[code] || code);
-    const isOwned = owned.has(code);
-    const equipped = (c.kind === 'name_color' ? progress.name_color : progress.avatar_frame) === code;
-    const preview = c.kind === 'name_color'
-      ? colorSpan('shop-name', 'ECLIPSE', c.value)
-      : `<span class="avatar sm frame-${c.value}">E</span>`;
-    let btn;
-    if (equipped) btn = `<button class="btn ghost sm" data-unequip="${c.kind}">${tr('Quitar')}</button>`;
-    else if (isOwned) btn = `<button class="btn gold sm" data-equip="${code}" data-kind="${c.kind}">${tr('Equipar')}</button>`;
-    else btn = `<button class="btn gold sm" data-buy="${code}">${tr('Comprar')} · ${c.price} ◉</button>`;
-    return `<div class="shop-item${equipped ? ' equipped' : ''}">
-      <div class="shop-preview">${preview}</div>
-      <div class="shop-name-lbl">${esc(name)}</div>
-      ${btn}
-    </div>`;
-  };
-  colors.innerHTML = Object.keys(COSMETICS).filter((k) => COSMETICS[k].kind === 'name_color').map(item).join('');
-  frames.innerHTML = Object.keys(COSMETICS).filter((k) => COSMETICS[k].kind === 'avatar_frame').map(item).join('');
-}
-
-async function onShopClick(e) {
-  const buy = e.target.closest('[data-buy]'), eq = e.target.closest('[data-equip]'), un = e.target.closest('[data-unequip]');
-  if (!buy && !eq && !un) return;
-  setStatus($('shopStatus'), '', '');
-  try {
-    if (buy) {
-      const r = await invoke('buy_cosmetic', { code: buy.dataset.buy });
-      if (r && r.ok) {
-        progress.coins = r.coins;
-        if (!progress.cosmetics) progress.cosmetics = [];
-        progress.cosmetics.push(buy.dataset.buy);
-        toast(tr('¡Comprado!'), 'ok'); renderCoins(); renderShop();
-      } else {
-        const reason = r && r.reason;
-        setStatus($('shopStatus'), 'err', reason === 'coins' ? tr('No tienes monedas suficientes.') : reason === 'owned' ? tr('Ya lo tienes.') : tr('No se pudo comprar.'));
-      }
-      return;
-    }
-    if (eq) {
-      const r = await invoke('equip_cosmetic', { kind: eq.dataset.kind, code: eq.dataset.equip });
-      if (r && r.ok) { if (eq.dataset.kind === 'name_color') progress.name_color = eq.dataset.equip; else progress.avatar_frame = eq.dataset.equip; applyCosmetics(); renderShop(); }
-      return;
-    }
-    if (un) {
-      const r = await invoke('equip_cosmetic', { kind: un.dataset.unequip, code: '' });
-      if (r && r.ok) { if (un.dataset.unequip === 'name_color') progress.name_color = null; else progress.avatar_frame = null; applyCosmetics(); renderShop(); }
-      return;
-    }
-  } catch (err) { setStatus($('shopStatus'), 'err', errMsg(err)); }
-}
-['shopColors', 'shopFrames'].forEach((id) => { const el = $(id); if (el) el.addEventListener('click', onShopClick); });
-
-// Aplica los cosméticos equipados a TU propia interfaz (nombre y avatar).
-const NC_CLASSES = ['nc-rainbow'];
-const FRAME_CLASSES = ['frame-gold', 'frame-glow', 'frame-flames', 'frame-aurora'];
-function applyCosmetics() {
-  const ncVal = progress.name_color ? (COSMETICS[progress.name_color] || {}).value : null;
-  ['pName', 'profName'].forEach((id) => {
-    const el = $(id); if (!el) return;
-    el.style.color = ''; NC_CLASSES.forEach((c) => el.classList.remove(c));
-    if (ncVal) { if (String(ncVal).charAt(0) === '#') el.style.color = ncVal; else el.classList.add('nc-' + ncVal); }
-  });
-  const frVal = progress.avatar_frame ? (COSMETICS[progress.avatar_frame] || {}).value : null;
-  ['avatar', 'profAvatar'].forEach((id) => {
-    const el = $(id); if (!el) return;
-    FRAME_CLASSES.forEach((c) => el.classList.remove(c));
-    if (frVal) el.classList.add('frame-' + frVal);
-  });
-}
-
 // ======================= CAMPANA DE AVISOS =======================
 let notif = { friendReqs: 0, dms: [], dmTotal: 0, news: 0 };
 // Amigos y mensajes se actualizan en social.js; aquí solo las noticias.
@@ -1191,9 +993,9 @@ function renderBell() {
   if (b) { if (total > 0) { b.textContent = total > 9 ? '9+' : total; b.classList.remove('hidden'); } else b.classList.add('hidden'); }
   const list = $('bellList'); if (!list) return;
   const rows = [];
-  if (notif.friendReqs > 0) rows.push(`<button class="bell-item" data-go="friends"><span class="bi-ico">🤝</span>${trf('{n} solicitud(es) de amistad', { n: notif.friendReqs })}</button>`);
-  (notif.dms || []).forEach((s) => rows.push(`<button class="bell-item" data-dm="${esc(s.id)}" data-dmname="${esc(s.username)}"><span class="bi-ico">✉️</span>${trf('{n} mensaje(s) de {u}', { n: s.n, u: s.username })}</button>`));
-  if (notif.news > 0) rows.push(`<button class="bell-item" data-go="news"><span class="bi-ico">📰</span>${trf('{n} noticia(s) nueva(s)', { n: notif.news })}</button>`);
+  if (notif.friendReqs > 0) rows.push(`<button class="bell-item" data-go="friends">${ico('users')}${trf('{n} solicitud(es) de amistad', { n: notif.friendReqs })}</button>`);
+  (notif.dms || []).forEach((s) => rows.push(`<button class="bell-item" data-dm="${esc(s.group ? 'g' + s.id : s.id)}" data-dmname="${esc(s.username)}">${ico(s.invite ? 'pad' : 'chat')}${s.invite ? trf('{u} te invita a jugar', { u: esc(s.username) }) : trf('{n} mensaje(s) de {u}', { n: s.n, u: esc(s.username) })}</button>`));
+  if (notif.news > 0) rows.push(`<button class="bell-item" data-go="news">${ico('news')}${trf('{n} noticia(s) nueva(s)', { n: notif.news })}</button>`);
   list.innerHTML = rows.join('') || `<div class="bell-empty">${tr('No tienes avisos.')}</div>`;
 }
 function closeBell() { const p = $('bellPanel'); if (p) p.classList.add('hidden'); }
@@ -1238,3 +1040,5 @@ $('setTray').addEventListener('change', () => {
 });
 
 // El arranque está al final de games.js, cuando ya se ha cargado todo.
+$('btnAbAdmin').addEventListener('click', () => switchView('admin'));
+$('btnSeeMe').addEventListener('click', () => openPlayer(me));

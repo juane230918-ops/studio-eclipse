@@ -163,10 +163,6 @@ function popup({ icon, title, text, cls = '', sound, go }) {
   setTimeout(close, 5500);
   if (sound) play(sound);
 }
-function achPopup(code, coins) {
-  const a = ACHS.find((x) => x.code === code) || { icon: '🏆' }, t = ACH_TEXT[code] || { t: code, d: '' };
-  popup({ icon: a.icon, title: trf('Logro desbloqueado: {a}', { a: tr(t.t) }), text: `${tr(t.d)} · +${coins} ${tr('monedas')}`, cls: 'ach-pop', sound: 'ach', go: () => openPlayer(me) });
-}
 
 $('setFx').addEventListener('change', () => { localStorage.setItem('fx', $('setFx').checked ? '1' : '0'); scene.update(); });
 $('setSound').addEventListener('change', () => { localStorage.setItem('sound', $('setSound').checked ? '1' : '0'); if ($('setSound').checked) play('friend'); });

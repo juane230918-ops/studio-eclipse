@@ -832,6 +832,41 @@ pub async fn play_times(app: AppHandle, state: State<'_, AppState>) -> Res<HashM
     Ok(edit_play(&base, &user, |u| u.games.clone()))
 }
 
+// ---------- Vínculo con el juego ----------
+// El juego (con studio_link.gd) escribe una línea JSON por aviso en un archivo que le indica el launcher.
+#[derive(Serialize, Clone, PartialEq, Debug)]
+#[serde(tag = "kind", content = "value", rename_all = "lowercase")]
+enum LinkEvent {
+    Achievement(String),
+    Activity(String),
+}
+/// Lee los avisos completos a partir de `from`; una línea a medio escribir se deja para la próxima vez.
+fn read_link(data: &[u8], from: &mut usize) -> Vec<LinkEvent> {
+    let Some(new) = data.get(*from..) else { return vec![] };
+    let Some(end) = new.iter().rposition(|b| *b == b'\n') else { return vec![] };
+    *from += end + 1;
+    new[..end]
+        .split(|b| *b == b'\n')
+        .filter(|l| l.len() <= 600)
+        .filter_map(|l| serde_json::from_slice::<serde_json::Value>(l).ok())
+        .filter_map(|v| {
+            let text = |k: &str| v.get(k).and_then(|x| x.as_str()).map(|x| x.chars().take(60).collect::<String>());
+            match v.get("t")?.as_str()? {
+                "achievement" => text("id").map(LinkEvent::Achievement),
+                "activity" => text("text").map(LinkEvent::Activity),
+                _ => None,
+            }
+        })
+        .collect()
+}
+/// Guarda en la carpeta elegida el script que se añade al proyecto de Godot.
+#[tauri::command]
+pub fn save_link_script(dir: String) -> Res<String> {
+    let path = PathBuf::from(dir).join("studio_link.gd");
+    fs::write(&path, include_str!("../../godot/studio_link.gd")).map_err(io_err)?;
+    Ok(path.display().to_string())
+}
+
 #[tauri::command]
 pub fn play_game(app: AppHandle, state: State<'_, AppState>, game: String) -> Res<()> {
     require_user(&state)?;
@@ -840,19 +875,38 @@ pub fn play_game(app: AppHandle, state: State<'_, AppState>, game: String) -> Re
     let base = base_dir(&app)?;
     let inst = installed_ok(&base, &game).ok_or_else(|| AppError::new("NOT_INSTALLED", "El juego no está instalado."))?;
     let dir = game_dir(&base, &game);
+    let user = state.user.lock().unwrap().clone().unwrap_or_default();
+    let link = base.join(format!("{game}.link.jsonl"));
+    let _ = fs::write(&link, b"");
     let mut child = std::process::Command::new(dir.join(&inst.exe))
         .current_dir(&dir)
+        .env("STUDIO_LINK", &link)
+        .env("STUDIO_PLAYER", &user)
         .spawn()
         .map_err(|e| AppError::new("LAUNCH_FAILED", format!("No se pudo iniciar el juego: {e}")))?;
 
     // "Jugando ahora": el juego figura en la lista mientras su proceso esté vivo.
     state.playing.lock().unwrap().push(game.clone());
     let playing = state.playing.clone();
-    let user = state.user.lock().unwrap().clone().unwrap_or_default();
     edit_play(&base, &user, |u| {
         let e = u.games.entry(game.clone()).or_default();
         e.launches += 1;
         e.last_played = now();
+    });
+    let (l_app, l_game, l_playing) = (app.clone(), game.clone(), playing.clone());
+    tauri::async_runtime::spawn(async move {
+        let mut pos = 0;
+        loop {
+            let open = l_playing.lock().unwrap().contains(&l_game);
+            for event in read_link(&fs::read(&link).unwrap_or_default(), &mut pos) {
+                let _ = l_app.emit("game-link", serde_json::json!({ "game": l_game, "event": event }));
+            }
+            if !open {
+                break; // última lectura ya hecha con el juego cerrado
+            }
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+        let _ = fs::remove_file(&link);
     });
     // Estadísticas: cuenta la partida al lanzar y suma el tiempo jugado al cerrar el juego.
     tauri::async_runtime::spawn(async move {
@@ -1083,5 +1137,16 @@ mod tests {
             assert_eq!(youtube_id(u).as_deref(), Some("dQw4w9WgXcQ"));
         }
         assert_eq!(youtube_id("https://malo.com/watch?v=dQw4w9WgXcQ"), None);
+    }
+
+    #[test]
+    fn link_events() {
+        let mut pos = 0;
+        let mut d = b"{\"t\":\"achievement\",\"id\":\"hidra\"}\nbasura\n{\"t\":\"activity\",\"te".to_vec();
+        assert_eq!(read_link(&d, &mut pos), vec![LinkEvent::Achievement("hidra".into())]);
+        assert!(read_link(&d, &mut pos).is_empty());
+        d.extend_from_slice("xt\":\"En El Bastión\"}\n".as_bytes());
+        assert_eq!(read_link(&d, &mut pos), vec![LinkEvent::Activity("En El Bastión".into())]);
+        assert!(read_link(b"", &mut pos).is_empty());
     }
 }

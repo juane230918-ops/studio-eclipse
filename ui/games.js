@@ -238,7 +238,6 @@ $('gameGrid').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.ta
 
 // ======================= FICHA =======================
 function openGame(slug) { cur = slug; $('gpMenu').classList.add('hidden'); switchView('game'); }
-$('btnGameBack').addEventListener('click', () => switchView('library'));
 
 function renderGame() {
   const g = gameOf(cur);
@@ -395,13 +394,14 @@ async function playGame(slug) {
 }
 async function uninstall(slug) {
   const g = gameTitle(slug);
-  if (!confirm(trf('¿Desinstalar {g}? Se borrarán los archivos del juego de este equipo.', { g }))) return;
+  if (!await ask(trf('¿Desinstalar {g}? Se borrarán los archivos del juego de este equipo.', { g }), { ok: tr('Desinstalar'), danger: true })) return;
   try { await invoke('uninstall_game', { game: slug }); line(slug, '', ''); toast(trf('{g} desinstalado.', { g }), 'ok'); }
   catch (err) { line(slug, 'err', errMsg(err)); toast(errMsg(err), 'err'); }
   await refreshCats(); loadStorage();
 }
 async function listenGames() {
-  await T.event.listen('game-exit', ({ payload }) => { running = running.filter((s) => s !== payload); loadPlays(); pingPresence(); });
+  await T.event.listen('game-exit', ({ payload }) => { running = running.filter((s) => s !== payload); loadPlays(); pingPresence(); loadStats(); loadPass(); social('set_activity', { p_text: '' }).catch(() => {}); setTimeout(() => flushAchs().then(showSessionAchs), 1500); });
+  await T.event.listen('game-link', ({ payload }) => onGameLink(payload));
   await T.event.listen('check', ({ payload: [d, t] }) => { if (checking) line(checking, 'busy', trf('Revisando los archivos… {p} %', { p: t ? Math.floor(d / t * 100) : 0 })); });
 }
 
@@ -508,8 +508,8 @@ $('geShots').addEventListener('click', async (e) => {
 });
 $('geTitle').addEventListener('input', () => { if (!editing && $('geSlug').dataset.auto) $('geSlug').value = slugify($('geTitle').value); });
 $('geSlug').addEventListener('input', () => { $('geSlug').dataset.auto = ''; });
-$('btnGeClose').addEventListener('click', () => {
-  if (JSON.stringify(readEditor()) !== geBefore && !confirm(tr('Hay cambios sin guardar. ¿Cerrar igualmente?'))) return;
+$('btnGeClose').addEventListener('click', async () => {
+  if (JSON.stringify(readEditor()) !== geBefore && !await ask(tr('Hay cambios sin guardar. ¿Cerrar igualmente?'))) return;
   $('gameEditor').classList.add('hidden');
 });
 $('btnGeSave').addEventListener('click', async () => {
@@ -530,7 +530,7 @@ $('btnGeSave').addEventListener('click', async () => {
   $('btnGeSave').disabled = false;
 });
 $('btnGeDelete').addEventListener('click', async () => {
-  if (!editing || !confirm(trf('¿Borrar {g} de la biblioteca? Si solo quieres que no se vea, ponlo en "Oculto".', { g: editing.title }))) return;
+  if (!editing || !await ask(trf('¿Borrar {g} de la biblioteca? Si solo quieres que no se vea, ponlo en "Oculto".', { g: editing.title }), { ok: tr('Borrar'), danger: true })) return;
   try {
     await invoke('game_delete', { game: editing.slug });
     $('gameEditor').classList.add('hidden');

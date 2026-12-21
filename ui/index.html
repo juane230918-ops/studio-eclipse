@@ -16,7 +16,7 @@
 
 <!-- Barra de título -->
 <header class="titlebar" data-tauri-drag-region>
-  <div class="tb-brand" data-tauri-drag-region>STUDIO <span>ECLIPSE</span></div>
+  <div class="tb-left" data-tauri-drag-region><button class="back off" id="btnBack"><svg viewBox="0 0 16 16"><path d="M10 3L5 8l5 5"/></svg><span data-i18n="Volver">Volver</span></button></div>
   <div class="tb-actions">
     <button id="bellBtn" class="bell-btn hidden" aria-label="Avisos" title="Avisos" data-i18n-title="Avisos">
       <svg viewBox="0 0 16 16"><path d="M8 2a3.5 3.5 0 0 0-3.5 3.5c0 3-1.2 4-1.7 4.6-.2.2 0 .6.3.6h9.8c.3 0 .5-.4.3-.6-.5-.6-1.7-1.6-1.7-4.6A3.5 3.5 0 0 0 8 2z"/><path d="M6.5 12.5a1.5 1.5 0 0 0 3 0"/></svg>
@@ -86,15 +86,16 @@
 <!-- ======================= APLICACIÓN ======================= -->
 <div id="shell" class="shell hidden">
   <aside class="sidebar">
-    <div class="side-brand"><div class="emblem sm" aria-hidden="true"></div><div>STUDIO<br><span>ECLIPSE</span></div></div>
+    <button class="side-brand" id="homeBtn" title="Ir a la biblioteca" data-i18n-title="Ir a la biblioteca"><span class="emblem sm" aria-hidden="true"></span><span class="sb-t">STUDIO<br><b>ECLIPSE</b></span></button>
     <nav class="side-nav">
       <button class="nav-item on" data-view="library"><svg viewBox="0 0 16 16"><path d="M2 3h12v10H2z"/><path d="M2 6h12"/></svg><span data-i18n="Biblioteca">Biblioteca</span> <span class="dot-badge hidden" id="libBadge"></span></button>
       <button class="nav-item" data-view="news"><svg viewBox="0 0 16 16"><path d="M2 3h9v10H2z"/><path d="M11 6h3v5a2 2 0 0 1-3 0z"/><path d="M4 6h5M4 9h5"/></svg><span data-i18n="Noticias">Noticias</span> <span class="badge hidden" id="newsBadge"></span></button>
       <button class="nav-item" data-view="community"><svg viewBox="0 0 16 16"><circle cx="6" cy="6" r="2.1"/><path d="M1.5 13.5c0-2.3 2-3.8 4.5-3.8s4.5 1.5 4.5 3.8"/><path d="M11 4.3a2.1 2.1 0 0 1 0 4M12 10c1.8.2 3 1.6 3 3.5"/></svg><span data-i18n="Comunidad">Comunidad</span></button>
       <button class="nav-item" data-view="shop"><svg viewBox="0 0 16 16"><path d="M3 5h10l-.8 7.5a1 1 0 0 1-1 .9H4.8a1 1 0 0 1-1-.9z"/><path d="M5.5 5V4a2.5 2.5 0 0 1 5 0v1"/></svg><span data-i18n="Tienda">Tienda</span></button>
+      <button class="nav-item" data-view="achievements"><svg viewBox="0 0 16 16"><path d="M5 2.500h6v3.700a3 3 0 0 1-6 0zM5 3.700H2.700c0 2 .8 3 2.500 3.200M11 3.700h2.300c0 2-.8 3-2.500 3.200M8 9.200V12M5.500 13.500h5"/></svg><span data-i18n="Logros">Logros</span></button>
       <button class="nav-item" data-view="feedback"><svg viewBox="0 0 16 16"><path d="M2 3h12v8H6l-3 3V11H2z"/><path d="M5 6h6M5 8h4"/></svg><span data-i18n="Feedback">Feedback</span></button>
       <button class="nav-item" data-view="settings"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M12.6 3.4l-1.4 1.4M4.8 11.2l-1.4 1.4"/></svg><span data-i18n="Ajustes">Ajustes</span></button>
-      <button class="nav-item" data-view="admin"><svg viewBox="0 0 16 16"><path d="M8 2l5 2v4c0 3-2 5-5 6-3-1-5-3-5-6V4z"/></svg><span data-i18n="Administración">Administración</span></button>
+      <button class="nav-item hidden" id="navAdmin" data-view="admin"><svg viewBox="0 0 16 16"><path d="M8 2l5 2v4c0 3-2 5-5 6-3-1-5-3-5-6V4z"/></svg><span data-i18n="Administración">Administración</span> <span class="badge bad hidden" id="modBadge"></span></button>
     </nav>
     <button class="dock hidden" id="dock">
       <span class="dock-top"><b id="dockName"></b><span id="dockPct"></span></span>
@@ -112,7 +113,7 @@
       </button>
       <button class="profile" id="profileBtn">
         <div class="avatar" id="avatar">E</div>
-        <div class="profile-info"><div class="pname" id="pName">—</div><div class="pstatus" id="pStatus" data-i18n="Ver perfil">Ver perfil</div></div>
+        <div class="profile-info"><div class="pname" id="pName">—</div><div class="pstatus" id="pStatus" data-i18n="Mi perfil">Mi perfil</div></div>
       </button>
     </div>
   </aside>
@@ -137,7 +138,6 @@
     <section class="view hidden" data-view="game">
       <div class="hero gp-hero">
         <div class="hero-art" id="gpArt"></div>
-        <button class="gp-back" id="btnGameBack"><svg viewBox="0 0 16 16"><path d="M10 3L5 8l5 5"/></svg><span data-i18n="Biblioteca">Biblioteca</span></button>
         <div class="hero-overlay">
           <div class="hero-meta">
             <span class="tag" id="gpGenre"></span>
@@ -231,21 +231,31 @@
 
     <!-- TIENDA -->
     <section class="view hidden" data-view="shop">
-      <div class="view-head"><h2 data-i18n="Tienda">Tienda</h2>
-        <span class="coins-pill"><span class="coin">◉</span> <b id="shopCoins">0</b></span>
+      <div class="view-head"><h2 data-i18n="Tienda">Tienda</h2><span data-coins></span></div>
+      <div class="tabs wide">
+        <button class="tab" data-sec="home" data-i18n="Destacado">Destacado</button><button class="tab" data-sec="pass" data-i18n="Pase de batalla">Pase de batalla</button>
+        <button class="tab" data-sec="name_color" data-i18n="Colores">Colores</button><button class="tab" data-sec="avatar_frame" data-i18n="Marcos">Marcos</button>
+        <button class="tab" data-sec="banner" data-i18n="Fondos">Fondos</button><button class="tab" data-sec="title" data-i18n="Títulos">Títulos</button>
       </div>
-      <div class="card">
-        <p class="muted" data-i18n="Gana monedas desbloqueando logros y gástalas en cosméticos. El color de nombre se ve en el chat y en Conectados.">Gana monedas desbloqueando logros y gástalas en cosméticos. El color de nombre se ve en el chat y en Conectados.</p>
+      <div class="pad" data-secpane="home">
+        <div class="sf" id="shopFeat"></div>
+        <h3 data-i18n="Novedades de la tienda">Novedades de la tienda</h3><div class="sp-grid" id="shopNew"></div>
+        <h3 data-i18n="Cómo ganar monedas">Cómo ganar monedas</h3>
+        <ul class="how"><li data-i18n="Consigue logros">Consigue logros</li><li data-i18n="Sube de nivel en el pase">Sube de nivel en el pase</li><li data-i18n="Completa logros dentro de los juegos">Completa logros dentro de los juegos</li></ul>
       </div>
-      <div class="card">
-        <h3 data-i18n="Color de nombre">Color de nombre</h3>
-        <div class="shop-grid" id="shopColors"></div>
-      </div>
-      <div class="card">
-        <h3 data-i18n="Marcos de avatar">Marcos de avatar</h3>
-        <div class="shop-grid" id="shopFrames"></div>
-      </div>
-      <div class="status" id="shopStatus"><span class="dot"></span><span class="text"></span></div>
+      <div class="pad" data-secpane="pass" id="passView"></div>
+      <div class="pad" data-secpane="name_color"><div class="sp-grid" id="shop_name_color"></div></div>
+      <div class="pad" data-secpane="avatar_frame"><div class="sp-grid" id="shop_avatar_frame"></div></div>
+      <div class="pad" data-secpane="banner"><div class="sp-grid wide" id="shop_banner"></div></div>
+      <div class="pad" data-secpane="title"><div class="sp-grid" id="shop_title"></div></div>
+    </section>
+
+    <!-- LOGROS -->
+    <section class="view hidden" data-view="achievements">
+      <div class="view-head"><h2 data-i18n="Logros">Logros</h2><span data-coins></span></div>
+      <div class="pad"><div class="as" id="achSummary"></div>
+        <div class="seg" id="achFilter"><button class="on" data-f="all" data-i18n="Todos">Todos</button><button data-f="got" data-i18n="Conseguidos">Conseguidos</button><button data-f="miss" data-i18n="Pendientes">Pendientes</button></div>
+        <div id="achList"></div></div>
     </section>
 
     <!-- FEEDBACK -->
@@ -277,7 +287,6 @@
     <!-- ADMINISTRACIÓN -->
     <section class="view hidden" data-view="admin">
       <div class="view-head"><h2 data-i18n="Administración">Administración</h2></div>
-
       <div class="card" id="adminGate">
         <p class="muted" data-i18n="Introduce la contraseña de administrador para gestionar versiones del juego.">Introduce la contraseña de administrador para gestionar versiones del juego.</p>
         <div class="field-row">
@@ -287,7 +296,11 @@
         <div class="status" id="admGateStatus"><span class="dot"></span><span class="text"></span></div>
       </div>
 
-      <div id="adminTools" class="hidden">
+      <div id="adminTools" class="split hidden">
+        <nav class="sec-nav" id="adminNav"><button data-sec="overview"><span data-i18n="Resumen">Resumen</span></button><span class="sn-g" data-i18n="Juegos">Juegos</span><button data-sec="publish"><span data-i18n="Publicar versión">Publicar versión</span></button><button data-sec="gameach"><span data-i18n="Logros de juego">Logros de juego</span></button><span class="sn-g" data-i18n="Personas">Personas</span><button data-sec="players"><span data-i18n="Jugadores">Jugadores</span></button><button data-sec="moderation"><span data-i18n="Moderación">Moderación</span></button><button data-sec="team"><span data-i18n="Equipo">Equipo</span></button><button data-sec="economy"><span data-i18n="Economía">Economía</span></button></nav>
+        <div class="sec-body">
+          <div data-secpane="overview" id="ovBox"></div>
+          <div data-secpane="publish">
         <div class="card" id="cardPublish">
           <h3 data-i18n="Publicar una versión">Publicar una versión</h3>
           <p class="muted" data-i18n-html="Elige el juego y su <b>.exe</b> (o la carpeta exportada de Godot). STUDIO ECLIPSE lo comprime, lo <b>cifra</b> y genera el paquete y el catálogo listos para subir a GitHub.">Elige el juego y su <b>.exe</b> (o la carpeta exportada de Godot). STUDIO ECLIPSE lo comprime, lo <b>cifra</b> y genera el paquete y el catálogo listos para subir a GitHub.</p>
@@ -325,54 +338,40 @@
           <div class="status" id="packStatus"><span class="dot"></span><span class="text"></span></div>
           <div id="packResult" class="result hidden"></div>
         </div>
-        <div class="card" id="cardTeam">
-          <h3 data-i18n="Equipo (roles y permisos)">Equipo (roles y permisos)</h3>
-          <p class="muted" data-i18n-html="Da permisos de administrador a otros usuarios por su nombre. <b>Tú (owner)</b> tienes todos; publicar versiones es solo tuyo.">Da permisos de administrador a otros usuarios por su nombre. <b>Tú (owner)</b> tienes todos; publicar versiones es solo tuyo.</p>
-          <div class="team-add">
-            <input id="teamUser" class="in" placeholder="Nombre de usuario" data-i18n-ph="Nombre de usuario">
-            <label class="chk"><input type="checkbox" id="teamStats" checked> <span data-i18n="Estadísticas">Estadísticas</span></label>
-            <label class="chk"><input type="checkbox" id="teamNews" checked> <span data-i18n="Noticias">Noticias</span></label>
-            <label class="chk"><input type="checkbox" id="teamMod" checked> <span data-i18n="Moderar">Moderar</span></label>
-            <button class="btn gold sm" id="btnTeamAdd" data-i18n="Dar permisos">Dar permisos</button>
-          </div>
-          <div class="status" id="teamStatus"><span class="dot"></span><span class="text"></span></div>
-          <div id="teamList" class="team-list"><span class="muted">—</span></div>
-        </div>
-        <div class="card" id="cardCoins">
-          <h3 data-i18n="Monedas de prueba">Monedas de prueba</h3>
-          <p class="muted" data-i18n="Date monedas para probar la tienda. Deja el usuario vacío para dártelas a ti. Con un número negativo se quitan.">Date monedas para probar la tienda. Deja el usuario vacío para dártelas a ti. Con un número negativo se quitan.</p>
-          <label class="field"><span data-i18n="Cantidad">Cantidad</span><input id="gcAmount" type="number" step="50" min="-100000" max="100000" value="500"></label>
-          <label class="field"><span data-i18n="Usuario (opcional)">Usuario (opcional)</span><input id="gcUser" type="text" maxlength="20" autocomplete="off" spellcheck="false"></label>
-          <button class="btn gold sm" id="btnGrantCoins" data-i18n="Dar monedas">Dar monedas</button>
-          <div class="status" id="gcStatus"><span class="dot"></span><span class="text"></span></div>
-        </div>
-        <div class="card" id="cardUsers">
-          <h3 data-i18n="Usuarios registrados">Usuarios registrados</h3>
-          <p class="muted" data-i18n="Recuento real de cuentas creadas en la plataforma.">Recuento real de cuentas creadas en la plataforma.</p>
-          <div class="count-row">
-            <div class="count-num" id="userCount">—</div>
-            <button class="btn ghost sm" id="btnUserCount" data-i18n="Actualizar">Actualizar</button>
-          </div>
-          <div class="status" id="countStatus"><span class="dot"></span><span class="text"></span></div>
-        </div>
-        <div class="card" id="cardPlayerStats">
-          <h3 data-i18n="Estadísticas de jugadores">Estadísticas de jugadores</h3>
-          <p class="muted" data-i18n="Horas y partidas de cada jugador, ordenado por horas. También puedes pulsar un nombre en Comunidad.">Horas y partidas de cada jugador, ordenado por horas. También puedes pulsar un nombre en Comunidad.</p>
-          <div class="count-row">
-            <span class="muted sm" data-i18n="Ranking de tiempo de juego">Ranking de tiempo de juego</span>
-            <button class="btn ghost sm" id="btnPlayerStats" data-i18n="Actualizar">Actualizar</button>
-          </div>
-          <div id="playerStats" class="pstats"><span class="muted" data-i18n="Pulsa Actualizar.">Pulsa Actualizar.</span></div>
-        </div>
-        <div class="card" id="cardHowto">
-          <h3 data-i18n="¿Cómo publico lo generado?">¿Cómo publico lo generado?</h3>
+            <details class="card howto"><summary data-i18n="¿Cómo publico lo generado?">¿Cómo publico lo generado?</summary>
           <ol class="steps-list">
             <li data-i18n-html="Entra en tu repositorio de GitHub → <b>Releases</b> → <b>Draft a new release</b>.">Entra en tu repositorio de GitHub → <b>Releases</b> → <b>Draft a new release</b>.</li>
             <li data-i18n-html="En <i>Tag</i> escribe la etiqueta que te indique el launcher al generar el paquete.">En <i>Tag</i> escribe la etiqueta que te indique el launcher al generar el paquete.</li>
             <li data-i18n-html="Arrastra los <b>dos archivos</b> generados (el <code>.pak</code> y el <code>.json</code>), sin cambiarles el nombre.">Arrastra los <b>dos archivos</b> generados (el <code>.pak</code> y el <code>.json</code>), sin cambiarles el nombre.</li>
             <li data-i18n-html="Pulsa <b>Publish release</b>. Los jugadores verán la nueva versión al abrir el launcher.">Pulsa <b>Publish release</b>. Los jugadores verán la nueva versión al abrir el launcher.</li>
-          </ol>
-          <button class="link" id="btnAdmLock" data-i18n="Bloquear modo administrador">Bloquear modo administrador</button>
+          </ol></details>
+            <button class="link" id="btnAdmLock" data-i18n="Bloquear modo administrador">Bloquear modo administrador</button>
+          </div>
+          <div data-secpane="gameach">
+            <div class="bar"><select id="gaGame" class="in"></select><span class="grow"></span><button class="btn gold sm" id="btnGaAdd" data-i18n="Nuevo logro">Nuevo logro</button></div>
+            <div id="gaList"></div>
+            <div class="card link-card"><h3 data-i18n="Vincular el juego con el launcher">Vincular el juego con el launcher</h3>
+              <ol class="steps-list">
+                <li data-i18n-html="Descarga <code>studio_link.gd</code> y cópialo en la carpeta de tu proyecto de Godot 4.">Descarga <code>studio_link.gd</code> y cópialo en la carpeta de tu proyecto de Godot 4.</li>
+                <li data-i18n-html="En Godot: <b>Proyecto → Configuración del proyecto → Globales → Autoload</b>. Añádelo con el nombre <code>Studio</code>.">En Godot: <b>Proyecto → Configuración del proyecto → Globales → Autoload</b>. Añádelo con el nombre <code>Studio</code>.</li>
+                <li data-i18n="Usa estas líneas donde quieras dar un logro o contar qué hace el jugador:">Usa estas líneas donde quieras dar un logro o contar qué hace el jugador:</li>
+              </ol>
+              <pre id="gaCode"></pre>
+              <button class="btn ghost sm" id="btnLinkScript" data-i18n="Descargar studio_link.gd">Descargar studio_link.gd</button></div>
+          </div>
+          <div data-secpane="players"><div class="bar"><input id="plSearch" class="in" maxlength="20" placeholder="Buscar jugador…" data-i18n-ph="Buscar jugador…" spellcheck="false" autocomplete="off"></div><div id="plTable"></div></div>
+          <div data-secpane="moderation" id="modBox"></div>
+          <div data-secpane="team"><p class="muted" data-i18n="Añade a alguien por su nombre y elige qué puede hacer. Publicar versiones siempre es solo tuyo.">Añade a alguien por su nombre y elige qué puede hacer. Publicar versiones siempre es solo tuyo.</p>
+            <form class="bar" id="teamForm"><input id="teamUser" class="in" maxlength="20" placeholder="Nombre de usuario" data-i18n-ph="Nombre de usuario" autocomplete="off"><button class="btn gold sm" data-i18n="Añadir al equipo">Añadir al equipo</button></form><div id="teamList"></div></div>
+          <div data-secpane="economy">
+            <div class="card"><h3 data-i18n="Temporada del pase">Temporada del pase</h3><p class="muted" id="ssInfo"></p>
+              <div class="two"><label class="field"><span data-i18n="Nombre de la temporada">Nombre de la temporada</span><input id="ssName" maxlength="40"></label><label class="field"><span data-i18n="Días que dura desde hoy">Días que dura desde hoy</span><input id="ssDays" type="number" min="1" max="365"></label></div>
+              <div class="action-row"><button class="btn gold sm" id="btnSsSave" data-i18n="Guardar cambios">Guardar cambios</button><button class="btn ghost sm" id="btnSsNew" data-i18n="Empezar temporada nueva">Empezar temporada nueva</button></div></div>
+            <div class="card"><h3 data-i18n="Monedas de prueba">Monedas de prueba</h3>
+              <p class="muted" data-i18n="Date monedas para probar la tienda. Deja el usuario vacío para dártelas a ti. Con un número negativo se quitan.">Date monedas para probar la tienda. Deja el usuario vacío para dártelas a ti. Con un número negativo se quitan.</p>
+              <div class="two"><label class="field"><span data-i18n="Cantidad">Cantidad</span><input id="gcAmount" type="number" step="50" min="-100000" max="100000" value="500"></label><label class="field"><span data-i18n="Usuario (opcional)">Usuario (opcional)</span><input id="gcUser" type="text" maxlength="20" autocomplete="off" spellcheck="false"></label></div>
+              <button class="btn gold sm" id="btnGrantCoins" data-i18n="Dar monedas">Dar monedas</button></div>
+          </div>
         </div>
       </div>
     </section>
@@ -382,23 +381,12 @@
     <section class="view hidden" data-view="player"><div id="playerView"></div></section>
 
     <section class="view hidden" data-view="profile">
-      <div class="view-head"><h2 data-i18n="Cuenta y perfil">Cuenta y perfil</h2></div>
-      <div class="card profile-card">
-        <div class="profile-top">
-          <div class="avatar lg" id="profAvatar">E</div>
-          <div>
-            <div class="prof-name" id="profName">—</div>
-            <div class="prof-mail" id="profMail">—</div>
-            <div class="prof-since" id="profSince"></div>
-          </div>
-        </div>
-        <div class="action-row">
-          <button class="btn ghost sm" id="btnAvatar" data-i18n="Cambiar foto">Cambiar foto</button>
-          <button class="btn ghost sm hidden" id="btnAvatarRemove" data-i18n="Quitar foto">Quitar foto</button>
-          <button class="btn ghost sm danger push-right" id="btnLogout" data-i18n="Cerrar sesión">Cerrar sesión</button>
-        </div>
-        <p class="muted sm" data-i18n="Al cambiar la foto, la verán los demás jugadores.">Al cambiar la foto, la verán los demás jugadores.</p>
-      </div>
+      <div class="view-head"><h2 data-i18n="Mi perfil">Mi perfil</h2><button class="btn ghost sm" id="btnSeeMe" data-i18n="Ver como lo ven los demás">Ver como lo ven los demás</button></div>
+      <div class="split">
+        <nav class="sec-nav"><span class="sn-g" data-i18n="Tu perfil">Tu perfil</span><button data-sec="profile"><span data-i18n="Perfil">Perfil</span></button><button data-sec="inventory"><span data-i18n="Inventario">Inventario</span></button><button data-sec="stats"><span data-i18n="Estadísticas">Estadísticas</span></button><span class="sn-g" data-i18n="Tu cuenta">Tu cuenta</span><button data-sec="account"><span data-i18n="Cuenta">Cuenta</span></button></nav>
+        <div class="sec-body">
+          <div data-secpane="profile"><div id="meCard"></div>
+            <div class="card"><h3 data-i18n="Foto de perfil">Foto de perfil</h3><p class="muted" data-i18n="Al cambiar la foto, la verán los demás jugadores.">Al cambiar la foto, la verán los demás jugadores.</p><div class="action-row"><button class="btn ghost sm" id="btnAvatar" data-i18n="Cambiar foto">Cambiar foto</button><button class="btn ghost sm hidden" id="btnAvatarRemove" data-i18n="Quitar foto">Quitar foto</button></div></div>
       <div class="card">
         <h3 data-i18n="Lo que ven los demás">Lo que ven los demás</h3>
         <label class="field"><span data-i18n="DESCRIPCIÓN">DESCRIPCIÓN</span><textarea id="mpBio" rows="3" maxlength="300" placeholder="Cuenta algo sobre ti…" data-i18n-ph="Cuenta algo sobre ti…"></textarea></label>
@@ -406,6 +394,9 @@
         <button class="btn gold sm" id="btnMpSave" data-i18n="Guardar perfil">Guardar perfil</button>
         <div class="status" id="mpStatus"><span class="dot"></span><span class="text"></span></div>
       </div>
+          </div>
+          <div data-secpane="inventory" id="invList"></div>
+          <div data-secpane="stats">
       <div class="card">
         <h3 data-i18n="Estadísticas">Estadísticas</h3>
         <div class="stats-grid">
@@ -418,13 +409,9 @@
         <h3 data-i18n="Mis juegos">Mis juegos</h3>
         <div id="myGames" class="storage"></div>
       </div>
-      <div class="card">
-        <div class="ach-head">
-          <h3 data-i18n="Logros">Logros</h3>
-          <span class="coins-pill"><span class="coin">◉</span> <b id="profCoins">0</b> <span class="coins-lbl" data-i18n="monedas">monedas</span></span>
-        </div>
-        <div id="achList" class="ach-grid"><span class="muted" data-i18n="Cargando…">Cargando…</span></div>
-      </div>
+          </div>
+          <div data-secpane="account">
+            <div class="card"><h3 data-i18n="Correo">Correo</h3><p id="profMail">—</p><p class="muted sm"><span data-i18n="Solo lo ves tú.">Solo lo ves tú.</span> <span id="profSince"></span></p></div>
       <div class="card">
         <h3 data-i18n="Cambiar nombre de usuario">Cambiar nombre de usuario</h3>
         <div class="field-row">
@@ -444,13 +431,19 @@
         </div>
         <div class="status" id="cpStatus"><span class="dot"></span><span class="text"></span></div>
       </div>
+            <button class="btn ghost danger" id="btnLogout" data-i18n="Cerrar sesión">Cerrar sesión</button>
+          </div>
+        </div>
+      </div>
     </section>
 
     <!-- AJUSTES -->
     <section class="view hidden" data-view="settings">
       <div class="view-head"><h2 data-i18n="Ajustes">Ajustes</h2></div>
-      <div class="card">
-        <h3 data-i18n="Idioma">Idioma</h3>
+      <div class="split">
+        <nav class="sec-nav"><button data-sec="general"><span data-i18n="General">General</span></button><button data-sec="look"><span data-i18n="Apariencia y sonido">Apariencia y sonido</span></button><button data-sec="privacy"><span data-i18n="Privacidad">Privacidad</span></button><button data-sec="games"><span data-i18n="Juegos instalados">Juegos instalados</span></button><button data-sec="about"><span data-i18n="Acerca de">Acerca de</span></button></nav>
+        <div class="sec-body">
+          <div class="card rows" data-secpane="general">
         <label class="toggle-row">
           <span><b data-i18n="Idioma del launcher">Idioma del launcher</b><small data-i18n="Elige el idioma de la interfaz.">Elige el idioma de la interfaz.</small></span>
           <div class="lang-switch" id="langSwitch2">
@@ -458,21 +451,16 @@
             <button class="lang-opt" data-lang="en">EN</button>
           </div>
         </label>
-      </div>
-      <div class="card">
-        <h3 data-i18n="General">General</h3>
         <label class="toggle-row">
           <span><b data-i18n="Iniciar con Windows">Iniciar con Windows</b><small data-i18n="Abre STUDIO ECLIPSE automáticamente al encender el PC.">Abre STUDIO ECLIPSE automáticamente al encender el PC.</small></span>
           <input type="checkbox" id="setAutostart" class="switch">
         </label>
         <label class="toggle-row">
-          <span><b data-i18n="Perfil público">Perfil público</b><small data-i18n="Muestra tu nombre en &quot;Conectados&quot; de la Comunidad. Si lo apagas, sigues contando pero sin aparecer por nombre.">Muestra tu nombre en "Conectados" de la Comunidad. Si lo apagas, sigues contando pero sin aparecer por nombre.</small></span>
-          <input type="checkbox" id="setPublic" class="switch">
-        </label>
-        <label class="toggle-row">
           <span><b data-i18n="Minimizar a la bandeja">Minimizar a la bandeja</b><small data-i18n="Al cerrar la ventana, STUDIO ECLIPSE sigue abierto en la bandeja del sistema (junto al reloj). Para salir del todo, usa el menú de la bandeja.">Al cerrar la ventana, STUDIO ECLIPSE sigue abierto en la bandeja del sistema (junto al reloj). Para salir del todo, usa el menú de la bandeja.</small></span>
           <input type="checkbox" id="setTray" class="switch">
         </label>
+          </div>
+          <div class="card rows" data-secpane="look">
         <label class="toggle-row">
           <span><b data-i18n="Efectos visuales">Efectos visuales</b><small data-i18n="Fondo animado, relieve en las portadas y transiciones. Se detienen solos mientras juegas.">Fondo animado, relieve en las portadas y transiciones. Se detienen solos mientras juegas.</small></span>
           <input type="checkbox" id="setFx" class="switch">
@@ -481,10 +469,19 @@
           <span><b data-i18n="Sonidos">Sonidos</b><small data-i18n="Un aviso suave con mensajes, amigos y logros. Nunca suena mientras juegas.">Un aviso suave con mensajes, amigos y logros. Nunca suena mientras juegas.</small></span>
           <input type="checkbox" id="setSound" class="switch">
         </label>
-      </div>
-      <div class="card">
-        <h3 data-i18n="Juegos instalados">Juegos instalados</h3>
-        <div id="storageList" class="storage"></div>
+          </div>
+          <div class="card rows" data-secpane="privacy">
+        <label class="toggle-row">
+          <span><b data-i18n="Perfil público">Perfil público</b><small data-i18n="Muestra tu nombre en &quot;Conectados&quot; de la Comunidad. Si lo apagas, sigues contando pero sin aparecer por nombre.">Muestra tu nombre en "Conectados" de la Comunidad. Si lo apagas, sigues contando pero sin aparecer por nombre.</small></span>
+          <input type="checkbox" id="setPublic" class="switch">
+        </label>
+          </div>
+          <div class="card" data-secpane="games"><div id="storageList" class="storage"></div></div>
+          <div class="card rows" data-secpane="about">
+            <div class="toggle-row"><span><b data-i18n="Versión del launcher">Versión del launcher</b><small data-i18n="Se actualiza solo al abrirlo.">Se actualiza solo al abrirlo.</small></span><b id="abVersion">—</b></div>
+            <div class="toggle-row" id="abAdmin"><span><b data-i18n="Acceso de administrador">Acceso de administrador</b><small data-i18n="Entrar con la contraseña de administrador.">Entrar con la contraseña de administrador.</small></span><button class="btn ghost sm" id="btnAbAdmin" data-i18n="Abrir">Abrir</button></div>
+          </div>
+        </div>
       </div>
     </section>
   </main>
@@ -541,10 +538,14 @@
   <!-- Chat privado -->
   <section class="chat-pop hidden" id="chatPop">
     <div class="ct-bar"><div class="ct-tabs" id="chatTabs"></div><button class="un-close" id="btnChatClose" aria-label="Cerrar" data-i18n-aria="Cerrar">×</button></div>
-    <div class="ct-info"><span id="chatState"></span><button class="link" id="btnChatProfile" data-i18n="Ver perfil">Ver perfil</button></div>
+    <div class="ct-info"><span id="chatState"></span><span class="grow"></span><button class="link" id="btnChatInvite" data-i18n="Invitar">Invitar</button><button class="link" id="btnChatProfile">Ver perfil</button></div>
     <div class="dm-box" id="dmBox"></div>
     <form class="dm-form" id="dmForm"><input id="dmInput" class="in" maxlength="2000" autocomplete="off" placeholder="Escribe un mensaje…" data-i18n-ph="Escribe un mensaje…"><button class="btn gold sm" data-i18n="Enviar">Enviar</button></form>
   </section>
+  <!-- Ventanas y preguntas -->
+  <div class="modal hidden" id="sheet"></div>
+  <div class="modal top hidden" id="ask"><div class="modal-box ask" role="alertdialog" aria-modal="true" aria-labelledby="askText"><p id="askText"></p><div class="action-row end"><button class="btn ghost" id="askNo" data-i18n="Cancelar">Cancelar</button><button class="btn gold" id="askOk"></button></div></div></div>
+
   <div class="pops" id="pops" aria-live="polite"></div>
 
   <div class="toasts" id="toasts" aria-live="polite"></div>
@@ -573,6 +574,8 @@
 <script src="app.js"></script>
 <script src="social.js"></script>
 <script src="fx.js"></script>
+<script src="economy.js"></script>
+<script src="admin.js"></script>
 <script src="games.js"></script>
 </body>
 </html>
