@@ -8,9 +8,9 @@
 <body>
 <!-- Cielo de fondo global: nubes, estrellas y lluvia de estrellas por toda la ventana -->
 <div class="sky" aria-hidden="true">
-  <div class="clouds"></div>
-  <div class="starfield"></div>
-  <div class="shooting"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <canvas id="skyNebula"></canvas>
+  <div id="ambient"></div>
+  <canvas id="skyStars"></canvas>
 </div>
 <div class="grain" aria-hidden="true"></div>
 
@@ -106,7 +106,11 @@
         <svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M19.3 5.3A17 17 0 0 0 15 4l-.2.4a12 12 0 0 1 3.7 1.9c-4-1.9-8.6-1.9-12.6 0A12 12 0 0 1 9.4 4.4L9.1 4A17 17 0 0 0 4.7 5.3C2.3 8.9 1.7 12.4 2 15.8a17 17 0 0 0 5.2 2.6l.6-1a11 11 0 0 1-1.8-.9l.4-.3c3.5 1.6 7.3 1.6 10.8 0l.4.3c-.6.4-1.2.7-1.8.9l.6 1a17 17 0 0 0 5.2-2.6c.4-4-.6-7.5-2.3-10.5zM8.9 14c-.8 0-1.5-.7-1.5-1.6S8 10.8 8.9 10.8s1.5.7 1.5 1.6S9.7 14 8.9 14zm6.2 0c-.8 0-1.5-.7-1.5-1.6s.7-1.6 1.5-1.6 1.5.7 1.5 1.6S15.9 14 15.1 14z"/></svg>
         <span data-i18n="Únete a Discord">Únete a Discord</span>
       </button>
-      <button class="profile" data-view="profile" id="profileBtn">
+      <button class="fr-open" id="frBtn">
+        <svg viewBox="0 0 16 16"><circle cx="6" cy="6" r="2.1"/><path d="M1.5 13.5c0-2.3 2-3.8 4.5-3.8s4.5 1.5 4.5 3.8"/><path d="M11 4.3a2.1 2.1 0 0 1 0 4M12 10c1.8.2 3 1.6 3 3.5"/></svg>
+        <span><b data-i18n="Amigos">Amigos</b><small id="frCount"></small></span><span class="fr-n hidden" id="frAlert"></span>
+      </button>
+      <button class="profile" id="profileBtn">
         <div class="avatar" id="avatar">E</div>
         <div class="profile-info"><div class="pname" id="pName">—</div><div class="pstatus" id="pStatus" data-i18n="Ver perfil">Ver perfil</div></div>
       </button>
@@ -198,7 +202,6 @@
       <div class="view-head"><h2 data-i18n="Comunidad">Comunidad</h2></div>
       <div class="tabs" id="comTabs">
         <button class="tab on" data-tab="online" data-i18n="Conectados">Conectados</button>
-        <button class="tab" data-tab="friends"><span data-i18n="Amigos">Amigos</span> <span class="dot-badge hidden" id="friendBadge"></span></button>
         <button class="tab" data-tab="chat" data-i18n="Chat global">Chat global</button>
       </div>
 
@@ -210,27 +213,6 @@
             <button class="btn ghost sm" id="btnComRefresh" data-i18n="Actualizar">Actualizar</button>
           </div>
           <div id="onlineList" class="online-list"><span class="muted" data-i18n="Cargando…">Cargando…</span></div>
-          <div id="onlineStat" class="online-stat hidden"></div>
-        </div>
-      </div>
-
-      <!-- Amigos -->
-      <div class="com-pane hidden" data-pane="friends">
-        <div class="card">
-          <h3 data-i18n="Añadir amigo">Añadir amigo</h3>
-          <div class="field-row">
-            <input id="friendUser" class="in" placeholder="Nombre de usuario" data-i18n-ph="Nombre de usuario" maxlength="20">
-            <button class="btn gold sm" id="btnFriendAdd" data-i18n="Enviar solicitud">Enviar solicitud</button>
-          </div>
-          <div class="status" id="friendStatus"><span class="dot"></span><span class="text"></span></div>
-        </div>
-        <div class="card" id="cardReqs">
-          <h3 data-i18n="Solicitudes recibidas">Solicitudes recibidas</h3>
-          <div id="friendReqs" class="friend-list"><span class="muted">—</span></div>
-        </div>
-        <div class="card">
-          <h3 data-i18n="Tus amigos">Tus amigos</h3>
-          <div id="friendList" class="friend-list"><span class="muted">—</span></div>
         </div>
       </div>
 
@@ -245,18 +227,6 @@
         </div>
       </div>
 
-      <!-- Chat privado (se abre al pulsar un amigo) -->
-      <div class="dm-panel hidden" id="dmPanel">
-        <div class="dm-head">
-          <button class="link" id="btnDmBack" data-i18n="‹ Volver">‹ Volver</button>
-          <b id="dmName">—</b>
-        </div>
-        <div id="dmBox" class="chat-box"><span class="muted" data-i18n="Cargando…">Cargando…</span></div>
-        <div class="chat-input">
-          <input id="dmInput" class="in" placeholder="Mensaje privado…" data-i18n-ph="Mensaje privado…" maxlength="2000">
-          <button class="btn gold sm" id="btnDmSend" data-i18n="Enviar">Enviar</button>
-        </div>
-      </div>
     </section>
 
     <!-- TIENDA -->
@@ -408,8 +378,11 @@
     </section>
 
     <!-- PERFIL -->
+    <!-- PERFIL DE UN JUGADOR -->
+    <section class="view hidden" data-view="player"><div id="playerView"></div></section>
+
     <section class="view hidden" data-view="profile">
-      <div class="view-head"><h2 data-i18n="Mi perfil">Mi perfil</h2></div>
+      <div class="view-head"><h2 data-i18n="Cuenta y perfil">Cuenta y perfil</h2></div>
       <div class="card profile-card">
         <div class="profile-top">
           <div class="avatar lg" id="profAvatar">E</div>
@@ -424,6 +397,14 @@
           <button class="btn ghost sm hidden" id="btnAvatarRemove" data-i18n="Quitar foto">Quitar foto</button>
           <button class="btn ghost sm danger push-right" id="btnLogout" data-i18n="Cerrar sesión">Cerrar sesión</button>
         </div>
+        <p class="muted sm" data-i18n="Al cambiar la foto, la verán los demás jugadores.">Al cambiar la foto, la verán los demás jugadores.</p>
+      </div>
+      <div class="card">
+        <h3 data-i18n="Lo que ven los demás">Lo que ven los demás</h3>
+        <label class="field"><span data-i18n="DESCRIPCIÓN">DESCRIPCIÓN</span><textarea id="mpBio" rows="3" maxlength="300" placeholder="Cuenta algo sobre ti…" data-i18n-ph="Cuenta algo sobre ti…"></textarea></label>
+        <label class="field"><span data-i18n="JUEGO FAVORITO (fondo de tu perfil)">JUEGO FAVORITO (fondo de tu perfil)</span><select id="mpGame" class="in"></select></label>
+        <button class="btn gold sm" id="btnMpSave" data-i18n="Guardar perfil">Guardar perfil</button>
+        <div class="status" id="mpStatus"><span class="dot"></span><span class="text"></span></div>
       </div>
       <div class="card">
         <h3 data-i18n="Estadísticas">Estadísticas</h3>
@@ -492,6 +473,14 @@
           <span><b data-i18n="Minimizar a la bandeja">Minimizar a la bandeja</b><small data-i18n="Al cerrar la ventana, STUDIO ECLIPSE sigue abierto en la bandeja del sistema (junto al reloj). Para salir del todo, usa el menú de la bandeja.">Al cerrar la ventana, STUDIO ECLIPSE sigue abierto en la bandeja del sistema (junto al reloj). Para salir del todo, usa el menú de la bandeja.</small></span>
           <input type="checkbox" id="setTray" class="switch">
         </label>
+        <label class="toggle-row">
+          <span><b data-i18n="Efectos visuales">Efectos visuales</b><small data-i18n="Fondo animado, relieve en las portadas y transiciones. Se detienen solos mientras juegas.">Fondo animado, relieve en las portadas y transiciones. Se detienen solos mientras juegas.</small></span>
+          <input type="checkbox" id="setFx" class="switch">
+        </label>
+        <label class="toggle-row">
+          <span><b data-i18n="Sonidos">Sonidos</b><small data-i18n="Un aviso suave con mensajes, amigos y logros. Nunca suena mientras juegas.">Un aviso suave con mensajes, amigos y logros. Nunca suena mientras juegas.</small></span>
+          <input type="checkbox" id="setSound" class="switch">
+        </label>
       </div>
       <div class="card">
         <h3 data-i18n="Juegos instalados">Juegos instalados</h3>
@@ -541,6 +530,23 @@
   <!-- Captura a pantalla completa -->
   <div class="lightbox hidden" id="lightbox"></div>
 
+  <!-- Panel de amigos -->
+  <aside class="friends hidden" id="friendsPanel">
+    <div class="fr-head"><b data-i18n="Amigos">Amigos</b><button class="un-close" id="frClose" aria-label="Cerrar" data-i18n-aria="Cerrar">×</button></div>
+    <input id="frSearch" class="in" maxlength="20" placeholder="Buscar o añadir por nombre…" data-i18n-ph="Buscar o añadir por nombre…" spellcheck="false" autocomplete="off">
+    <div class="fr-list" id="frList"></div>
+  </aside>
+  <div class="menu fr-menu hidden" id="frMenu"></div>
+
+  <!-- Chat privado -->
+  <section class="chat-pop hidden" id="chatPop">
+    <div class="ct-bar"><div class="ct-tabs" id="chatTabs"></div><button class="un-close" id="btnChatClose" aria-label="Cerrar" data-i18n-aria="Cerrar">×</button></div>
+    <div class="ct-info"><span id="chatState"></span><button class="link" id="btnChatProfile" data-i18n="Ver perfil">Ver perfil</button></div>
+    <div class="dm-box" id="dmBox"></div>
+    <form class="dm-form" id="dmForm"><input id="dmInput" class="in" maxlength="2000" autocomplete="off" placeholder="Escribe un mensaje…" data-i18n-ph="Escribe un mensaje…"><button class="btn gold sm" data-i18n="Enviar">Enviar</button></form>
+  </section>
+  <div class="pops" id="pops" aria-live="polite"></div>
+
   <div class="toasts" id="toasts" aria-live="polite"></div>
 
   <div class="statusbar" id="statusbar">
@@ -565,6 +571,8 @@
 </template>
 
 <script src="app.js"></script>
+<script src="social.js"></script>
+<script src="fx.js"></script>
 <script src="games.js"></script>
 </body>
 </html>

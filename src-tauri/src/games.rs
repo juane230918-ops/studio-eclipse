@@ -316,6 +316,11 @@ pub async fn upload_media(app: AppHandle, state: State<'_, AppState>, path: Stri
     getrandom::getrandom(&mut rnd).map_err(|_| AppError::new("IO_ERROR", "Error interno."))?;
     // Nombre siempre nuevo: así puede guardarse en caché para siempre sin mostrar una versión vieja.
     let key = format!("{MEDIA_BUCKET}/{folder}/{}-{}.{ext}", now(), hex::encode(rnd));
+    storage_put(&access, &key, mime, bytes).await
+}
+
+/// Guarda un archivo en el almacenamiento público y devuelve su dirección.
+pub async fn storage_put(access: &str, key: &str, mime: &str, bytes: Vec<u8>) -> Res<String> {
     let root = format!("{}/storage/v1/object", SUPABASE_URL.trim_end_matches('/'));
     let resp = client()?
         .post(format!("{root}/{key}"))

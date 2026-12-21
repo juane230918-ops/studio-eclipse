@@ -18,6 +18,7 @@ let libFilter = 'all';
 const gameOf = (slug) => games.find((g) => g.slug === slug);
 const gameTitle = (slug) => (gameOf(slug) || {}).title || String(slug || '').toUpperCase();
 const catOf = (slug) => cats[slug] || {};
+const hueOf = (slug) => [...slug].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7); // color propio de cada juego
 const isVideo = (u) => /\.(mp4|webm)$/i.test(u || '');
 
 Object.assign(EN, {
@@ -37,7 +38,7 @@ Object.assign(EN, {
   'CAPTURAS (hasta 12)': 'SCREENSHOTS (up to 12)', 'Borrar juego': 'Delete game', 'GUARDAR': 'SAVE',
   'ACTUALIZAR': 'UPDATE', 'REANUDAR': 'RESUME', 'PAUSAR': 'PAUSE', 'EN COLA ✕': 'QUEUED ✕', 'JUGANDO': 'PLAYING', 'PRÓXIMAMENTE': 'COMING SOON', 'COMPROBANDO…': 'CHECKING…',
   'INSTALANDO…': 'INSTALLING…', 'VER FICHA': 'VIEW GAME',
-  'Instalado': 'Installed', 'Actualización': 'Update', 'Jugando': 'Playing', 'En cola': 'Queued', 'Oculto': 'Hidden', 'En pausa': 'Paused',
+  'Instalado y listo para jugar': 'Installed and ready to play', 'Instalado': 'Installed', 'Actualización': 'Update', 'Jugando': 'Playing', 'En cola': 'Queued', 'Oculto': 'Hidden', 'En pausa': 'Paused',
   '+ Añadir juego': '+ Add game', 'No hay juegos que coincidan.': 'No games match.',
   'Nueva versión de {g} disponible (v{v}).': 'New {g} version available (v{v}).',
   'Tiempo jugado': 'Time played', 'Última partida': 'Last played', 'Versión instalada': 'Installed version', 'Última versión': 'Latest version', 'Tamaño': 'Size', 'Descarga': 'Download', 'Publicada': 'Released',
@@ -77,6 +78,7 @@ async function refreshCats(offline = false) {
     if (!offline) setOnline(!list.some((c) => c.error && c.error.code === 'NETWORK'));
   } catch (err) { if (!offline) setOnline(false); }
   renderAll(); renderNews(); fillGameSelects();
+  if (viewOpen('library')) scene.game(featured());
 }
 async function loadGames() {
   // Primero lo guardado (aparece al instante y permite jugar sin conexión); luego lo publicado.
@@ -89,7 +91,8 @@ async function loadGames() {
 async function loadPlays() {
   try { plays = await invoke('play_times') || {}; } catch { plays = {}; }
   try { running = await invoke('games_running') || []; } catch { running = []; }
-  renderAll(); renderMyGames();
+  scene.update(); renderAll(); renderMyGames();
+  syncPlays();
 }
 function resetGames() { games = []; cats = {}; plays = {}; newsHistory = []; queue = []; cur = 'eclipse'; }
 
@@ -160,13 +163,13 @@ function artOf(g, kind) {
   const url = g[kind] || '';
   const own = g.slug === 'eclipse'
     ? '<div class="hero-eclipse"></div>'
-    : `<div class="art-letter" style="--h:${[...g.slug].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7)}"><span>${esc(g.title.charAt(0))}</span></div>`;
+    : `<div class="art-letter" style="--h:${hueOf(g.slug)}"><span>${esc(g.title.charAt(0))}</span></div>`;
   const img = !url ? '' : isVideo(url)
     ? `<video class="art-img" src="${esc(url)}" autoplay muted loop playsinline></video>`
     : `<img class="art-img" src="${esc(url)}" alt="">`;
   return own + img;
 }
-document.addEventListener('error', (e) => { if (e.target.matches && e.target.matches('.art-img, .nc-img, .shots img')) e.target.remove(); }, true);
+document.addEventListener('error', (e) => { if (e.target.matches && e.target.matches('.art-img, .nc-img, .av-img, .shots img')) e.target.remove(); }, true);
 // Cambia el HTML solo si es distinto: no reinicia vídeos ni imágenes en cada refresco.
 function setHtml(el, html) { if (el._html !== html) { el._html = html; el.innerHTML = html; } }
 
@@ -326,7 +329,7 @@ async function runQueue() {
   try {
     await invoke('install_game', { game: slug, force });
     line(slug, 'ok', trf('{g} está instalado y listo para jugar.', { g: title }));
-    toast(trf('{g} instalado y listo', { g: title }), 'ok');
+    popup({ icon: `<span class="pop-cover">${artOf(gameOf(slug), 'cover')}</span>`, title, text: tr('Instalado y listo para jugar'), sound: 'done', go: () => openGame(slug) });
     if (slug === 'eclipse') award('ach_install');
   } catch (err) {
     if (err && err.code === 'PAUSED') { paused.add(slug); line(slug, '', tr('Descarga en pausa. Pulsa REANUDAR cuando quieras.')); }
@@ -536,5 +539,6 @@ $('btnGeDelete').addEventListener('click', async () => {
   } catch (err) { setStatus($('geStatusLine'), 'err', errMsg(err)); }
 });
 
+scene.start();
 applyLang();
 boot();

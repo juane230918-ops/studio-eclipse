@@ -957,6 +957,50 @@ async fn supabase_rpc(name: &str, body: serde_json::Value) -> Res<serde_json::Va
     }
 }
 
+/// Funciones sociales que la interfaz puede llamar con el login del jugador.
+/// Lista cerrada: el permiso real lo decide cada función en la base de datos.
+const SOCIAL_RPC: [&str; 8] = [
+    "friends_list", "search_players", "player_profile", "save_profile", "mod_clear_profile", "sync_game_time", "online_players", "community_feed",
+];
+#[tauri::command]
+async fn social(app: AppHandle, state: State<'_, AppState>, name: String, args: serde_json::Value) -> Res<serde_json::Value> {
+    if !SOCIAL_RPC.contains(&name.as_str()) {
+        return Err(AppError::new("BAD_INPUT", "Acción no válida."));
+    }
+    match user_access(&app, &state).await {
+        Ok(access) => supabase_rpc_user(&access, &name, args).await,
+        // "Conectados" también se puede ver sin sesión recordada.
+        Err(_) if name == "online_players" => supabase_rpc(&name, args).await,
+        Err(e) => Err(e),
+    }
+}
+
+/// Id del usuario dentro de su token de acceso.
+fn token_user(jwt: &str) -> Option<String> {
+    use base64::Engine;
+    let body = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(jwt.split('.').nth(1)?).ok()?;
+    let v: serde_json::Value = serde_json::from_slice(&body).ok()?;
+    v.get("sub")?.as_str().map(String::from)
+}
+/// Publica la foto de perfil (ya reducida por la interfaz) para que la vean los demás.
+#[tauri::command]
+async fn publish_avatar(app: AppHandle, state: State<'_, AppState>, data: String) -> Res<String> {
+    use base64::Engine;
+    let bad = || AppError::new("BAD_INPUT", "La imagen no es válida.");
+    let (head, b64) = data.split_once(',').ok_or_else(bad)?;
+    let (mime, ext) = match head {
+        "data:image/webp;base64" => ("image/webp", "webp"),
+        "data:image/png;base64" => ("image/png", "png"),
+        _ => return Err(bad()),
+    };
+    let bytes = base64::engine::general_purpose::STANDARD.decode(b64).map_err(|_| bad())?;
+    let access = user_access(&app, &state).await?;
+    let uid = token_user(&access).ok_or_else(|| AppError::new("AUTH_FAILED", "Vuelve a iniciar sesión para continuar."))?;
+    let url = games::storage_put(&access, &format!("avatars/{uid}/{}.{ext}", now()), mime, bytes).await?;
+    supabase_rpc_user(&access, "save_profile", serde_json::json!({ "p": { "avatar": url } })).await?;
+    Ok(url)
+}
+
 #[tauri::command]
 async fn heartbeat(state: State<'_, AppState>, sid: String, public: bool) -> Res<()> {
     let user = match state.user.lock().unwrap().clone() {
@@ -966,8 +1010,13 @@ async fn heartbeat(state: State<'_, AppState>, sid: String, public: bool) -> Res
     // Siempre se guarda el nombre real + si el perfil es público. Los jugadores ven
     // "Jugador anónimo" para los no públicos; el staff ve el nombre real igualmente.
     // "playing" indica si el jugador está dentro del juego ahora mismo.
-    let playing = !state.playing.lock().unwrap().is_empty();
-    let _ = supabase_rpc("heartbeat", serde_json::json!({ "sid": sid, "name": user, "is_public": public, "playing": playing })).await;
+    let game = state.playing.lock().unwrap().last().cloned();
+    let mut args = serde_json::json!({ "sid": sid, "name": user, "is_public": public, "playing": game.is_some(), "game": game.unwrap_or_default() });
+    if supabase_rpc("heartbeat", args.clone()).await.is_err() {
+        // Base de datos sin el SQL de la v1.2.0: la función antigua no conoce el juego.
+        args.as_object_mut().unwrap().remove("game");
+        let _ = supabase_rpc("heartbeat", args).await;
+    }
     Ok(())
 }
 
@@ -1261,6 +1310,8 @@ fn main() {
             tray_set,
             tray_get,
             quit_app,
+            social,
+            publish_avatar,
             admin_grant_coins,
             open_discord,
             check_update
