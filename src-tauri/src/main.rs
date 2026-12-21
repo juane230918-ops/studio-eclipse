@@ -979,10 +979,10 @@ async fn supabase_rpc(name: &str, body: serde_json::Value) -> Res<serde_json::Va
 
 /// Funciones sociales que la interfaz puede llamar con el login del jugador.
 /// Lista cerrada: el permiso real lo decide cada función en la base de datos.
-const SOCIAL_RPC: [&str; 36] = [
+const SOCIAL_RPC: [&str; 37] = [
     "friends_list", "search_players", "player_profile", "save_profile", "mod_clear_profile", "sync_game_time", "online_players", "community_feed",
     "groups_list", "group_create", "group_add", "group_rename", "group_leave", "group_send", "group_feed", "dm_feed", "send_invite", "inbox",
-    "set_activity", "game_achs", "game_ach_save", "game_ach_delete", "game_ach_unlock", "ach_rarity", "shop_state",
+    "set_activity", "game_achs", "game_ach_save", "game_ach_delete", "game_ach_unlock", "ach_rarity", "shop_state", "buy_set",
     "pass_tick", "pass_state", "pass_buy", "pass_claim", "mission_claim", "season_save",
     "report_player", "report_resolve", "mod_queue", "admin_overview", "players_admin",
 ];

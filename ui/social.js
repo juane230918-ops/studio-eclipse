@@ -111,7 +111,7 @@ function friendRow(f) {
   const btns = pend
     ? (f.incoming ? `<button class="fr-b yes" data-yes="${f.friendship_id}" title="${tr('Aceptar')}" aria-label="${tr('Aceptar')}">✓</button>` : '') + `<button class="fr-b no" data-no="${f.friendship_id}" title="${tr(f.incoming ? 'Rechazar' : 'Cancelar solicitud')}" aria-label="${tr(f.incoming ? 'Rechazar' : 'Cancelar solicitud')}">×</button>`
     : (n ? `<span class="fr-n">${n > 9 ? '9+' : n}</span>` : '') + `<button class="fr-b" data-prof="${esc(f.username)}" title="${tr('Ver perfil')}" aria-label="${tr('Ver perfil')}"><svg viewBox="0 0 16 16"><circle cx="8" cy="5.5" r="2.6"/><path d="M3 13.5c0-2.6 2.2-4.2 5-4.2s5 1.6 5 4.2"/></svg></button>`;
-  return `<div class="fr ${pend ? 'st-off' : stateCls(f)}" data-fr="${f.friendship_id}">
+  return `<div class="fr ${pend ? 'st-off' : stateCls(f)}" data-fr="${f.friendship_id}">${plateHtml(f.plate)}
     <button class="fr-main" data-${pend ? 'prof' : 'chat'}="${esc(pend ? f.username : f.other_id)}">${avatarHtml(f)}<span class="fr-t">${colorSpan('fr-name', f.username, f.color)}<span class="fr-sub">${esc(sub)}</span></span></button>${btns}</div>`;
 }
 function groupRow(g) {
@@ -368,7 +368,7 @@ function renderPlayer() {
   const btns = isMe ? b('edit', 'Editar perfil', 'gold') + b('ach', 'Logros', 'ghost')
     : { friend: b('chat', 'Enviar mensaje', 'gold') + b('inv', 'Invitar a jugar', 'ghost'), in: b('yes', 'Aceptar solicitud', 'gold') + b('no', 'Rechazar', 'ghost'), out: b('no', 'Cancelar solicitud', 'ghost'), none: b('add', 'Añadir amigo', 'gold') }[p.relation] || '';
   const lv = levelOf(p), have = new Set(p.achievements || []);
-  const top = `<div class="pl-hero"><div class="hero-art${p.banner ? ' bn-' + token(p.banner) : ''}">${art && !p.banner ? artOf(art, 'hero') : ''}</div>
+  const top = `${p.effect ? `<div class="pl-fx">${efxHtml(p.effect)}</div>` : ''}<div class="pl-hero"><div class="hero-art${p.banner ? ' bn-' + token(p.banner) : ''}">${art && !p.banner ? artOf(art, 'hero') : ''}</div>
     <div class="pl-top"><div class="pl-av ${p.visible ? stateCls(p) : 'st-off'}">${avatarHtml(p, 'xl')}</div>
       <div class="pl-id"><h2>${colorSpan('', p.username, p.color)}</h2>${p.title ? `<span class="ttl">${esc(titleText(p.title))}</span>` : ''}
         ${p.visible ? `<div class="pl-state ${stateCls(p)}">${esc(stateText(p))}</div>` : ''}
@@ -473,7 +473,7 @@ async function loadOnlineList() {
   $('comCount').textContent = (items || []).length;
   setHtml(box, (items || []).map((p) => {
     const x = { ...p, username: p.name || tr('Jugador anónimo'), online: true };
-    return `<button class="on-card ${stateCls(x)}"${p.name ? ` data-prof="${esc(p.name)}"` : ' disabled'}>${avatarHtml(p.name ? x : { username: '?' })}<span class="fr-t">${colorSpan('fr-name', x.username, p.color)}<span class="fr-sub">${esc(stateText(x))}${p.hidden && p.name ? ' · ' + tr('oculto') : ''}</span></span></button>`;
+    return `<button class="on-card ${stateCls(x)}"${p.name ? ` data-prof="${esc(p.name)}"` : ' disabled'}>${plateHtml(p.plate)}${avatarHtml(p.name ? x : { username: '?' })}<span class="fr-t">${colorSpan('fr-name', x.username, p.color)}<span class="fr-sub">${esc(stateText(x))}${p.hidden && p.name ? ' · ' + tr('oculto') : ''}</span></span></button>`;
   }).join('') || `<span class="muted">${tr('No hay nadie conectado ahora mismo.')}</span>`);
 }
 async function loadChat(jump) {

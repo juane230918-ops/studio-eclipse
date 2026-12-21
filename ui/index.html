@@ -91,7 +91,7 @@
       <button class="nav-item on" data-view="library"><svg viewBox="0 0 16 16"><path d="M2 3h12v10H2z"/><path d="M2 6h12"/></svg><span data-i18n="Biblioteca">Biblioteca</span> <span class="dot-badge hidden" id="libBadge"></span></button>
       <button class="nav-item" data-view="news"><svg viewBox="0 0 16 16"><path d="M2 3h9v10H2z"/><path d="M11 6h3v5a2 2 0 0 1-3 0z"/><path d="M4 6h5M4 9h5"/></svg><span data-i18n="Noticias">Noticias</span> <span class="badge hidden" id="newsBadge"></span></button>
       <button class="nav-item" data-view="community"><svg viewBox="0 0 16 16"><circle cx="6" cy="6" r="2.1"/><path d="M1.5 13.5c0-2.3 2-3.8 4.5-3.8s4.5 1.5 4.5 3.8"/><path d="M11 4.3a2.1 2.1 0 0 1 0 4M12 10c1.8.2 3 1.6 3 3.5"/></svg><span data-i18n="Comunidad">Comunidad</span></button>
-      <button class="nav-item" data-view="shop"><svg viewBox="0 0 16 16"><path d="M3 5h10l-.8 7.5a1 1 0 0 1-1 .9H4.8a1 1 0 0 1-1-.9z"/><path d="M5.5 5V4a2.5 2.5 0 0 1 5 0v1"/></svg><span data-i18n="Tienda">Tienda</span></button>
+      <button class="nav-item" data-view="shop"><svg viewBox="0 0 16 16"><path d="M3 5h10l-.8 7.5a1 1 0 0 1-1 .9H4.8a1 1 0 0 1-1-.9z"/><path d="M5.5 5V4a2.5 2.5 0 0 1 5 0v1"/></svg><span data-i18n="Tienda">Tienda</span> <span class="badge hidden" id="shopBadge"></span></button>
       <button class="nav-item" data-view="achievements"><svg viewBox="0 0 16 16"><path d="M5 2.500h6v3.700a3 3 0 0 1-6 0zM5 3.700H2.700c0 2 .8 3 2.500 3.200M11 3.700h2.300c0 2-.8 3-2.500 3.200M8 9.200V12M5.500 13.500h5"/></svg><span data-i18n="Logros">Logros</span></button>
       <button class="nav-item" data-view="feedback"><svg viewBox="0 0 16 16"><path d="M2 3h12v8H6l-3 3V11H2z"/><path d="M5 6h6M5 8h4"/></svg><span data-i18n="Feedback">Feedback</span></button>
       <button class="nav-item" data-view="settings"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M12.6 3.4l-1.4 1.4M4.8 11.2l-1.4 1.4"/></svg><span data-i18n="Ajustes">Ajustes</span></button>
@@ -233,20 +233,21 @@
     <section class="view hidden" data-view="shop">
       <div class="view-head"><h2 data-i18n="Tienda">Tienda</h2><span data-coins></span></div>
       <div class="tabs wide">
-        <button class="tab" data-sec="home" data-i18n="Destacado">Destacado</button><button class="tab" data-sec="pass" data-i18n="Pase de batalla">Pase de batalla</button>
-        <button class="tab" data-sec="name_color" data-i18n="Colores">Colores</button><button class="tab" data-sec="avatar_frame" data-i18n="Marcos">Marcos</button>
-        <button class="tab" data-sec="banner" data-i18n="Fondos">Fondos</button><button class="tab" data-sec="title" data-i18n="Títulos">Títulos</button>
+        <button class="tab" data-sec="home" data-i18n="Destacado">Destacado</button><button class="tab tab-pass" data-sec="pass"><svg class="ico" viewBox="0 0 24 24"><path d="M12 4l2.400 5.100 5.600.7-4.100 3.800 1.100 5.500-5-2.800-5 2.800 1.100-5.500L4 9.800l5.600-.7z"/></svg><span data-i18n="Pase de batalla">Pase de batalla</span><i class="tab-n hidden" id="passTabN"></i></button>
+        <button class="tab" data-sec="sets" data-i18n="Colecciones">Colecciones</button><button class="tab" data-sec="banner" data-i18n="Fondos">Fondos</button><button class="tab" data-sec="avatar_frame" data-i18n="Decoraciones">Decoraciones</button><button class="tab" data-sec="effect" data-i18n="Efectos">Efectos</button><button class="tab" data-sec="plate" data-i18n="Placas">Placas</button><button class="tab" data-sec="name_color" data-i18n="Colores">Colores</button><button class="tab" data-sec="title" data-i18n="Títulos">Títulos</button>
       </div>
       <div class="pad" data-secpane="home">
-        <div class="sf" id="shopFeat"></div>
-        <h3 data-i18n="Novedades de la tienda">Novedades de la tienda</h3><div class="sp-grid" id="shopNew"></div>
+        <div class="sf" id="shopFeat"></div><div id="shopDeals"></div><div id="shopNew"></div>
         <h3 data-i18n="Cómo ganar monedas">Cómo ganar monedas</h3>
         <ul class="how"><li data-i18n="Consigue logros">Consigue logros</li><li data-i18n="Sube de nivel en el pase">Sube de nivel en el pase</li><li data-i18n="Completa logros dentro de los juegos">Completa logros dentro de los juegos</li></ul>
       </div>
       <div class="pad" data-secpane="pass" id="passView"></div>
-      <div class="pad" data-secpane="name_color"><div class="sp-grid" id="shop_name_color"></div></div>
-      <div class="pad" data-secpane="avatar_frame"><div class="sp-grid" id="shop_avatar_frame"></div></div>
+      <div class="pad" data-secpane="sets" id="shopSets"></div>
       <div class="pad" data-secpane="banner"><div class="sp-grid wide" id="shop_banner"></div></div>
+      <div class="pad" data-secpane="avatar_frame"><div class="sp-grid" id="shop_avatar_frame"></div></div>
+      <div class="pad" data-secpane="effect"><div class="sp-grid wide" id="shop_effect"></div></div>
+      <div class="pad" data-secpane="plate"><div class="sp-grid wide" id="shop_plate"></div></div>
+      <div class="pad" data-secpane="name_color"><div class="sp-grid" id="shop_name_color"></div></div>
       <div class="pad" data-secpane="title"><div class="sp-grid" id="shop_title"></div></div>
     </section>
 

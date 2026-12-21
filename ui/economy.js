@@ -26,6 +26,15 @@ Object.assign(EN, {
   'Misiones de hoy': "Today's missions", 'Misiones de la semana': "This week's missions", 'Entra en el launcher': 'Open the launcher', 'Juega 30 minutos': 'Play for 30 minutes', 'Habla con alguien': 'Talk to someone', 'Juega 5 horas': 'Play for 5 hours', 'Juega 4 días distintos': 'Play on 4 different days', 'Recoger': 'Collect', 'Hecho': 'Done',
   'Además ganas 2 XP por cada minuto de juego, hasta 3 horas al día.': 'You also earn 2 XP per minute played, up to 3 hours a day.', 'Ahora mismo no hay ninguna temporada activa.': 'There is no active season right now.', '¿Desbloquear el pase premium por {n} monedas?': 'Unlock the premium pass for {n} coins?', 'Pase premium desbloqueado': 'Premium pass unlocked', 'Recompensas del pase': 'Pass rewards', '+{n} monedas': '+{n} coins', 'Nivel {n} del pase': 'Pass level {n}', 'Necesitas {n} monedas.': 'You need {n} coins.',
   'Todos': 'All',
+  'Bosque espectral': 'Spectral Forest', 'Reino en llamas': 'Burning Kingdom', 'Invierno eterno': 'Eternal Winter', 'Jardín de cerezos': 'Cherry Garden', 'Abismo': 'Abyss', 'Tormenta': 'Tempest', 'Círculo arcano': 'Arcane Circle', 'Cosmos': 'Cosmos', 'Luna de sangre': 'Blood Moon', 'Eclipse real': 'Royal Eclipse',
+  'Guardián': 'Guardian', 'Incendiario': 'Firebrand', 'Alma de hielo': 'Frozen Soul', 'Flor errante': 'Drifting Blossom', 'De las profundidades': 'From the Deep', 'Voz del trueno': 'Voice of Thunder', 'Arcanista': 'Arcanist', 'Viajero estelar': 'Star Traveller', 'Sanguinario': 'Bloodthirsty',
+  'Fases lunares': 'Moon phases', 'Polvo de oro': 'Gold dust', 'Volcán': 'Volcano', 'Efecto de perfil': 'Profile effect', 'Placa de nombre': 'Nameplate',
+  'Colecciones': 'Collections', 'Decoraciones': 'Decorations', 'Efectos': 'Effects', 'Placas': 'Nameplates', 'Ofertas del día': 'Deals of the day', 'Ver todas': 'See all', '{a} de {b} piezas': '{a} of {b} pieces', 'Colección completa': 'Collection complete', 'Exclusiva del pase': 'Pass exclusive',
+  'Comprar todo por {n}': 'Buy all for {n}', '−25 % al comprar la colección': '−25% when you buy the collection', 'Ponérmela entera': 'Equip everything', 'Colección puesta': 'Collection equipped', 'Toca una pieza para verla sola.': 'Click a piece to see it on its own.', 'Ver colección': 'See collection',
+  'Común': 'Common', 'Raro': 'Rare', 'Épico': 'Epic', 'Legendario': 'Legendary', 'Del pase': 'Pass',
+  'Así se verá en la lista de amigos': 'This is how it looks in the friends list', 'En línea': 'Online', 'Gran premio': 'Grand prize', 'Nivel {n}': 'Level {n}', 'Siguiente premio': 'Next reward', 'Premios': 'Rewards', 'Anterior': 'Previous', 'Siguiente': 'Next', 'Colecciones de esta temporada': 'This season\'s collections', 'Solo se consiguen en el pase.': 'Only available in the pass.', '{n} premios por recoger': '{n} rewards to collect',
+  '¡Nivel {n} del pase!': 'Pass level {n}!', 'Tienes premios esperando en la tienda.': 'Rewards are waiting for you in the shop.', 'Juega 1 hora': 'Play for 1 hour', 'Completa 10 misiones diarias': 'Complete 10 daily missions', 'Monedas': 'Coins',
+  'Gran coleccionista': 'Grand collector', 'Consigue 20 artículos': 'Own 20 items', 'De la cabeza a los pies': 'Head to toe', 'Completa una colección': 'Complete a collection', 'Totalidad alcanzada': 'Totality reached', 'Llega al nivel 30 del pase': 'Reach pass level 30',
 });
 
 // ======================= CATÁLOGOS =======================
@@ -37,6 +46,7 @@ const ACHS = [
   { code: 'ach_play20h', icon: 'crown', coins: 500, cat: 'Jugar', t: 'Leyenda viva', d: 'Juega 20 horas en total', goal: 20, at: () => myStats.total_seconds / 3600 },
   { code: 'ach_times10', icon: 'flame', coins: 150, cat: 'Jugar', t: 'Constante', d: 'Juega 10 partidas', goal: 10, at: () => myStats.times_played },
   { code: 'ach_pass10', icon: 'star', coins: 200, cat: 'Jugar', t: 'Constancia', d: 'Llega al nivel 10 del pase', goal: 10, at: () => (pass ? passLevel() : 0) },
+  { code: 'ach_pass30', icon: 'crown', coins: 500, cat: 'Jugar', t: 'Totalidad alcanzada', d: 'Llega al nivel 30 del pase', goal: 30, at: () => (pass ? passLevel() : 0) },
   { code: 'ach_friend', icon: 'users', coins: 50, cat: 'Comunidad', t: 'Social', d: 'Añade tu primer amigo', goal: 1, at: () => friendCount() },
   { code: 'ach_friends5', icon: 'heart', coins: 150, cat: 'Comunidad', t: 'En buena compañía', d: 'Ten 5 amigos', goal: 5, at: () => friendCount() },
   { code: 'ach_chat', icon: 'chat', coins: 30, cat: 'Comunidad', t: 'Saludo', d: 'Escribe en el chat global' },
@@ -45,10 +55,12 @@ const ACHS = [
   { code: 'ach_avatar', icon: 'image', coins: 40, cat: 'Perfil y colección', t: 'Tu rostro', d: 'Pon una foto de perfil' },
   { code: 'ach_name', icon: 'pen', coins: 30, cat: 'Perfil y colección', t: 'Identidad', d: 'Cambia tu nombre de usuario' },
   { code: 'ach_collector', icon: 'gem', coins: 150, cat: 'Perfil y colección', t: 'Coleccionista', d: 'Consigue 5 artículos de la tienda', goal: 5, at: () => progress.cosmetics.length },
+  { code: 'ach_items20', icon: 'gem', coins: 300, cat: 'Perfil y colección', t: 'Gran coleccionista', d: 'Consigue 20 artículos', goal: 20, at: () => progress.cosmetics.length },
+  { code: 'ach_set', icon: 'star', coins: 300, cat: 'Perfil y colección', t: 'De la cabeza a los pies', d: 'Completa una colección', goal: 1, at: () => Object.keys(SETS).filter((s) => setItems(s).length && setItems(s).every((c) => progress.cosmetics.includes(c.code))).length },
 ];
 const friendCount = () => friends.filter((f) => f.status === 'accepted').length;
 
-const KINDS = { name_color: 'Color de nombre', avatar_frame: 'Marco de avatar', banner: 'Fondo de perfil', title: 'Título' };
+const KINDS = { banner: 'Fondo de perfil', avatar_frame: 'Marco de avatar', effect: 'Efecto de perfil', plate: 'Placa de nombre', name_color: 'Color de nombre', title: 'Título' };
 const item = (code, kind, price, value, name, more = {}) => ({ code, kind, price, now: price, value, name, ...more });
 // "base": ya existía antes de la v1.3.0 (se puede vender aunque falte el SQL nuevo).
 const COSMETICS = Object.fromEntries([
@@ -57,10 +69,25 @@ const COSMETICS = Object.fromEntries([
   item('nc_rainbow', 'name_color', 800, 'rainbow', 'Arcoíris', { base: 1 }), item('nc_solar', 'name_color', 900, 'solar', 'Solar'), item('nc_totality', 'name_color', 0, 'totality', 'Totalidad', { exclusive: true }),
   item('af_silver', 'avatar_frame', 250, 'silver', 'Aro de plata'), item('af_gold', 'avatar_frame', 300, 'gold', 'Aro dorado', { base: 1 }), item('af_glow', 'avatar_frame', 400, 'glow', 'Resplandor', { base: 1 }), item('af_thorn', 'avatar_frame', 600, 'thorn', 'Espinas'),
   item('af_flames', 'avatar_frame', 700, 'flames', 'Llamas', { base: 1 }), item('af_orbit', 'avatar_frame', 850, 'orbit', 'Órbita'), item('af_aurora', 'avatar_frame', 900, 'aurora', 'Aurora', { base: 1 }), item('af_corona', 'avatar_frame', 0, 'corona', 'Corona solar', { exclusive: true }),
-  item('bn_dusk', 'banner', 300, 'dusk', 'Crepúsculo'), item('bn_tide', 'banner', 300, 'tide', 'Marea'), item('bn_ember', 'banner', 450, 'ember', 'Ascuas'), item('bn_aurora', 'banner', 700, 'aurora', 'Aurora'), item('bn_void', 'banner', 700, 'void', 'Vacío'), item('bn_totality', 'banner', 0, 'totality', 'Totalidad', { exclusive: true }),
+  item('bn_dusk', 'banner', 300, 'dusk', 'Crepúsculo'), item('bn_tide', 'banner', 300, 'tide', 'Marea'), item('bn_ember', 'banner', 450, 'ember', 'Volcán'), item('bn_aurora', 'banner', 700, 'aurora', 'Aurora'), item('bn_void', 'banner', 700, 'void', 'Vacío'), item('bn_totality', 'banner', 0, 'totality', 'Totalidad', { exclusive: true }),
   item('tt_wanderer', 'title', 150, 'wanderer', 'Errante'), item('tt_hunter', 'title', 250, 'hunter', 'Cazador'), item('tt_nightborn', 'title', 250, 'nightborn', 'Hijo de la noche'), item('tt_legend', 'title', 1200, 'legend', 'Leyenda'),
   item('tt_herald', 'title', 0, 'herald', 'Heraldo', { exclusive: true }), item('tt_eclipsed', 'title', 0, 'eclipsed', 'Eclipsado', { exclusive: true }),
+  item('af_lunar', 'avatar_frame', 0, 'lunar', 'Fases lunares', { exclusive: true }), item('fx_dust', 'effect', 0, 'dust', 'Polvo de oro', { exclusive: true }), item('pl_dusk', 'plate', 0, 'dusk', 'Crepúsculo', { exclusive: true }),
+  item('pl_aurora', 'plate', 300, 'aurora', 'Aurora'), item('pl_void', 'plate', 300, 'void', 'Vacío'), item('pl_tide', 'plate', 200, 'tide', 'Marea'),
 ].map((c) => [c.code, c]));
+// Colecciones: cada una trae fondo, decoración, efecto, placa, color y título a juego. [nombre, título]
+const SETS = { forest: ['Bosque espectral', 'Guardián'], embers: ['Reino en llamas', 'Incendiario'], frost: ['Invierno eterno', 'Alma de hielo'], sakura: ['Jardín de cerezos', 'Flor errante'], abyss: ['Abismo', 'De las profundidades'], storm: ['Tormenta', 'Voz del trueno'], arcane: ['Círculo arcano', 'Arcanista'], cosmos: ['Cosmos', 'Viajero estelar'], blood: ['Luna de sangre', 'Sanguinario'], royal: ['Eclipse real', 'Eclipsado'] };
+const SET_PRICE = { banner: ['bn', 400], avatar_frame: ['af', 500], effect: ['fx', 450], plate: ['pl', 250], name_color: ['nc', 350], title: ['tt', 150] };
+for (const s in SETS) for (const kind in SET_PRICE) {
+  const [pre, price] = SET_PRICE[kind], code = `${pre}_${s}`, free = s === 'blood' || s === 'royal';
+  if (s === 'royal' && !['af', 'fx', 'pl'].includes(pre)) continue;
+  COSMETICS[code] = { ...item(code, kind, free ? 0 : price, s, SETS[s][kind === 'title' ? 1 : 0], { exclusive: free }), set: s };
+}
+['bn_totality', 'nc_totality', 'tt_eclipsed'].forEach((c) => { COSMETICS[c].set = 'royal'; });
+const setItems = (s) => Object.keys(KINDS).map((k) => Object.values(COSMETICS).find((c) => c.set === s && c.kind === k)).filter(Boolean);
+const rarityOf = (c) => (c.exclusive ? ['pass', 'Del pase'] : c.price >= 700 ? ['legend', 'Legendario'] : c.price >= 450 ? ['epic', 'Épico'] : c.price >= 300 ? ['rare', 'Raro'] : ['common', 'Común']);
+const plateHtml = (v) => (v ? `<span class="plate plt-${token(v)}" aria-hidden="true"></span>` : '');
+const efxHtml = (v) => (v ? `<canvas class="efx" data-fx="${token(v)}" aria-hidden="true"></canvas>` : '');
 const valueOf = (kind) => (COSMETICS[progress[kind]] || {}).value || '';
 const token = (v) => String(v || '').replace(/[^a-z0-9]/gi, '');
 const titleText = (v) => { const c = COSMETICS['tt_' + token(v)]; return c ? tr(c.name) : ''; };
@@ -76,6 +103,8 @@ function applyCosmetics() {
   n.style.color = color.charAt(0) === '#' ? color : '';
   n.className = 'pname' + (color && color.charAt(0) !== '#' ? ' nc-' + token(color) : '');
   a.className = a.className.replace(/ ?frame-\w+/g, '') + (frame ? ' frame-' + token(frame) : '');
+  const pl = $('profileBtn').querySelector('.plate'); if (pl) pl.remove();
+  $('profileBtn').insertAdjacentHTML('afterbegin', plateHtml(valueOf('plate')));
   renderMeCard();
 }
 
@@ -146,38 +175,76 @@ function preview(c, big) {
   if (c.kind === 'name_color') return colorSpan('sp-name', me || 'ECLIPSE', c.value);
   if (c.kind === 'title') return `<span class="sp-title">${esc(tr(c.name))}</span>`;
   if (c.kind === 'banner') return `<span class="sp-banner bn-${token(c.value)}"></span>`;
+  if (c.kind === 'effect') return `<span class="sp-banner bn-${c.value === 'dust' ? 'night' : c.value === 'royal' ? 'totality' : token(c.value)} dim"></span>${efxHtml(c.value)}`;
+  if (c.kind === 'plate') return `<span class="sp-plate">${plateHtml(c.value)}${avatarHtml(meLook(), 'sm')}<b>${esc(me || 'ECLIPSE')}</b></span>`;
   return avatarHtml({ ...meLook(), frame: c.value }, big ? 'lg' : '');
 }
-const meLook = () => ({ username: me || '?', avatar: myAvatar || (mine && mine.avatar) || '', color: valueOf('name_color'), frame: valueOf('avatar_frame'), banner: valueOf('banner'), title: valueOf('title') });
+const meLook = () => ({ username: me || '?', avatar: myAvatar || (mine && mine.avatar) || '', color: valueOf('name_color'), frame: valueOf('avatar_frame'), banner: valueOf('banner'), title: valueOf('title'), effect: valueOf('effect'), plate: valueOf('plate') });
 /** Tarjeta de jugador en pequeño: la que se usa para probar artículos y en "Editar perfil". */
 function playerCard(p) {
-  return `<div class="mc"><div class="mc-bg ${p.banner ? 'bn-' + token(p.banner) : ''}"></div>${avatarHtml(p, 'lg')}<div class="mc-t">${colorSpan('mc-n', p.username, p.color)}${p.title ? `<span class="ttl">${esc(titleText(p.title))}</span>` : ''}${p.bio ? `<span class="mc-b">${esc(p.bio)}</span>` : ''}</div></div>`;
+  return `<div class="mc"><div class="mc-bg ${p.banner ? 'bn-' + token(p.banner) : ''}"></div>${efxHtml(p.effect)}${avatarHtml(p, 'lg')}<div class="mc-t">${colorSpan('mc-n', p.username, p.color)}${p.title ? `<span class="ttl">${esc(titleText(p.title))}</span>` : ''}${p.bio ? `<span class="mc-b">${esc(p.bio)}</span>` : ''}</div></div>`;
 }
+const plateRow = (p) => `<div class="plate-row">${plateHtml(p.plate)}${avatarHtml(p)}<span>${colorSpan('fr-name', p.username, p.color)}<small>${tr('En línea')}</small></span></div>`;
 function priceTag(c) {
   if (progress[c.kind] === c.code) return `<span class="sp-st on">${tr('Puesto')}</span>`;
   if (progress.cosmetics.includes(c.code)) return `<span class="sp-st">${tr('Tuyo')}</span>`;
   if (c.exclusive) return `<span class="sp-st pass">${ico('star')}${tr('Solo en el pase')}</span>`;
   return (c.now < c.price ? `<s>${c.price}</s>` : '') + coinHtml(c.now);
 }
-const itemCard = (c) => `<button class="sp k-${c.kind}${progress[c.kind] === c.code ? ' on' : ''}" data-item="${c.code}"><span class="sp-pv">${preview(c)}</span><span class="sp-b"><b>${esc(tr(c.name))}</b><span class="sp-pr">${priceTag(c)}</span></span></button>`;
-const onSale = () => Object.values(COSMETICS).filter((c) => shop || c.base);
+const itemCard = (c, kind) => `<button class="sp k-${c.kind}${progress[c.kind] === c.code ? ' on' : ''} r-${rarityOf(c)[0]}" data-item="${c.code}"><span class="sp-pv">${preview(c)}</span><span class="sp-b"><b>${esc(kind === 'only' ? tr(KINDS[c.kind]) : tr(c.name))}</b><small class="rar">${tr(rarityOf(c)[1])}${kind === true ? ` <span>${tr(KINDS[c.kind])}</span>` : ''}</small><span class="sp-pr">${priceTag(c)}</span></span></button>`;
+const onSale = () => Object.values(COSMETICS).filter((c) => (shop ? shop.items[c.code] : c.base));
 function left(iso) { const m = Math.max(1, Math.round((new Date(iso) - Date.now()) / 60000)); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h'; }
+/** Tarjeta grande de una colección. */
+function setCard(s) {
+  const all = setItems(s), own = all.filter((c) => progress.cosmetics.includes(c.code)).length, ex = all.every((c) => c.exclusive), bn = all.find((c) => c.kind === 'banner'), missing = all.filter((c) => !progress.cosmetics.includes(c.code));
+  return `<button class="setc" data-set="${s}"><span class="setc-bg bn-${bn.value}"></span><span class="setc-in">${avatarHtml({ ...meLook(), frame: s })}<span class="setc-t"><b>${tr(SETS[s][0])}</b><small>${own === all.length ? tr('Colección completa') : trf('{a} de {b} piezas', { a: own, b: all.length })}</small></span><span class="setc-p">${own === all.length ? ico('check') : ex ? `<span class="sp-st pass">${ico('star')}${tr('Exclusiva del pase')}</span>` : `<s>${missing.reduce((a, c) => a + c.price, 0)}</s>${coinHtml(setPrice(missing))}`}</span></span></button>`;
+}
+const setPrice = (items) => Math.floor(items.reduce((a, c) => a + c.price, 0) * 3 / 4);
+const hasSets = () => !!(shop && shop.items.bn_forest);
 function renderShop() {
-  const all = onSale(), deal = shop && COSMETICS[shop.deal];
-  for (const kind in KINDS) setHtml($('shop_' + kind), all.filter((c) => c.kind === kind).map(itemCard).join('') || `<p class="muted">${esc(tr(NO_SQL))}</p>`);
-  const s = pass && pass.season;
-  setHtml($('shopFeat'), `<button class="sf-pass bn-totality" data-go="pass"><span class="sf-in"><small>${tr('Pase de batalla')}</small><b>${s ? esc(pass.season) : 'STUDIO ECLIPSE'}</b><span>${s ? trf('Nivel {n} del pase', { n: passLevel() }) + ' · ' + daysLeft(pass.ends_at) : ''}</span></span></button>`
-    + (deal ? `<button class="sf-deal" data-item="${deal.code}"><span class="sf-tag">−30 %</span><small>${tr('Oferta del día')} · ${trf('Termina en {t}', { t: left(shop.ends) })}</small><span class="sp-pv">${preview(deal, true)}</span><b>${esc(tr(deal.name))}</b><span class="sp-pr">${priceTag(deal)}</span></button>` : ''));
-  setHtml($('shopNew'), (shop ? ['bn_aurora', 'af_orbit', 'nc_solar', 'tt_legend', 'bn_void', 'af_thorn'] : ['af_aurora', 'nc_rainbow', 'af_flames']).filter((c) => c !== (shop && shop.deal)).slice(0, 5).map((c) => itemCard(COSMETICS[c])).join(''));
+  const all = onSale(), order = Object.keys(SETS), by = (a, b) => (a.exclusive - b.exclusive) || (order.indexOf(a.set) + 99) % 99 - (order.indexOf(b.set) + 99) % 99;
+  for (const kind in KINDS) setHtml($('shop_' + kind), all.filter((c) => c.kind === kind).sort(by).map((c) => itemCard(c)).join('') || `<p class="muted">${esc(tr(NO_SQL))}</p>`);
+  const s = pass && pass.season, n = s ? claimable().length : 0, top = s && COSMETICS[(pass.rewards.filter((r) => r.premium && r.cosmetic).pop() || {}).cosmetic];
+  $('shopBadge').textContent = n || ''; $('shopBadge').classList.toggle('hidden', !n);
+  $('passTabN').textContent = s ? passLevel() : ''; $('passTabN').classList.toggle('hidden', !s);
+  setHtml($('shopFeat'), `<button class="sf-pass bn-totality" data-go="pass">${efxHtml('royal')}<span class="sf-in"><small>${ico('star')}${tr('Pase de batalla')}</small><b>${s ? esc(pass.season) : 'STUDIO ECLIPSE'}</b>${s ? `<span class="sf-lv">${trf('Nivel {n}', { n: passLevel() })}<span class="pbar"><span class="pfill" style="width:${passLevel() >= maxLevel() ? 100 : pass.xp % pass.per_level / pass.per_level * 100}%"></span></span>${daysLeft(pass.ends_at)}</span><span class="btn gold sm">${n ? trf('{n} premios por recoger', { n }) : tr('Ver el pase')}</span>` : ''}</span>${top && top.kind === 'avatar_frame' ? `<span class="sf-top">${avatarHtml({ ...meLook(), frame: top.value }, 'xl')}</span>` : ''}</button>`);
+  const deals = shop ? (shop.deals || [shop.deal]).map((c) => COSMETICS[c]).filter(Boolean) : [];
+  setHtml($('shopDeals'), deals.length ? `<h3>${tr('Ofertas del día')}<small>${trf('Termina en {t}', { t: left(shop.ends) })}</small></h3><div class="sp-grid deals">${deals.map((c) => itemCard(c, true).replace('<span class="sp-pv">', '<span class="sf-tag">−30 %</span><span class="sp-pv">')).join('')}</div>` : '');
+  const sale = order.filter((x) => !setItems(x).every((c) => c.exclusive)), day = Math.floor(Date.now() / 864e5);
+  setHtml($('shopNew'), hasSets() ? `<h3>${tr('Colecciones')}<button class="link" data-go="sets">${tr('Ver todas')}</button></h3><div class="setg">${[0, 1, 2, 3].map((i) => setCard(sale[(day + i) % sale.length])).join('')}</div>` : `<div class="sp-grid">${['af_aurora', 'nc_rainbow', 'af_flames'].map((c) => itemCard(COSMETICS[c])).join('')}</div>`);
+  setHtml($('shopSets'), hasSets() ? `<p class="muted">${tr('−25 % al comprar la colección')}</p><div class="setg">${order.map(setCard).join('')}</div>` : `<p class="muted">${esc(tr(NO_SQL))}</p>`);
+}
+const LOOK = { name_color: 'color', avatar_frame: 'frame', banner: 'banner', title: 'title', effect: 'effect', plate: 'plate' };
+function openSet(s) {
+  const all = setItems(s), miss = all.filter((c) => !progress.cosmetics.includes(c.code)), ex = all.every((c) => c.exclusive), look = meLook(), price = setPrice(miss), short = price - progress.coins;
+  all.forEach((c) => { look[LOOK[c.kind]] = c.value; });
+  const worn = all.every((c) => progress[c.kind] === c.code);
+  const btn = !miss.length ? (worn ? `<span class="sp-st on">${ico('check')}${tr('Colección puesta')}</span>` : `<button class="btn gold" data-s="wear">${tr('Ponérmela entera')}</button>`) : ex ? `<button class="btn gold" data-s="pass">${tr('Ver el pase')}</button>` : short > 0 ? `<button class="btn gold" disabled>${trf('Te faltan {n} monedas', { n: short })}</button>` : `<button class="btn gold" data-s="buy">${trf('Comprar todo por {n}', { n: price })}</button>`;
+  sheet({ title: tr(SETS[s][0]), cls: 'setm', body: `${playerCard(look)}${plateRow(look)}<p class="muted sm">${tr('Toca una pieza para verla sola.')}</p><div class="sp-grid six">${all.map((c) => itemCard(c, 'only').replace('data-item=', 'data-s="i:' + c.code + '" data-x-item=')).join('')}</div>`, foot: `${coinHtml(progress.coins)}<span class="grow"></span>${!ex && miss.length ? `<s class="muted">${miss.reduce((a, c) => a + c.price, 0)}</s>` : ''}${btn}` }, async (a, b) => {
+    if (a.startsWith('i:')) return openItem(a.slice(2));
+    if (a === 'pass') { closeSheet(); return switchView('shop', 'pass'); }
+    b.disabled = true;
+    try {
+      if (a === 'buy') {
+        const r = await social('buy_set', { p_set: s });
+        if (!r || !r.ok) throw { message: tr(r && r.reason === 'coins' ? 'No tienes monedas suficientes.' : 'No se pudo comprar.') };
+        progress.coins = r.coins; progress.cosmetics.push(...r.items); play('ach'); toast(trf('{a} ya es tuyo', { a: tr(SETS[s][0]) }), 'ok'); renderEconomy(); checkAchs(); openSet(s);
+      } else {
+        for (const c of all) await equip(c.kind, c.code, true);
+        applyCosmetics(); renderEconomy(); closeSheet(); toast(tr('Colección puesta'), 'ok');
+      }
+    } catch (err) { b.disabled = false; toast(errMsg(err), 'err'); }
+  });
 }
 function openItem(code) {
   const c = COSMETICS[code]; if (!c) return;
   const owned = progress.cosmetics.includes(code), on = progress[c.kind] === code, short = c.now - progress.coins;
-  const look = meLook(); look[{ name_color: 'color', avatar_frame: 'frame', banner: 'banner', title: 'title' }[c.kind]] = c.value;
+  const look = meLook(); look[LOOK[c.kind]] = c.value;
   const btn = on ? `<button class="btn ghost" data-s="off">${tr('Quitar')}</button>` : owned ? `<button class="btn gold" data-s="on">${tr('Poner')}</button>`
     : c.exclusive ? `<button class="btn gold" data-s="pass">${tr('Ver el pase')}</button>` : short > 0 ? `<button class="btn gold" disabled>${trf('Te faltan {n} monedas', { n: short })}</button>` : `<button class="btn gold" data-s="buy">${trf('Comprar por {n}', { n: c.now })}</button>`;
-  sheet({ title: tr(c.name), cls: 'narrow', body: `<p class="muted">${tr(KINDS[c.kind])}${c.exclusive && !owned ? ' · ' + tr('Se consigue en el pase de batalla.') : ''}</p>${playerCard(look)}<p class="muted sm center">${tr('Así te verán los demás')}</p>`, foot: `${coinHtml(progress.coins)}<span class="grow"></span>${btn}` }, async (a, b) => {
+  sheet({ title: tr(c.name), cls: 'narrow', body: `<p class="muted">${tr(KINDS[c.kind])} · <span class="rar r-${rarityOf(c)[0]}">${tr(rarityOf(c)[1])}</span>${c.exclusive && !owned ? ' · ' + tr('Se consigue en el pase de batalla.') : ''}</p>${c.kind === 'plate' ? plateRow(look) : playerCard(look)}<p class="muted sm center">${tr(c.kind === 'plate' ? 'Así se verá en la lista de amigos' : 'Así te verán los demás')}</p>`, foot: `${coinHtml(progress.coins)}<span class="grow"></span>${c.set && hasSets() ? `<button class="btn ghost" data-s="set">${tr('Ver colección')}</button>` : ''}${btn}` }, async (a, b) => {
     if (a === 'pass') { closeSheet(); return switchView('shop', 'pass'); }
+    if (a === 'set') return openSet(c.set);
     b.disabled = true;
     try {
       if (a === 'buy') {
@@ -190,65 +257,77 @@ function openItem(code) {
     } catch (err) { b.disabled = false; toast(errMsg(err), 'err'); }
   });
 }
-async function equip(kind, code) {
+async function equip(kind, code, quiet) {
   const r = await invoke('equip_cosmetic', { kind, code });
   if (!r || !r.ok) throw { message: tr('No se pudo guardar.') };
-  progress[kind] = code || null; applyCosmetics(); renderEconomy();
+  progress[kind] = code || null; if (!quiet) { applyCosmetics(); renderEconomy(); }
 }
 document.querySelector('[data-view="shop"].view').addEventListener('click', (e) => {
-  const i = e.target.closest('[data-item]'), g = e.target.closest('[data-go]');
-  if (i) openItem(i.dataset.item); else if (g) switchView('shop', g.dataset.go);
+  const i = e.target.closest('[data-item]'), g = e.target.closest('[data-go]'), st = e.target.closest('[data-set]');
+  if (i) openItem(i.dataset.item); else if (st) openSet(st.dataset.set); else if (g) switchView('shop', g.dataset.go);
 });
 
 // ---------- Inventario (Editar perfil) ----------
 function renderInventory() {
   setHtml($('invList'), Object.keys(KINDS).map((k) => {
     const mineK = progress.cosmetics.map((c) => COSMETICS[c]).filter((c) => c && c.kind === k);
-    return mineK.length ? `<h4>${tr(KINDS[k])}</h4><div class="sp-grid">${mineK.map(itemCard).join('')}</div>` : '';
+    return mineK.length ? `<h4>${tr(KINDS[k])}</h4><div class="sp-grid">${mineK.map((c) => itemCard(c)).join('')}</div>` : '';
   }).join('') || `<p class="muted">${tr('Todavía no tienes nada. Pásate por la tienda.')}</p><button class="btn gold sm" data-shop>${tr('Ir a la tienda')}</button>`);
 }
 $('invList').addEventListener('click', (e) => { const i = e.target.closest('[data-item]'); if (i) openItem(i.dataset.item); if (e.target.closest('[data-shop]')) switchView('shop'); });
 function renderMeCard() { if ($('meCard')) setHtml($('meCard'), playerCard({ ...meLook(), bio: (mine && mine.bio) || '' })); }
 
 // ======================= PASE DE BATALLA =======================
-const MISSIONS = { d_login: 'Entra en el launcher', d_play: 'Juega 30 minutos', d_talk: 'Habla con alguien', w_play: 'Juega 5 horas', w_days: 'Juega 4 días distintos' };
+const MISSIONS = { d_long: 'Juega 1 hora', w_daily: 'Completa 10 misiones diarias', d_login: 'Entra en el launcher', d_play: 'Juega 30 minutos', d_talk: 'Habla con alguien', w_play: 'Juega 5 horas', w_days: 'Juega 4 días distintos' };
 const maxLevel = () => Math.max(...pass.rewards.map((r) => r.level));
 const passLevel = () => Math.min(Math.floor(pass.xp / pass.per_level), maxLevel());
 function daysLeft(iso) { const d = Math.floor((new Date(iso) - Date.now()) / 86400000); return d < 1 ? tr('Último día') : trf('Quedan {n} días', { n: d }); }
 let passErr = '';
 async function loadPass() {
   try { pass = await social('pass_state'); passErr = ''; } catch (err) { pass = null; passErr = errMsg(err); }
+  // Subir de nivel se celebra una vez.
+  if (pass) {
+    const k = `passLv:${me}:${pass.season}`, was = localStorage.getItem(k), lv = passLevel();
+    if (was !== null && lv > Number(was)) popup({ icon: ico('star'), title: trf('¡Nivel {n} del pase!', { n: lv }), text: tr('Tienes premios esperando en la tienda.'), cls: 'ach-pop', sound: 'ach', go: () => switchView('shop', 'pass') });
+    localStorage.setItem(k, lv);
+  }
   renderPass(); renderShop(); checkAchs();
 }
 const claimable = () => pass.rewards.filter((r) => r.level <= passLevel() && (!r.premium || pass.premium) && !pass.claimed.includes((r.premium ? 'p' : 'f') + r.level));
 function renderPass() {
   const box = $('passView');
   if (!pass) return setHtml(box, `<div class="empty">${ico('star')}<p>${esc(passErr || tr('Ahora mismo no hay ninguna temporada activa.'))}</p></div>`);
-  const lv = passLevel(), max = maxLevel(), inLv = pass.xp % pass.per_level, ready = new Set(claimable());
+  const lv = passLevel(), max = maxLevel(), inLv = pass.xp % pass.per_level, ready = new Set(claimable()), pct = lv >= max ? 100 : inLv / pass.per_level * 100;
   const cell = (l, prem) => {
     const r = pass.rewards.find((x) => x.level === l && x.premium === prem);
     if (!r) return '<span class="pt none"></span>';
     const c = r.cosmetic && COSMETICS[r.cosmetic], got = pass.claimed.includes((prem ? 'p' : 'f') + l);
-    return `<button class="pt${prem ? ' prem' : ''}${got ? ' got' : ready.has(r) ? ' ready' : ''}${c ? ' big' : ''}" ${c ? `data-item="${c.code}" title="${esc(tr(KINDS[c.kind]) + ': ' + tr(c.name))}"` : 'tabindex="-1"'}><span class="pt-in">${c ? preview(c) : `<i class="coin"></i><b>${r.coins}</b>`}</span>${got ? `<span class="pt-ck">${ico('check')}</span>` : prem && !pass.premium ? `<span class="pt-ck lock">${ico('lock')}</span>` : ''}</button>`;
+    return `<button class="pt${prem ? ' prem' : ''}${got ? ' got' : ready.has(r) ? ' ready' : ''}${c ? ' big' : ''}" ${c ? `data-item="${c.code}"` : 'tabindex="-1"'}><span class="pt-in">${c ? preview(c) : `<i class="coin"></i><b>${r.coins}</b>`}</span>${c ? `<span class="pt-n"><b>${esc(tr(c.name))}</b><small>${tr(KINDS[c.kind])}</small></span>` : ''}${got ? `<span class="pt-ck">${ico('check')}</span>` : prem && !pass.premium ? `<span class="pt-ck lock">${ico('lock')}</span>` : ''}</button>`;
   };
   const cols = Array.from({ length: max }, (_, i) => i + 1).map((l) => `<div class="pc${l <= lv ? ' done' : ''}${l === lv + 1 ? ' next' : ''}">${cell(l, false)}<span class="pc-n"><span>${l}</span></span>${cell(l, true)}</div>`).join('');
+  const prizes = pass.rewards.filter((r) => r.cosmetic && COSMETICS[r.cosmetic]), last = prizes.filter((r) => r.premium).pop(), next = prizes.find((r) => r.level > lv), lastC = last && COSMETICS[last.cosmetic];
+  const show = (t, r, big) => { const c = COSMETICS[r.cosmetic]; return `<button class="pz${big ? ' big' : ''}" data-item="${c.code}"><small>${tr(t)}</small><span class="sp-pv">${preview(c, big)}</span><b>${esc(tr(c.name))}</b><small>${tr(KINDS[c.kind])}</small><small>${trf('Nivel {n}', { n: r.level })}</small></button>`; };
+  const season = ['blood', 'royal'].filter((x) => prizes.some((r) => COSMETICS[r.cosmetic].set === x) && hasSets());
   const mis = (w) => pass.missions.filter((m) => m.weekly === w).map((m) => `<div class="ms${m.claimed ? ' got' : ''}"><span class="ms-t"><b>${tr(MISSIONS[m.code] || m.code)}</b><span class="pbar"><span class="pfill" style="width:${m.done / m.goal * 100}%"></span></span></span><small>${m.done} / ${m.goal}</small>${m.claimed ? `<span class="ms-ok">${ico('check')}${tr('Hecho')}</span>` : `<button class="btn ${m.done >= m.goal ? 'gold' : 'ghost'} sm" ${m.done >= m.goal ? '' : 'disabled'} data-mission="${esc(m.code)}">+${m.xp} XP</button>`}</div>`).join('');
   const scroll = box.querySelector('.track'), at = scroll ? scroll.scrollLeft : -1;
-  setHtml(box, `<div class="pass-top bn-totality"><div class="pass-in"><small>${trf('Temporada: {s}', { s: esc(pass.season) })} · ${daysLeft(pass.ends_at)}</small><div class="pass-lv"><b>${lv}</b><span><span class="pbar"><span class="pfill" style="width:${lv >= max ? 100 : inLv / pass.per_level * 100}%"></span></span><small>${lv >= max ? tr('Nivel máximo') : trf('{a} / {b} XP para el nivel {n}', { a: inLv, b: pass.per_level, n: lv + 1 })}</small></span></div>
-      <div class="pass-b">${ready.size ? `<button class="btn gold" data-claim>${tr('Recoger recompensas')} (${ready.size})</button>` : ''}${pass.premium ? `<span class="sp-st pass">${ico('star')}${tr('Pase premium activo')}</span>` : `<button class="btn ${ready.size ? 'ghost' : 'gold'}" data-premium>${trf('Desbloquear premium · {n}', { n: pass.price })} <i class="coin"></i></button>`}</div></div></div>
+  setHtml(box, `<div class="pass-top bn-totality">${efxHtml('royal')}<div class="pass-in"><small>${trf('Temporada: {s}', { s: esc(pass.season) })} · ${daysLeft(pass.ends_at)}</small><div class="pass-lv"><span class="ringlv" style="--p:${pct}%"><b>${lv}</b></span><span><b>${lv >= max ? tr('Nivel máximo') : trf('Nivel {n}', { n: lv })}</b><span class="pbar"><span class="pfill" style="width:${pct}%"></span></span>${lv >= max ? '' : `<small>${trf('{a} / {b} XP para el nivel {n}', { a: inLv, b: pass.per_level, n: lv + 1 })}</small>`}</span></div>
+      <div class="pass-b">${ready.size ? `<button class="btn gold" data-claim>${tr('Recoger recompensas')} (${ready.size})</button>` : ''}${pass.premium ? `<span class="sp-st pass">${ico('star')}${tr('Pase premium activo')}</span>` : `<button class="btn ${ready.size ? 'ghost' : 'gold'}" data-premium>${trf('Desbloquear premium · {n}', { n: pass.price })} <i class="coin"></i></button>`}</div></div>
+      <div class="pz-w">${next && next !== last ? show('Siguiente premio', next) : ''}${lastC ? show('Gran premio', last, true) : ''}</div></div>
+    <div class="track-h"><h3>${tr('Premios')}</h3><button class="fr-b" data-scroll="-1" aria-label="${tr('Anterior')}">‹</button><button class="fr-b" data-scroll="1" aria-label="${tr('Siguiente')}">›</button></div>
     <div class="track-w"><div class="track-l"><span>${tr('Gratis')}</span><span>${ico('star')}${tr('Premium')}</span></div><div class="track">${cols}</div></div>
-    <div class="ms-cols"><div><h3>${tr('Misiones de hoy')}</h3>${mis(false)}</div><div><h3>${tr('Misiones de la semana')}</h3>${mis(true)}</div></div><p class="muted sm pad-t">${tr('Además ganas 2 XP por cada minuto de juego, hasta 3 horas al día.')}</p>`);
-  const t = box.querySelector('.track'); if (t) t.scrollLeft = at >= 0 ? at : Math.max(0, (lv - 2) * 92);
+    <div class="ms-cols"><div><h3>${tr('Misiones de hoy')}</h3>${mis(false)}</div><div><h3>${tr('Misiones de la semana')}</h3>${mis(true)}</div></div><p class="muted sm pad-t">${tr('Además ganas 2 XP por cada minuto de juego, hasta 3 horas al día.')}</p>${season.length ? `<h3>${tr('Colecciones de esta temporada')}</h3><div class="setg">${season.map(setCard).join('')}</div>` : ''}`);
+  const t = box.querySelector('.track'); if (t) t.scrollLeft = at >= 0 ? at : Math.max(0, (lv - 2) * 124);
 }
 $('passView').addEventListener('wheel', (e) => { const t = e.target.closest('.track'); if (t && !e.shiftKey && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { t.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
 $('passView').addEventListener('click', async (e) => {
   const b = e.target.closest('button'); if (!b || b.disabled) return;
+  if (b.dataset.scroll) return $('passView').querySelector('.track').scrollBy({ left: b.dataset.scroll * 496, behavior: 'smooth' });
   try {
     if (b.dataset.mission) { b.disabled = true; pass = await social('mission_claim', { p_code: b.dataset.mission }); play('friend'); renderPass(); renderShop(); checkAchs(); }
     if ('claim' in b.dataset) {
       b.disabled = true;
       const r = await social('pass_claim'); await Promise.all([loadPass(), loadProgress()]); play('ach');
-      sheet({ title: tr('Recompensas del pase'), cls: 'narrow', body: `<div class="sp-grid">${r.items.map((c) => (COSMETICS[c] ? itemCard(COSMETICS[c]) : '')).join('')}</div>${r.coins ? `<p class="won"><i class="coin"></i>${trf('+{n} monedas', { n: r.coins })}</p>` : ''}` });
+      sheet({ title: tr('Recompensas del pase'), cls: 'narrow', body: `<div class="sp-grid">${r.items.map((c) => (COSMETICS[c] ? itemCard(COSMETICS[c], true) : '')).join('')}</div>${r.coins ? `<p class="won"><i class="coin"></i>${trf('+{n} monedas', { n: r.coins })}</p>` : ''}` });
       $('sheet').querySelectorAll('[data-item]').forEach((x) => x.addEventListener('click', () => openItem(x.dataset.item)));
     }
     if ('premium' in b.dataset) {
