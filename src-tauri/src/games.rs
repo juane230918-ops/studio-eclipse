@@ -17,16 +17,16 @@ pub fn check_slug(s: &str) -> Res<()> {
 }
 
 // ---------- Rutas ----------
-fn game_dir(base: &Path, slug: &str) -> PathBuf {
+pub fn game_dir(base: &Path, slug: &str) -> PathBuf {
     base.join("games").join(slug)
 }
-fn install_file(base: &Path, slug: &str) -> PathBuf {
+pub fn install_file(base: &Path, slug: &str) -> PathBuf {
     base.join(format!("{slug}.install.json"))
 }
 fn manifest_file(base: &Path, slug: &str) -> PathBuf {
     base.join(format!("{slug}.files.json"))
 }
-fn cache_file(base: &Path, slug: &str) -> PathBuf {
+pub fn cache_file(base: &Path, slug: &str) -> PathBuf {
     if slug == MAIN_GAME { base.join("catalog.cache.json") } else { base.join(format!("{slug}.catalog.cache.json")) }
 }
 /// Nombre del catálogo dentro de una Release. El de los demás juegos es distinto a propósito:
@@ -43,33 +43,35 @@ fn slug_of_catalog(asset: &str) -> Option<String> {
     check_slug(s).ok().map(|_| s.to_string())
 }
 /// Descarga a medias. ECLIPSE mantiene el nombre antiguo para poder reanudar lo ya empezado.
-fn part_name(slug: &str, sha: &str) -> String {
+pub fn part_name(slug: &str, sha: &str) -> String {
     let short = &sha[..16.min(sha.len())];
     if slug == MAIN_GAME { format!("{short}.part") } else { format!("{slug}@{short}.part") }
 }
-fn is_stale_part(name: &str, slug: &str, keep: &str) -> bool {
+pub fn is_stale_part(name: &str, slug: &str, keep: &str) -> bool {
     name.ends_with(".part")
         && name != keep
         && if slug == MAIN_GAME { !name.contains('@') } else { name.starts_with(&format!("{slug}@")) }
 }
 
-#[derive(Serialize, Deserialize, Clone)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Installed {
-    version: String,
-    exe: String,
-    sha256: String,
-    installed_at: u64,
+    pub version: String,
+    pub exe: String,
+    pub sha256: String,
+    pub installed_at: u64,
+    /// Número de build (solo ECLIPSE; 0 en lo instalado por un launcher anterior).
+    #[serde(default)]
+    pub build: u32,
 }
 pub fn installed_ok(base: &Path, slug: &str) -> Option<Installed> {
-    let inst: Installed = read_json(&install_file(base, slug))?;
+    let own = if slug == MAIN_GAME { read_json(&game_dir(base, slug).join(eclipse::MARK)) } else { None };
+    let inst: Installed = own.or_else(|| read_json(&install_file(base, slug)))?;
     game_dir(base, slug).join(&inst.exe).is_file().then_some(inst)
 }
 
 // ---------- GitHub Releases ----------
 #[derive(Deserialize)]
 struct GhRelease {
-    #[serde(default)]
-    tag_name: String,
     #[serde(default)]
     prerelease: bool,
     #[serde(default)]
@@ -88,17 +90,15 @@ pub struct Releases {
     at: Instant,
     /// De la más nueva a la más antigua.
     list: Vec<GhRelease>,
-    /// La marcada como "Latest" en GitHub (permite volver atrás con ECLIPSE).
-    latest_tag: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
 pub struct NewsItem {
     #[serde(default)]
-    date: String,
-    title: String,
+    pub date: String,
+    pub title: String,
     #[serde(default)]
-    body: String,
+    pub body: String,
 }
 /// catalog.json que el administrador publica junto al paquete cifrado.
 #[derive(Serialize, Deserialize, Clone)]
@@ -128,15 +128,13 @@ pub fn signed_message(c: &Catalog) -> Vec<u8> {
     }
     .into_bytes()
 }
-fn verify_catalog(c: &Catalog, slug: &str, pubkey_hex: &str) -> Res<()> {
+fn verify_catalog(c: &Catalog, slug: &str, keys: &[&str]) -> Res<()> {
     let bad = || AppError::new("BAD_SIGNATURE", "Esta versión no está firmada por STUDIO ECLIPSE. Por seguridad, no se instalará.");
     let game = if c.game.is_empty() { MAIN_GAME } else { &c.game };
     if game != slug {
         return Err(bad());
     }
-    let pk = VerifyingKey::from_bytes(&<[u8; 32]>::try_from(hex::decode(pubkey_hex).unwrap()).unwrap()).map_err(|_| bad())?;
-    let sig = Signature::from_slice(&hex::decode(c.sig.trim()).map_err(|_| bad())?).map_err(|_| bad())?;
-    pk.verify(&signed_message(c), &sig).map_err(|_| bad())
+    if signed_by(keys, &signed_message(c), &c.sig) { Ok(()) } else { Err(bad()) }
 }
 
 async fn gh_json<T: for<'de> Deserialize<'de>>(path: &str) -> Res<T> {
@@ -161,14 +159,9 @@ async fn releases(state: &AppState) -> Res<Arc<Releases>> {
             return Ok(r.clone());
         }
     }
-    let (list, latest) = futures_util::future::join(
-        gh_json::<Vec<GhRelease>>("releases?per_page=100"),
-        gh_json::<GhRelease>("releases/latest"),
-    )
-    .await;
-    let mut list = list?;
+    let mut list = gh_json::<Vec<GhRelease>>("releases?per_page=100").await?;
     list.sort_by(|a, b| b.published_at.cmp(&a.published_at));
-    let r = Arc::new(Releases { at: Instant::now(), list, latest_tag: latest.ok().map(|l| l.tag_name) });
+    let r = Arc::new(Releases { at: Instant::now(), list });
     *state.releases.lock().unwrap() = Some(r.clone());
     Ok(r)
 }
@@ -181,11 +174,7 @@ impl GhRelease {
 impl Releases {
     /// Versión vigente de un juego: la más reciente que incluya su catálogo.
     fn current(&self, slug: &str) -> Option<&GhRelease> {
-        let has = |r: &&GhRelease| r.catalog(slug).is_some();
-        (slug == MAIN_GAME)
-            .then(|| self.list.iter().find(|r| Some(&r.tag_name) == self.latest_tag.as_ref()).filter(has))
-            .flatten()
-            .or_else(|| self.list.iter().filter(|r| !r.prerelease).find(has))
+        self.list.iter().filter(|r| !r.prerelease).find(|r| r.catalog(slug).is_some())
     }
 }
 
@@ -216,7 +205,7 @@ async fn fetch_catalog(state: &AppState, slug: &str) -> Res<RemoteCatalog> {
         return Err(AppError::new("BAD_RESPONSE", "El catálogo publicado no es válido."));
     }
     // Solo se aceptan versiones firmadas por STUDIO ECLIPSE.
-    verify_catalog(&catalog, slug, SIGN_PUBKEY_HEX)?;
+    verify_catalog(&catalog, slug, SIGN_KEYS)?;
     Ok(RemoteCatalog { catalog, pak_url, released: rel.published_at.clone() })
 }
 
@@ -386,14 +375,17 @@ pub fn open_trailer(url: String) -> Res<()> {
 // ---------- Catálogos ----------
 #[derive(Serialize)]
 pub struct CatalogView {
-    game: String,
-    version: String,
-    size: u64,
-    news: Vec<NewsItem>,
-    released: Option<String>,
-    installed: Option<Installed>,
-    update_available: bool,
-    error: Option<AppError>,
+    pub game: String,
+    pub version: String,
+    pub size: u64,
+    pub news: Vec<NewsItem>,
+    pub released: Option<String>,
+    pub installed: Option<Installed>,
+    pub update_available: bool,
+    pub error: Option<AppError>,
+    pub build: u32,
+    /// Versión guardada a la que se puede volver (solo ECLIPSE).
+    pub previous: Option<String>,
 }
 fn cached_view(base: &Path, slug: &str, error: Option<AppError>) -> CatalogView {
     let installed = installed_ok(base, slug);
@@ -407,6 +399,8 @@ fn cached_view(base: &Path, slug: &str, error: Option<AppError>) -> CatalogView 
         installed,
         update_available: false,
         error,
+        build: 0,
+        previous: None,
     }
 }
 async fn online_view(state: &AppState, base: &Path, slug: &str) -> CatalogView {
@@ -423,6 +417,8 @@ async fn online_view(state: &AppState, base: &Path, slug: &str) -> CatalogView {
                 news: rc.catalog.news,
                 released: rc.released,
                 error: None,
+                build: 0,
+                previous: None,
             }
         }
         Err(e) => cached_view(base, slug, Some(e)),
@@ -435,10 +431,13 @@ pub async fn get_catalogs(app: AppHandle, state: State<'_, AppState>, games: Vec
     games.iter().try_for_each(|g| check_slug(g))?;
     let base = base_dir(&app)?;
     if offline {
-        return Ok(games.iter().map(|g| cached_view(&base, g, None)).collect());
+        return Ok(games.iter().map(|g| if g == MAIN_GAME { eclipse::cached_view(&base, None) } else { cached_view(&base, g, None) }).collect());
     }
     let _ = releases(&state).await; // una sola consulta para todos
-    Ok(futures_util::future::join_all(games.iter().map(|g| online_view(&state, &base, g))).await)
+    let (app, state, base) = (&app, &*state, base.as_path());
+    Ok(futures_util::future::join_all(games.iter().map(|g| async move {
+        if g == MAIN_GAME { eclipse::online_view(app, base).await } else { online_view(state, base, g).await }
+    })).await)
 }
 
 // ---------- Historial de noticias de versiones ----------
@@ -456,12 +455,17 @@ pub struct ReleaseNews {
 #[tauri::command]
 pub async fn news_history(app: AppHandle, state: State<'_, AppState>) -> Res<Vec<ReleaseNews>> {
     require_user(&state)?;
-    let path = base_dir(&app)?.join("news.cache.json");
+    let mine: Vec<ReleaseNews> = eclipse::history(&app).await.into_iter().map(|(b, version, news)| ReleaseNews { key: format!("build-{b}"), game: MAIN_GAME.into(), version, news }).collect();
+    let old = old_news(&app, &state).await?;
+    Ok(mine.into_iter().chain(old).collect())
+}
+async fn old_news(app: &AppHandle, state: &AppState) -> Res<Vec<ReleaseNews>> {
+    let path = base_dir(app)?.join("news.cache.json");
     let mut cached: Vec<ReleaseNews> = read_json(&path).unwrap_or_default();
     for c in cached.iter_mut().filter(|c| c.game.is_empty()) {
         c.game = MAIN_GAME.into(); // guardado por la 1.0.9, cuando solo existía ECLIPSE
     }
-    let Ok(rels) = releases(&state).await else { return Ok(cached) };
+    let Ok(rels) = releases(state).await else { return Ok(cached) };
     let http = client()?;
     let found = rels.list.iter().flat_map(|r| r.assets.iter().filter_map(|a| slug_of_catalog(&a.name).map(|s| (s, a))));
     let jobs = found.map(|(game, a)| {
@@ -515,7 +519,11 @@ pub async fn install_game(app: AppHandle, state: State<'_, AppState>, game: Stri
         return Err(AppError::new("BUSY", "Ya hay una operación en curso."));
     }
     state.pause.store(false, Ordering::SeqCst);
-    let r = run_install(&app, &state, &game, force).await;
+    let r = if game == MAIN_GAME {
+        match not_playing(&state, &game).and_then(|_| base_dir(&app)) { Ok(base) => eclipse::install(&app, &base, force).await, Err(e) => Err(e) }
+    } else {
+        run_install(&app, &state, &game, force).await
+    };
     state.running.store(false, Ordering::SeqCst);
     r
 }
@@ -549,7 +557,7 @@ async fn run_install(app: &AppHandle, state: &AppState, slug: &str, force: bool)
     // ---- Descarga con reanudación ----
     let mut attempt = 0;
     loop {
-        match download_to(app, state, &rc.pak_url, cat.size, &part).await {
+        match download_to(&|d, t, s| emit(app, "download", d, t, s), state, &rc.pak_url, cat.size, &part).await {
             Ok(()) => break,
             Err(e) if e.code == "PAUSED" => return Err(e),
             Err(e) if e.code == "NETWORK" && attempt < MAX_RETRIES => {
@@ -593,11 +601,11 @@ async fn run_install(app: &AppHandle, state: &AppState, slug: &str, force: bool)
     .map_err(|e| e.at("install"))
 }
 
-fn part_len(p: &Path) -> u64 {
+pub fn part_len(p: &Path) -> u64 {
     fs::metadata(p).map(|m| m.len()).unwrap_or(0)
 }
 
-async fn download_to(app: &AppHandle, state: &AppState, url: &str, size: u64, part: &Path) -> Res<()> {
+pub async fn download_to(on: &(dyn Fn(u64, u64, f64) + Sync), state: &AppState, url: &str, size: u64, part: &Path) -> Res<()> {
     let mut have = part_len(part);
     if have > size {
         fs::remove_file(part).map_err(io_err)?;
@@ -628,7 +636,7 @@ async fn download_to(app: &AppHandle, state: &AppState, url: &str, size: u64, pa
     let mut stream = resp.bytes_stream();
     let mut done = have;
     let (mut last_emit, mut win_start, mut win_bytes, mut speed) = (Instant::now(), Instant::now(), 0u64, 0.0f64);
-    emit(app, "download", done, size, 0.0);
+    on(done, size, 0.0);
     while let Some(chunk) = stream.next().await {
         if state.pause.load(Ordering::SeqCst) {
             file.flush().await.map_err(io_err)?;
@@ -653,7 +661,7 @@ async fn download_to(app: &AppHandle, state: &AppState, url: &str, size: u64, pa
         }
         if last_emit.elapsed() >= Duration::from_millis(150) {
             last_emit = Instant::now();
-            emit(app, "download", done, size, speed);
+            on(done, size, speed);
         }
     }
     file.flush().await.map_err(io_err)?;
@@ -664,7 +672,7 @@ async fn download_to(app: &AppHandle, state: &AppState, url: &str, size: u64, pa
     Ok(())
 }
 
-fn hash_file(path: &Path, mut step: impl FnMut(u64)) -> Res<String> {
+pub fn hash_file(path: &Path, mut step: impl FnMut(u64)) -> Res<String> {
     let mut f = fs::File::open(path).map_err(io_err)?;
     let mut h = Sha256::new();
     let mut buf = vec![0u8; 1 << 20];
@@ -757,7 +765,7 @@ fn install_zip(base: &Path, slug: &str, zip_bytes: Vec<u8>, cat: &Catalog, step:
 
     let sha = cat.sha256.to_lowercase();
     let _ = write_json(&manifest_file(base, slug), &Manifest { sha256: sha.clone(), files });
-    let inst = Installed { version: cat.version.clone(), exe, sha256: sha, installed_at: now() };
+    let inst = Installed { version: cat.version.clone(), exe, sha256: sha, installed_at: now(), build: 0 };
     write_json(&install_file(base, slug), &inst)?;
     Ok(inst)
 }
@@ -798,7 +806,7 @@ fn find_exe(dir: &Path) -> Option<String> {
 }
 
 // ---------- Jugar y tiempo jugado ----------
-fn not_playing(state: &AppState, slug: &str) -> Res<()> {
+pub fn not_playing(state: &AppState, slug: &str) -> Res<()> {
     if state.playing.lock().unwrap().iter().any(|g| g == slug) {
         return Err(AppError::new("IN_USE", "El juego está abierto. Ciérralo e inténtalo de nuevo."));
     }
@@ -899,6 +907,9 @@ pub fn play_game(app: AppHandle, state: State<'_, AppState>, game: String) -> Re
     not_playing(&state, &game)?;
     let base = base_dir(&app)?;
     let inst = installed_ok(&base, &game).ok_or_else(|| AppError::new("NOT_INSTALLED", "El juego no está instalado."))?;
+    if game == MAIN_GAME && eclipse::is_open(&base) {
+        return Err(AppError::new("IN_USE", "ECLIPSE ya está abierto."));
+    }
     let dir = game_dir(&base, &game);
     let user = state.user.lock().unwrap().clone().unwrap_or_default();
     let link = base.join(format!("{game}.link.jsonl"));
@@ -936,13 +947,13 @@ pub fn play_game(app: AppHandle, state: State<'_, AppState>, game: String) -> Re
     // Estadísticas: cuenta la partida al lanzar y suma el tiempo jugado al cerrar el juego.
     tauri::async_runtime::spawn(async move {
         let _ = supabase_rpc("inc_play", serde_json::json!({ "p_name": user })).await;
-        let secs = tauri::async_runtime::spawn_blocking(move || {
+        let (secs, fine) = tauri::async_runtime::spawn_blocking(move || {
             let start = Instant::now();
-            let _ = child.wait();
-            start.elapsed().as_secs()
+            let fine = child.wait().is_ok_and(|s| s.success());
+            (start.elapsed().as_secs(), fine)
         })
         .await
-        .unwrap_or(0);
+        .unwrap_or((0, true));
         playing.lock().unwrap().retain(|g| *g != game);
         edit_play(&base, &user, |u| {
             let e = u.games.entry(game.clone()).or_default();
@@ -950,6 +961,9 @@ pub fn play_game(app: AppHandle, state: State<'_, AppState>, game: String) -> Re
             e.last_played = now();
         });
         let _ = app.emit("game-exit", &game);
+        if game == MAIN_GAME && eclipse::closed(&base, inst.build, fine, secs) {
+            let _ = app.emit("eclipse-failed", ());
+        }
         if secs > 0 {
             let _ = supabase_rpc("add_playtime", serde_json::json!({ "p_name": user, "secs": secs })).await;
         }
@@ -971,9 +985,15 @@ pub fn uninstall_game(app: AppHandle, state: State<'_, AppState>, game: String) 
         return Err(AppError::new("BUSY", "Espera a que termine la descarga en curso."));
     }
     let base = base_dir(&app)?;
+    if game == MAIN_GAME && eclipse::is_open(&base) {
+        return Err(AppError::new("IN_USE", "ECLIPSE está abierto. Ciérralo e inténtalo de nuevo."));
+    }
     let dir = game_dir(&base, &game);
     if dir.exists() {
         fs::remove_dir_all(&dir).map_err(io_err)?;
+    }
+    if game == MAIN_GAME {
+        eclipse::uninstall(&base);
     }
     let _ = fs::remove_file(install_file(&base, &game));
     let _ = fs::remove_file(manifest_file(&base, &game));
@@ -996,7 +1016,7 @@ fn dir_size(p: &Path) -> u64 {
 pub fn disk_usage(app: AppHandle, games: Vec<String>) -> Res<HashMap<String, u64>> {
     games.iter().try_for_each(|g| check_slug(g))?;
     let base = base_dir(&app)?;
-    Ok(games.into_iter().filter(|g| installed_ok(&base, g).is_some()).map(|g| { let n = dir_size(&game_dir(&base, &g)); (g, n) }).collect())
+    Ok(games.into_iter().filter(|g| installed_ok(&base, g).is_some()).map(|g| { let n = dir_size(&game_dir(&base, &g)) + if g == MAIN_GAME { dir_size(&eclipse::prev_dir(&base)) } else { 0 }; (g, n) }).collect())
 }
 
 #[tauri::command]
@@ -1013,8 +1033,8 @@ pub fn open_game_folder(app: AppHandle, game: String) -> Res<()> {
 
 #[derive(Serialize)]
 pub struct VerifyResult {
-    ok: bool,
-    message: String,
+    pub ok: bool,
+    pub message: String,
 }
 /// Compara cada archivo con la huella guardada al instalar. Devuelve los que faltan o han cambiado.
 fn damaged_files(dir: &Path, m: &Manifest, mut step: impl FnMut(u64, u64)) -> Vec<String> {
@@ -1037,6 +1057,11 @@ pub fn verify_game(app: AppHandle, state: State<'_, AppState>, game: String) -> 
     check_slug(&game)?;
     let base = base_dir(&app)?;
     let inst = installed_ok(&base, &game).ok_or_else(|| AppError::new("NOT_INSTALLED", "Falta el ejecutable del juego. Pulsa Reparar."))?;
+    if game == MAIN_GAME && inst.build > 0 {
+        let total = part_len(&game_dir(&base, &game).join(&inst.exe));
+        let mut last = Instant::now();
+        return Ok(eclipse::verify(&base, &inst, |d| if last.elapsed() >= Duration::from_millis(150) { last = Instant::now(); let _ = app.emit("check", (d, total)); }));
+    }
     let manifest: Option<Manifest> = read_json(&manifest_file(&base, &game));
     let Some(m) = manifest.filter(|m| m.sha256 == inst.sha256) else {
         return Ok(VerifyResult { ok: true, message: "El juego está en su sitio. Se instaló con un launcher antiguo: pulsa Reparar una vez para poder revisar archivo por archivo.".into() });
@@ -1109,38 +1134,36 @@ mod tests {
     fn signatures() {
         // Un catálogo REAL ya publicado de ECLIPSE debe seguir siendo válido.
         let real: Catalog = serde_json::from_str(r#"{"version":"0.111","pak":"eclipse-0.111.pak","exe":"ECLIPSE_0111.exe","size":309991613,"sha256":"20af78de35d5807dff1827cefed56a0ba9d9a8f344b6371f8cdf401b2dfd6639","sig":"4315392916d15bc03ebb5730d8da36d41eb902bfed1c223e6517c9c8aabde908a5793889d755ddd60f0c04cb9c58b633482b275d950c18ae187e7d68afe4900f"}"#).unwrap();
-        assert!(verify_catalog(&real, "eclipse", SIGN_PUBKEY_HEX).is_ok());
+        assert!(verify_catalog(&real, "eclipse", SIGN_KEYS).is_ok());
         // …pero no puede hacerse pasar por otro juego
-        assert!(verify_catalog(&real, "otro", SIGN_PUBKEY_HEX).is_err());
+        assert!(verify_catalog(&real, "otro", SIGN_KEYS).is_err());
         let k = SigningKey::from_bytes(&[7u8; 32]);
         let pk = hex::encode(k.verifying_key().to_bytes());
         let mut c = cat("otro", "O.exe");
         c.sig = hex::encode(k.sign(&signed_message(&c)).to_bytes());
-        assert!(verify_catalog(&c, "otro", &pk).is_ok());
+        assert!(verify_catalog(&c, "otro", &[&pk]).is_ok());
         c.exe = "malo.exe".into();
-        assert!(verify_catalog(&c, "otro", &pk).is_err());
+        assert!(verify_catalog(&c, "otro", &[&pk]).is_err());
         c.exe = "O.exe".into();
         c.game = "eclipse".into();
-        assert!(verify_catalog(&c, "eclipse", &pk).is_err());
+        assert!(verify_catalog(&c, "eclipse", &[&pk]).is_err());
     }
 
     #[test]
     fn current_release() {
-        let mk = |tag: &str, date: &str, pre: bool, assets: &[&str]| GhRelease {
-            tag_name: tag.into(), prerelease: pre, published_at: Some(date.into()),
+        let mk = |date: &str, pre: bool, assets: &[&str]| GhRelease {
+            prerelease: pre, published_at: Some(date.into()),
             assets: assets.iter().map(|a| GhAsset { name: a.to_string(), updated_at: String::new(), browser_download_url: String::new() }).collect(),
         };
         let list = || vec![
-            mk("beta", "2026-05", true, &["catalog.json", "catalog-otro.json"]),
-            mk("otro-v1", "2026-04", false, &["catalog-otro.json"]),
-            mk("v2", "2026-03", false, &["catalog.json"]),
-            mk("v1", "2026-02", false, &["catalog.json"]),
+            mk("2026-05", true, &["catalog.json", "catalog-otro.json"]),
+            mk("2026-04", false, &["catalog-otro.json"]),
+            mk("2026-03", false, &["catalog.json"]),
+            mk("2026-02", false, &["catalog.json"]),
         ];
-        let r = |t: &str| Releases { at: Instant::now(), list: list(), latest_tag: Some(t.into()) };
-        assert_eq!(r("otro-v1").current("eclipse").unwrap().tag_name, "v2"); // otro juego como "Latest"
-        assert_eq!(r("v1").current("eclipse").unwrap().tag_name, "v1"); // vuelta atrás manual
-        assert_eq!(r("v2").current("otro").unwrap().tag_name, "otro-v1");
-        assert!(r("v2").current("nada").is_none());
+        let r = Releases { at: Instant::now(), list: list() };
+        assert_eq!(r.current("otro").unwrap().published_at.as_deref(), Some("2026-04")); // la más nueva que no sea de prueba
+        assert!(r.current("nada").is_none());
     }
 
     #[test]

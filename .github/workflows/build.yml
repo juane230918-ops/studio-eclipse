@@ -15,19 +15,9 @@ jobs:
     env:
       # Repositorio donde publicas las Releases del juego. Por defecto, este mismo.
       ECLIPSE_GITHUB_REPO: ${{ github.repository }}
-      # Clave AES de cifrado del juego. Se guarda como secreto del repositorio
+      # Clave AES de los paquetes de los demás juegos (no es una protección: va dentro del .exe). Se guarda como secreto del repositorio
       # (Settings > Secrets and variables > Actions > New repository secret: ECLIPSE_PAK_KEY).
       ECLIPSE_PAK_KEY: ${{ secrets.ECLIPSE_PAK_KEY }}
-      # Verificador de la contraseña de administrador (salt + huella PBKDF2). Secretos:
-      # ECLIPSE_ADMIN_SALT y ECLIPSE_ADMIN_HASH. Así no aparecen en el código público.
-      ECLIPSE_ADMIN_SALT: ${{ secrets.ECLIPSE_ADMIN_SALT }}
-      ECLIPSE_ADMIN_HASH: ${{ secrets.ECLIPSE_ADMIN_HASH }}
-      # Webhook de Discord para el feedback de los jugadores (OPCIONAL). Secreto:
-      # ECLIPSE_FEEDBACK_WEBHOOK. Si falta, el botón de feedback queda desactivado.
-      ECLIPSE_FEEDBACK_WEBHOOK: ${{ secrets.ECLIPSE_FEEDBACK_WEBHOOK }}
-      # Email de la cuenta administradora. Si esa cuenta inicia sesión, el panel de
-      # administración se abre solo (la contraseña solo se pide al publicar una versión).
-      ECLIPSE_ADMIN_EMAIL: ${{ secrets.ECLIPSE_ADMIN_EMAIL }}
       # Firma del auto-update (Tauri). Secretos: TAURI_SIGNING_PRIVATE_KEY y su contraseña.
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
@@ -38,14 +28,6 @@ jobs:
         run: |
           if [[ ! "$ECLIPSE_PAK_KEY" =~ ^[0-9a-fA-F]{64}$ ]]; then
             echo "::error::Falta el secreto ECLIPSE_PAK_KEY (64 caracteres hex). Añádelo en Settings > Secrets and variables > Actions."
-            exit 1
-          fi
-          if [[ ! "$ECLIPSE_ADMIN_SALT" =~ ^[0-9a-fA-F]{32}$ ]]; then
-            echo "::error::Falta el secreto ECLIPSE_ADMIN_SALT (32 caracteres hex)."
-            exit 1
-          fi
-          if [[ ! "$ECLIPSE_ADMIN_HASH" =~ ^[0-9a-fA-F]{64}$ ]]; then
-            echo "::error::Falta el secreto ECLIPSE_ADMIN_HASH (64 caracteres hex)."
             exit 1
           fi
           if [[ -z "$TAURI_SIGNING_PRIVATE_KEY" ]]; then

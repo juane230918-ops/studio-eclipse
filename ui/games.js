@@ -81,6 +81,7 @@ async function refreshCats(offline = false) {
   } catch (err) { if (!offline) setOnline(false); }
   renderAll(); renderNews(); fillGameSelects();
   if (viewOpen('library')) scene.game(featured());
+  if (!offline) autoEclipse();
 }
 async function loadGames() {
   // Primero lo guardado (aparece al instante y permite jugar sin conexión); luego lo publicado.
@@ -262,13 +263,14 @@ function renderGame() {
   $('btnTrailer').classList.toggle('hidden', !g.trailer);
   // Menú: solo lo que tiene sentido ahora
   const idle = !!inst && !['installing', 'running', 'queued'].includes(s);
-  $('gpMenu').querySelectorAll('[data-m]').forEach((b) => b.classList.toggle('hidden', b.dataset.m === 'edit' ? !isOwner() : b.dataset.m === 'folder' ? !inst : !idle));
+  $('gpMenu').querySelectorAll('[data-m]').forEach((b) => b.classList.toggle('hidden', b.dataset.m === 'edit' ? !isOwner() : b.dataset.m === 'folder' ? !inst : !idle || (['fix', 'back'].includes(b.dataset.m) ? cur !== 'eclipse' : ['verify', 'repair'].includes(b.dataset.m) && cur === 'eclipse')));
+  if (cur === 'eclipse') { $('btnEclBack').textContent = trf('Volver a la versión anterior (v{v})', { v: c.previous }); if (!c.previous) $('btnEclBack').classList.add('hidden'); }
   $('gpMore').classList.toggle('hidden', !inst && !isOwner());
 
   $('updateNote').classList.toggle('hidden', s !== 'update');
   $('updateNoteText').textContent = trf('Nueva versión de {g} disponible (v{v}).', { g: g.title, v: c.version });
   const l = lines[cur] || (c.error && s !== 'soon' ? (c.error.code === 'NO_BUILD' ? { kind: '', text: tr('Todavía no hay ninguna versión publicada.') }
-    : { kind: inst ? '' : 'err', text: inst ? tr('Sin conexión. Puedes jugar a la versión instalada.') : c.error.message }) : { kind: '', text: '' });
+    : { kind: inst ? '' : 'err', text: inst && c.error.code !== 'SERVER_DOWN' && c.error.code !== 'NEED_LOGIN' ? tr('Sin conexión. Puedes jugar a la versión instalada.') : errMsg(c.error) }) : { kind: '', text: '' });
   setStatus($('libStatus'), l.kind, l.text);
   $('libStatus').classList.toggle('hidden', !l.text);
 
@@ -302,6 +304,8 @@ $('gpMenu').addEventListener('click', async (e) => {
   const slug = cur;
   if (b.dataset.m === 'edit') return openEditor(gameOf(slug));
   if (b.dataset.m === 'repair') return enqueue(slug, true);
+  if (b.dataset.m === 'fix') return repairEclipse();
+  if (b.dataset.m === 'back') return backEclipse(false);
   if (b.dataset.m === 'uninstall') return uninstall(slug);
   if (b.dataset.m === 'folder') return invoke('open_game_folder', { game: slug }).catch((err) => toast(errMsg(err), 'err'));
   $('libStatus').classList.remove('hidden');
@@ -341,6 +345,7 @@ async function runQueue() {
     if (slug === 'eclipse') award('ach_install');
   } catch (err) {
     if (err && err.code === 'PAUSED') { paused.add(slug); line(slug, '', tr('Descarga en pausa. Pulsa REANUDAR cuando quieras.')); }
+    else if (slug === 'eclipse' && err && err.code === 'IN_USE') { eclTried = 0; line(slug, 'err', errMsg(err)); }
     else { line(slug, 'err', errMsg(err)); toast(title + ': ' + errMsg(err), 'err'); }
   }
   installing = null; prog = null;
@@ -411,6 +416,7 @@ async function uninstall(slug) {
 }
 async function listenGames() {
   await T.event.listen('game-exit', ({ payload }) => { running = running.filter((s) => s !== payload); setTimeout(resumeDownloads, 800); loadPlays(); pingPresence(); loadStats(); loadPass(); social('set_activity', { p_text: '' }).catch(() => {}); setTimeout(() => flushAchs().then(showSessionAchs), 1500); });
+  await T.event.listen('eclipse-failed', () => backEclipse(true));
   await T.event.listen('game-link', ({ payload }) => onGameLink(payload));
   await T.event.listen('check', ({ payload: [d, t] }) => { if (checking) line(checking, 'busy', trf('Revisando los archivos… {p} %', { p: t ? Math.floor(d / t * 100) : 0 })); });
 }
@@ -437,7 +443,7 @@ function fillGameSelects() {
     setHtml(el, list.map((g) => `<option value="${esc(g.slug)}">${esc(g.title)}</option>`).join(''));
     if (list.some((g) => g.slug === keep)) el.value = keep;
   };
-  fill('pkGame', games);
+  fill('pkGame', games.filter((g) => g.slug !== 'eclipse')); // ECLIPSE se publica desde GitHub Actions
   const pub = games.filter((g) => g.status === 'live');
   fill('fbGame', pub);
   $('fbGameRow').classList.toggle('hidden', pub.length < 2);

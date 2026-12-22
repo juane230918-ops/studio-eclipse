@@ -1,0 +1,83 @@
+'use strict';
+// STUDIO ECLIPSE — ECLIPSE: actualización automática, verificar y reparar, vuelta atrás y versiones (owner).
+Object.assign(EN, {
+  'Verificar y reparar': 'Verify and repair', 'Volver a la versión anterior (v{v})': 'Go back to the previous version (v{v})',
+  'Hay una versión nueva. Se instalará al cerrar ECLIPSE.': 'There is a new version. It will be installed when you close ECLIPSE.',
+  'ECLIPSE está dañado. Se está descargando de nuevo…': 'ECLIPSE is damaged. Downloading it again…',
+  '¿Volver a ECLIPSE v{v}? Tus partidas no se tocan, pero una versión más antigua podría no entender una partida guardada con la nueva.': 'Go back to ECLIPSE v{v}? Your saves are not touched, but an older version may not understand a game saved with the new one.',
+  'ECLIPSE no ha arrancado bien tras actualizarse. ¿Volver a la versión anterior (v{v})? Tus partidas no se tocan.': 'ECLIPSE did not start properly after updating. Go back to the previous version (v{v})? Your saves are not touched.',
+  'Volver': 'Go back', 'Seguir con esta': 'Keep this one', 'Ahora tienes ECLIPSE v{v}.': 'You now have ECLIPSE v{v}.',
+  'Actualizar ECLIPSE automáticamente': 'Update ECLIPSE automatically', 'Descarga sola la versión nueva. Si estás jugando, espera a que cierres el juego.': 'Downloads the new version by itself. If you are playing, it waits until you close the game.',
+  'Recibir versiones de prueba': 'Get test versions', 'Solo tu cuenta las ve.': 'Only your account can see them.',
+  'Versiones de ECLIPSE': 'ECLIPSE versions', 'Se publican desde GitHub Actions. Aquí decides quién las recibe.': 'They are published from GitHub Actions. Here you decide who gets them.',
+  'Pasar a estable': 'Move to stable', 'Pasar a pruebas': 'Move to testing', 'Retirar': 'Withdraw', 'Activar': 'Activate', 'Pruebas': 'Testing', 'Estable': 'Stable', 'Retirada': 'Withdrawn',
+  '¿Dar el build {b} a todos los jugadores?': 'Give build {b} to all players?', 'Todavía no hay versiones.': 'There are no versions yet.',
+  'Clave de firma': 'Signing key', 'Clave de firma incorrecta.': 'Wrong signing key.',
+  '🔒 Para <b>publicar y firmar</b> una versión necesitas tu clave de firma.': '🔒 To <b>publish and sign</b> a version you need your signing key.',
+  'El servidor de STUDIO ECLIPSE no responde: puede estar en pausa. Puedes jugar a la versión instalada; las descargas volverán cuando se reactive.': 'The STUDIO ECLIPSE server is not responding: it may be paused. You can play the installed version; downloads will return when it is back.',
+  'La descarga está dañada y se ha borrado. Tu juego sigue como estaba. Pulsa REINTENTAR.': 'The download is damaged and has been deleted. Your game is as it was. Press RETRY.',
+  'ECLIPSE está abierto. Ciérralo e inténtalo de nuevo.': 'ECLIPSE is open. Close it and try again.', 'ECLIPSE ya está abierto.': 'ECLIPSE is already open.', 'Todo correcto: ECLIPSE está intacto.': 'All good: ECLIPSE is intact.',
+});
+const ECL = 'eclipse';
+let eclSet = null, eclTried = 0, eclTimer = null;
+async function autoEclipse() {
+  clearTimeout(eclTimer);
+  if (!eclSet) try { eclSet = await invoke('eclipse_settings') || { auto: true, canal: 'estable' }; } catch { return; }
+  paintEclSet();
+  const c = catOf(ECL);
+  if (!me || !eclSet.auto || !c.checked || !c.update_available || eclTried === c.build || installing === ECL || queue.includes(ECL)) return;
+  let open = running.includes(ECL);
+  if (!open) try { open = await invoke('eclipse_open'); } catch { /* se comprobará al instalar */ }
+  if (open) { line(ECL, '', tr('Hay una versión nueva. Se instalará al cerrar ECLIPSE.')); renderGame(); eclTimer = setTimeout(autoEclipse, 10000); return; }
+  eclTried = c.build; // un intento por versión: si falla o se pausa, manda el jugador
+  enqueue(ECL);
+}
+function paintEclSet() {
+  $('setEclAuto').checked = eclSet.auto; $('setEclTest').checked = eclSet.canal === 'pruebas';
+  $('rowEclTest').classList.toggle('hidden', !isOwner());
+}
+async function saveEclSet() {
+  eclSet = { ...eclSet, auto: $('setEclAuto').checked, canal: $('setEclTest').checked ? 'pruebas' : 'estable' };
+  try { await invoke('eclipse_settings_save', { auto: eclSet.auto, canal: eclSet.canal }); eclTried = 0; await checkEclVersion(); } catch (err) { toast(errMsg(err), 'err'); }
+}
+$('setEclAuto').addEventListener('change', saveEclSet);
+$('setEclTest').addEventListener('change', saveEclSet);
+/** Pregunta solo por ECLIPSE, sin tocar los demás juegos. */
+async function checkEclVersion() {
+  if (!me || installing === ECL) return;
+  try { const [c] = await invoke('get_catalogs', { games: [ECL], offline: false }); if (c) cats[ECL] = { ...c, checked: true }; } catch { return; }
+  renderAll(); autoEclipse();
+}
+setInterval(checkEclVersion, 3600000);
+
+async function repairEclipse() {
+  $('libStatus').classList.remove('hidden');
+  line(ECL, 'busy', tr('Revisando los archivos…')); checking = ECL;
+  let v; try { v = await invoke('verify_game', { game: ECL }); } catch (err) { v = { ok: false, err }; }
+  checking = null;
+  if (v.ok) return line(ECL, 'ok', tr(v.message));
+  if (v.err && v.err.code !== 'NOT_INSTALLED') return line(ECL, 'err', errMsg(v.err));
+  toast(tr('ECLIPSE está dañado. Se está descargando de nuevo…')); enqueue(ECL, true);
+}
+async function backEclipse(failed) {
+  const v = catOf(ECL).previous; if (!v) return;
+  if (!await ask(trf(failed ? 'ECLIPSE no ha arrancado bien tras actualizarse. ¿Volver a la versión anterior (v{v})? Tus partidas no se tocan.' : '¿Volver a ECLIPSE v{v}? Tus partidas no se tocan, pero una versión más antigua podría no entender una partida guardada con la nueva.', { v }), { ok: tr('Volver') })) return;
+  try { const i = await invoke('eclipse_rollback'); line(ECL, 'ok', trf('Ahora tienes ECLIPSE v{v}.', { v: i.version })); } catch (err) { line(ECL, 'err', errMsg(err)); toast(errMsg(err), 'err'); }
+  await refreshCats(); loadStorage();
+}
+
+// ---------- Versiones (owner) ----------
+async function loadEclVersions() {
+  let l; try { l = await invoke('eclipse_versions') || []; } catch (err) { return fail($('eclVers'), err); }
+  $('eclVers')._list = l;
+  setHtml($('eclVers'), l.map((v) => `<div class="row"><span class="row-t"><b>v${esc(v.version)} · build ${v.build}</b><small>${fmtBytes(v.tamano)} · ${esc(fmtDate(v.creada))}</small></span><i class="tag2">${tr(!v.activa ? 'Retirada' : v.canal === 'estable' ? 'Estable' : 'Pruebas')}</i><button class="btn ghost sm" data-canal="${v.build}">${tr(v.canal === 'estable' ? 'Pasar a pruebas' : 'Pasar a estable')}</button><button class="btn ghost sm" data-activa="${v.build}">${tr(v.activa ? 'Retirar' : 'Activar')}</button></div>`).join('') || `<p class="muted">${tr('Todavía no hay versiones.')}</p>`);
+}
+$('eclVers').addEventListener('click', async (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  const v = $('eclVers')._list.find((x) => String(x.build) === (b.dataset.canal || b.dataset.activa)); if (!v) return;
+  const canal = b.dataset.canal ? (v.canal === 'estable' ? 'pruebas' : 'estable') : v.canal, activa = b.dataset.activa ? !v.activa : v.activa;
+  if (canal === 'estable' && activa && !await ask(trf('¿Dar el build {b} a todos los jugadores?', { b: v.build }))) return;
+  b.disabled = true;
+  try { await invoke('eclipse_version_set', { build: v.build, canal, activa }); } catch (err) { toast(errMsg(err), 'err'); }
+  $('eclVers')._html = ''; loadEclVersions(); checkEclVersion();
+});

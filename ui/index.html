@@ -163,6 +163,8 @@
                   <button data-m="folder" data-i18n="Abrir carpeta">Abrir carpeta</button>
                   <button data-m="verify" data-i18n="Verificar archivos">Verificar archivos</button>
                   <button data-m="repair" data-i18n="Reparar">Reparar</button>
+                  <button data-m="fix" data-i18n="Verificar y reparar">Verificar y reparar</button>
+                  <button data-m="back" id="btnEclBack"></button>
                   <button data-m="uninstall" class="danger" data-i18n="Desinstalar">Desinstalar</button>
                   <button data-m="edit" class="owner" data-i18n="Editar ficha">Editar ficha</button>
                 </div>
@@ -333,6 +335,7 @@
         <div class="sec-body">
           <div data-secpane="overview" id="ovBox"></div>
           <div data-secpane="publish">
+        <div class="card"><h3 data-i18n="Versiones de ECLIPSE">Versiones de ECLIPSE</h3><p class="muted" data-i18n="Se publican desde GitHub Actions. Aquí decides quién las recibe.">Se publican desde GitHub Actions. Aquí decides quién las recibe.</p><div id="eclVers"></div></div>
         <div class="card" id="cardPublish">
           <h3 data-i18n="Publicar una versión">Publicar una versión</h3>
           <p class="muted" data-i18n-html="Elige el juego y su <b>.exe</b> (o la carpeta exportada de Godot). STUDIO ECLIPSE lo comprime, lo <b>cifra</b> y genera el paquete y el catálogo listos para subir a GitHub.">Elige el juego y su <b>.exe</b> (o la carpeta exportada de Godot). STUDIO ECLIPSE lo comprime, lo <b>cifra</b> y genera el paquete y el catálogo listos para subir a GitHub.</p>
@@ -353,9 +356,9 @@
             <div id="newsRows"></div>
           </div>
           <div class="sign-lock hidden" id="signLock">
-            <span class="sl-text" data-i18n-html="🔒 Para <b>publicar y firmar</b> una versión necesitas tu contraseña de administrador (es la llave que firma el paquete).">🔒 Para <b>publicar y firmar</b> una versión necesitas tu contraseña de administrador (es la llave que firma el paquete).</span>
+            <span class="sl-text" data-i18n-html="🔒 Para <b>publicar y firmar</b> una versión necesitas tu clave de firma.">🔒 Para <b>publicar y firmar</b> una versión necesitas tu clave de firma.</span>
             <div class="field-row">
-              <input id="signPw" type="password" class="in" placeholder="Contraseña de administrador" data-i18n-ph="Contraseña de administrador">
+              <input id="signPw" type="password" class="in" placeholder="Clave de firma" data-i18n-ph="Clave de firma">
               <button class="btn gold sm" id="btnSignUnlock" data-i18n="Desbloquear firma">Desbloquear firma</button>
             </div>
             <div class="status" id="signStatus"><span class="dot"></span><span class="text"></span></div>
@@ -516,6 +519,8 @@
         <div class="card"><h3 data-i18n="Jugadores bloqueados">Jugadores bloqueados</h3><p class="muted" data-i18n="No ves sus mensajes y no pueden añadirte.">No ves sus mensajes y no pueden añadirte.</p><div id="blockList"></div></div>
           </div>
           <div data-secpane="games"><div class="card rows">
+        <label class="toggle-row"><span><b data-i18n="Actualizar ECLIPSE automáticamente">Actualizar ECLIPSE automáticamente</b><small data-i18n="Descarga sola la versión nueva. Si estás jugando, espera a que cierres el juego.">Descarga sola la versión nueva. Si estás jugando, espera a que cierres el juego.</small></span><input type="checkbox" id="setEclAuto" class="switch"></label>
+        <label class="toggle-row hidden" id="rowEclTest"><span><b data-i18n="Recibir versiones de prueba">Recibir versiones de prueba</b><small data-i18n="Solo tu cuenta las ve.">Solo tu cuenta las ve.</small></span><input type="checkbox" id="setEclTest" class="switch"></label>
         <label class="toggle-row"><span><b data-i18n="Límite de descarga">Límite de descarga</b><small data-i18n="Para que las descargas no dejen sin internet al resto de la casa.">Para que las descargas no dejen sin internet al resto de la casa.</small></span><select id="setLimit" class="in lib-sort"><option value="0" data-i18n="Sin límite">Sin límite</option><option value="512">0,5 MB/s</option><option value="1024">1 MB/s</option><option value="2048">2 MB/s</option><option value="5120">5 MB/s</option><option value="10240">10 MB/s</option></select></label>
         <label class="toggle-row"><span><b data-i18n="Pausar descargas al jugar">Pausar descargas al jugar</b><small data-i18n="Siguen solas cuando cierras el juego.">Siguen solas cuando cierras el juego.</small></span><input type="checkbox" id="setPauseDl" class="switch"></label></div>
         <div class="card"><h3 data-i18n="En este equipo">En este equipo</h3><div id="storageList" class="storage"></div></div></div>
@@ -629,6 +634,7 @@
 <script src="admin.js"></script>
 <script src="hub.js"></script>
 <script src="roles.js"></script>
+<script src="eclipse.js"></script>
 <script src="games.js"></script>
 </body>
 </html>

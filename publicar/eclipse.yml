@@ -1,0 +1,34 @@
+# Copia este archivo en el repositorio PRIVADO del juego: .github/workflows/publicar-eclipse.yml
+# y copia publicar.mjs en la carpeta publicar/ de ese repositorio.
+name: Publicar ECLIPSE
+on:
+  workflow_dispatch:
+    inputs:
+      build: { description: "Número de build (siempre mayor que el último)", required: true }
+      version: { description: "Versión que ve el jugador, p. ej. 0.112", required: true }
+      canal: { description: "Quién la recibe", type: choice, options: [pruebas, estable], default: pruebas }
+      notas: { description: "Novedades", required: false }
+concurrency: publicar-eclipse
+permissions:
+  contents: read
+jobs:
+  publicar:
+    runs-on: ubuntu-latest # exportar a Windows desde Linux gasta la mitad de minutos
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      # >>> AQUÍ: exportar con Godot 4.4.1 a salida/ECLIPSE.exe (un solo .exe, con el .pck dentro).
+      # No guardes el .exe con upload-artifact: el espacio gratuito es de 500 MB.
+      - name: Firmar, subir y registrar
+        env:
+          ECLIPSE_FIRMA_PRIVADA: ${{ secrets.ECLIPSE_FIRMA_PRIVADA }}
+          DESCARGAS_TOKEN: ${{ secrets.DESCARGAS_TOKEN }}
+          DESCARGAS_REPO: juane230918-ops/eclipse-descargas
+          SUPABASE_URL: https://qbwajniopuuhzhnavgbj.supabase.co
+          BUILD: ${{ inputs.build }}
+          VERSION: ${{ inputs.version }}
+          CANAL: ${{ inputs.canal }}
+          NOTAS: ${{ inputs.notas }}
+        run: |
+          printf '%s' "$NOTAS" > notas.txt
+          node publicar/publicar.mjs --exe salida/ECLIPSE.exe --build "$BUILD" --version "$VERSION" --canal "$CANAL" --notas notas.txt

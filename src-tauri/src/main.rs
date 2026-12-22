@@ -1,14 +1,15 @@
 // STUDIO ECLIPSE — plataforma de distribución del juego ECLIPSE.
-// Cuentas online (Supabase), catálogo y noticias desde GitHub Releases,
-// paquetes cifrados (AES-256-GCM) con verificación de integridad, y panel de administración.
+// Cuentas online (Supabase), actualizaciones de ECLIPSE (eclipse.rs), demás juegos y noticias
+// desde GitHub Releases (games.rs), y panel de administración.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod eclipse;
 mod games;
 use games::{Catalog, NewsItem, Progress};
 
 use aes_gcm::aead::{Aead, KeyInit};
 use aes_gcm::{Aes256Gcm, Nonce};
-use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
+use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -32,36 +33,22 @@ const REPO: &str = match option_env!("ECLIPSE_GITHUB_REPO") {
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 const MAX_RETRIES: u32 = 4;
 
-// Credenciales de administrador (contraseña nunca incrustada: solo su verificador PBKDF2).
-// En las compilaciones oficiales llegan como SECRETOS (ECLIPSE_ADMIN_SALT / ECLIPSE_ADMIN_HASH)
-// y no aparecen en el código público. Los valores por defecto son solo de desarrollo
-// (contraseña de admin "dev") y no sirven en las compilaciones reales.
-const ADMIN_SALT_HEX: &str = match option_env!("ECLIPSE_ADMIN_SALT") {
-    Some(v) => v,
-    None => "00112233445566778899aabbccddeeff",
-};
-const ADMIN_HASH_HEX: &str = match option_env!("ECLIPSE_ADMIN_HASH") {
-    Some(v) => v,
-    None => "7e364fadf168e67e0bb35846db46e121f21a0bb05b8af533a5c8a984e6ea2b0a",
-};
-// Clave pública de firma (Ed25519). Deriva de la contraseña de admin; la privada nunca se guarda.
-const SIGN_PUBKEY_HEX: &str = "d122e64af0a8788a29dbe36a48ab63cacd204a9a7b4bb7c0589176f194861fcb";
+// Claves públicas de firma (Ed25519): sirven para comprobar, no para firmar.
+/// Clave actual. Es aleatoria: no sale de ninguna contraseña. La privada solo la tiene el estudio.
+const SIGN_PUBKEY_HEX: &str = "da474584e71c92b58a212c024fadff7ebbc941525980e9d3f1421187e28e5cdf";
+/// Clave anterior, derivada de la contraseña de publicar. Se quitará cuando todos hayan cambiado.
+const OLD_SIGN_PUBKEY_HEX: &str = "d122e64af0a8788a29dbe36a48ab63cacd204a9a7b4bb7c0589176f194861fcb";
+const SIGN_KEYS: &[&str] = &[SIGN_PUBKEY_HEX, OLD_SIGN_PUBKEY_HEX];
 const SIGN_SALT: &[u8] = b"STUDIO-ECLIPSE-sign-v1";
 const PAK_MAGIC: &[u8; 8] = b"ECLPAK01";
 
-// Clave AES-256 de cifrado del juego. En las compilaciones oficiales llega como SECRETO
+// Clave AES-256 de los paquetes de los demás juegos. NO protege nada: va dentro de un programa público.
+// En las compilaciones oficiales llega como SECRETO
 // (ECLIPSE_PAK_KEY) y queda solo dentro del binario, nunca en el código público.
 // El valor por defecto es solo para compilar en local durante el desarrollo.
 const PAK_KEY_HEX: &str = match option_env!("ECLIPSE_PAK_KEY") {
     Some(v) => v,
     None => "0000000000000000000000000000000000000000000000000000000000000000",
-};
-
-// Webhook de Discord donde llega el feedback de los jugadores. Llega como SECRETO
-// (ECLIPSE_FEEDBACK_WEBHOOK) en las compilaciones oficiales; vacío = función desactivada.
-const FEEDBACK_WEBHOOK: &str = match option_env!("ECLIPSE_FEEDBACK_WEBHOOK") {
-    Some(v) => v,
-    None => "",
 };
 
 // Cuentas online (Supabase). La URL y la clave "publishable" son PÚBLICAS por diseño
@@ -77,19 +64,6 @@ const SUPABASE_KEY: &str = match option_env!("SUPABASE_KEY") {
 // Invitación al Discord de la comunidad.
 const DISCORD_INVITE: &str = "https://discord.gg/X2XpgpJTDM";
 
-// Email de la cuenta administradora. Llega como SECRETO (ECLIPSE_ADMIN_EMAIL) en las
-// compilaciones oficiales, así que el email del dueño no queda en el código público.
-// Si esa cuenta inicia sesión, el panel de administración se abre solo (sin contraseña);
-// la contraseña de admin sigue siendo necesaria SOLO para publicar/firmar versiones.
-const ADMIN_EMAIL: &str = match option_env!("ECLIPSE_ADMIN_EMAIL") {
-    Some(v) => v,
-    None => "",
-};
-fn is_admin_email(email: &str) -> bool {
-    let a = ADMIN_EMAIL.trim().to_lowercase();
-    !a.is_empty() && a == email.trim().to_lowercase()
-}
-
 fn aes_key() -> [u8; 32] {
     hex::decode(PAK_KEY_HEX.trim())
         .ok()
@@ -97,11 +71,24 @@ fn aes_key() -> [u8; 32] {
         .expect("ECLIPSE_PAK_KEY debe ser una clave hex de 64 caracteres")
 }
 
-/// Clave de firma (Ed25519) derivada de la contraseña de administrador.
-fn signing_key(password: &str) -> SigningKey {
-    let mut seed = [0u8; 32];
-    pbkdf2::pbkdf2_hmac::<Sha256>(password.as_bytes(), SIGN_SALT, 200_000, &mut seed);
-    SigningKey::from_bytes(&seed)
+/// Clave con la que firma el administrador: la nueva (64 caracteres hex) o, mientras dure el cambio,
+/// la contraseña antigua. Solo vale si corresponde a una de las claves públicas del launcher.
+fn signing_key(secret: &str) -> Option<SigningKey> {
+    let secret = secret.trim();
+    let seed = hex::decode(secret).ok().and_then(|v| <[u8; 32]>::try_from(v).ok()).unwrap_or_else(|| {
+        let mut seed = [0u8; 32];
+        pbkdf2::pbkdf2_hmac::<Sha256>(secret.as_bytes(), SIGN_SALT, 200_000, &mut seed);
+        seed
+    });
+    let k = SigningKey::from_bytes(&seed);
+    SIGN_KEYS.contains(&hex::encode(k.verifying_key().to_bytes()).as_str()).then_some(k)
+}
+/// ¿Firmó esto alguna de las claves del estudio?
+fn signed_by(keys: &[&str], message: &[u8], sig_hex: &str) -> bool {
+    let Some(sig) = hex::decode(sig_hex.trim()).ok().and_then(|b| Signature::from_slice(&b).ok()) else { return false };
+    keys.iter().any(|k| {
+        hex::decode(k).ok().and_then(|b| <[u8; 32]>::try_from(b).ok()).and_then(|b| VerifyingKey::from_bytes(&b).ok()).is_some_and(|pk| pk.verify_strict(message, &sig).is_ok())
+    })
 }
 // ---------- Errores ----------
 #[derive(Debug, Serialize, Clone)]
@@ -148,7 +135,7 @@ struct AppState {
     running: AtomicBool,
     admin: Mutex<Option<[u8; 32]>>, // semilla de firma mientras el modo admin está activo
     user: Mutex<Option<String>>,
-    admin_account: Mutex<bool>, // true si la cuenta con sesión es la cuenta administradora
+    admin_account: Mutex<bool>, // true si el SERVIDOR ha confirmado que la cuenta es la del estudio
     token: Mutex<Option<(String, u64)>>, // token de acceso cacheado (valor, caduca_en_epoch)
     playing: Arc<Mutex<Vec<String>>>, // juegos abiertos ahora ("jugando ahora")
     releases: Mutex<Option<Arc<games::Releases>>>, // última lista de Releases de GitHub
@@ -171,15 +158,6 @@ struct Session {
 fn now() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs()
 }
-fn verify_admin(password: &str) -> bool {
-    let salt = hex::decode(ADMIN_SALT_HEX.trim()).unwrap();
-    let mut out = [0u8; 32];
-    pbkdf2::pbkdf2_hmac::<Sha256>(password.as_bytes(), &salt, 200_000, &mut out);
-    // comparación en tiempo constante
-    let want = hex::decode(ADMIN_HASH_HEX.trim()).unwrap();
-    out.iter().zip(want.iter()).fold(0u8, |a, (x, y)| a | (x ^ y)) == 0
-}
-
 // ---------- Rutas ----------
 fn base_dir(app: &AppHandle) -> Res<PathBuf> {
     let dir = app
@@ -218,7 +196,6 @@ struct BootInfo {
     app_version: &'static str,
     user: Option<String>,
     feedback_enabled: bool,
-    is_admin: bool,
 }
 
 #[tauri::command]
@@ -228,9 +205,8 @@ fn boot(app: AppHandle, state: State<'_, AppState>) -> Res<BootInfo> {
     // Sesión recordada: se restaura tal cual para poder entrar y jugar sin conexión.
     let user = session.username.clone();
     *state.user.lock().unwrap() = user.clone();
-    let is_admin = session.email.as_deref().map(is_admin_email).unwrap_or(false);
-    *state.admin_account.lock().unwrap() = is_admin;
-    Ok(BootInfo { app_version: APP_VERSION, user, feedback_enabled: !FEEDBACK_WEBHOOK.trim().is_empty(), is_admin })
+    eclipse::recover(&base);
+    Ok(BootInfo { app_version: APP_VERSION, user, feedback_enabled: true })
 }
 
 // ---------- Llamadas de autenticación a Supabase ----------
@@ -340,7 +316,7 @@ async fn login(app: AppHandle, state: State<'_, AppState>, email: String, passwo
 
 fn finish_login(base: &Path, state: &State<'_, AppState>, email: &str, username: &str, refresh: Option<&str>, created_at: Option<&str>, remember: bool) -> Res<()> {
     *state.user.lock().unwrap() = Some(username.to_string());
-    *state.admin_account.lock().unwrap() = is_admin_email(email);
+    *state.admin_account.lock().unwrap() = false; // lo dirá el servidor (my_permissions)
     *state.token.lock().unwrap() = None;
     let session = if remember {
         Session {
@@ -372,40 +348,24 @@ fn require_user(state: &AppState) -> Res<()> {
     Ok(())
 }
 
-// ¿La sesión actual puede ver/gestionar el panel de administración?
-// (La cuenta admin, o alguien que haya desbloqueado la firma con la contraseña.)
-fn admin_authorized(state: &AppState) -> bool {
-    *state.admin_account.lock().unwrap() || state.admin.lock().unwrap().is_some()
-}
-
 // Indica al frontend si la cuenta con sesión es la administradora (abre el panel sin contraseña).
 #[tauri::command]
-fn admin_status(state: State<'_, AppState>) -> bool {
-    *state.admin_account.lock().unwrap()
+async fn admin_status(app: AppHandle, state: State<'_, AppState>) -> Res<bool> {
+    let owner = perm_bool(&fetch_permissions(&app, &state).await?, "owner");
+    *state.admin_account.lock().unwrap() = owner;
+    Ok(owner)
 }
 
 // ---------- Comandos: administración ----------
 #[tauri::command]
-async fn admin_unlock(state: State<'_, AppState>, password: String) -> Res<()> {
-    // Deriva la verificación y la semilla de firma en un hilo aparte (PBKDF2 es costoso).
-    let seed = tauri::async_runtime::spawn_blocking(move || {
-        if !verify_admin(&password) {
-            return None;
-        }
-        Some(signing_key(&password).to_bytes())
-    })
-    .await
-    .map_err(|_| AppError::new("IO_ERROR", "Error interno."))?;
-    match seed {
-        None => {
-            tokio::time::sleep(Duration::from_secs(1)).await;
-            Err(AppError::new("BAD_PASSWORD", "Contraseña de administrador incorrecta."))
-        }
-        Some(s) => {
-            *state.admin.lock().unwrap() = Some(s);
-            Ok(())
-        }
-    }
+async fn admin_unlock(app: AppHandle, state: State<'_, AppState>, password: String) -> Res<()> {
+    // El servidor comprueba que es la cuenta del estudio y cuenta los intentos.
+    let access = user_access(&app, &state).await?;
+    supabase_rpc_user(&access, "admin_intento", serde_json::json!({})).await?;
+    let key = tauri::async_runtime::spawn_blocking(move || signing_key(&password)).await.map_err(|_| AppError::new("IO_ERROR", "Error interno."))?;
+    let key = key.ok_or_else(|| AppError::new("BAD_PASSWORD", "Clave de firma incorrecta."))?;
+    *state.admin.lock().unwrap() = Some(key.to_bytes());
+    Ok(())
 }
 
 #[tauri::command]
@@ -438,6 +398,9 @@ fn admin_package(
 ) -> Res<PackResult> {
     let seed = state.admin.lock().unwrap().ok_or_else(|| AppError::new("UNAUTHORIZED", "Modo administrador bloqueado."))?;
     games::check_slug(&game)?;
+    if game == games::MAIN_GAME {
+        return Err(AppError::new("BAD_INPUT", "ECLIPSE se publica desde GitHub Actions, no desde aquí."));
+    }
     // Normaliza la versión: coma -> punto y solo caracteres que GitHub respeta en nombres de archivo.
     let version: String = version.trim().replace(',', ".").chars().filter(|c| c.is_ascii_alphanumeric() || *c == '.' || *c == '-' || *c == '_').collect();
     if version.is_empty() {
@@ -581,11 +544,8 @@ fn perm_bool(v: &serde_json::Value, key: &str) -> bool {
     v.get(key).and_then(|b| b.as_bool()).unwrap_or(false)
 }
 
-// Autoriza ver estadísticas/usuarios: owner/firma desbloqueada, o un desarrollador con permiso.
+// Autoriza ver estadísticas/usuarios: owner, o un desarrollador con permiso.
 async fn ensure_stats(app: &AppHandle, state: &State<'_, AppState>) -> Res<()> {
-    if admin_authorized(state) {
-        return Ok(());
-    }
     let perms = fetch_permissions(app, state).await?;
     if perm_bool(&perms, "owner") || perm_bool(&perms, "can_stats") {
         Ok(())
@@ -597,12 +557,8 @@ async fn ensure_stats(app: &AppHandle, state: &State<'_, AppState>) -> Res<()> {
 // ---------- Comandos: roles / equipo ----------
 #[tauri::command]
 async fn my_permissions(app: AppHandle, state: State<'_, AppState>) -> Res<serde_json::Value> {
-    // El owner (por email) tiene todo aunque la BD aún no lo sepa.
-    let owner_email = *state.admin_account.lock().unwrap();
-    let mut perms = fetch_permissions(&app, &state).await.unwrap_or(serde_json::json!({}));
-    if owner_email {
-        perms = serde_json::json!({ "owner": true, "can_stats": true, "can_news": true, "can_moderate": true });
-    }
+    let perms = fetch_permissions(&app, &state).await?;
+    *state.admin_account.lock().unwrap() = perm_bool(&perms, "owner");
     Ok(perms)
 }
 
@@ -1198,56 +1154,24 @@ fn autostart_set(app: AppHandle, on: bool) -> Res<()> {
 }
 
 // ---------- Feedback de los jugadores (Discord) ----------
-async fn check_webhook(resp: reqwest::Response) -> Res<()> {
-    if resp.status().is_success() {
-        Ok(())
-    } else {
-        Err(AppError::new("FEEDBACK_FAILED", "No se pudo enviar. Revisa tu conexión e inténtalo de nuevo."))
-    }
-}
-
-/// Envía el feedback (fallo o sugerencia) a un webhook de Discord, con captura opcional.
+/// Envía un fallo o una sugerencia al servidor, con captura opcional. Él lo pasa a Discord.
 #[tauri::command]
-async fn send_feedback(kind: String, message: String, screenshot: Option<String>) -> Res<()> {
-    let webhook = FEEDBACK_WEBHOOK.trim();
-    if webhook.is_empty() {
-        return Err(AppError::new("NO_FEEDBACK", "El envío de feedback no está disponible en esta versión."));
-    }
-    let msg = message.trim();
+async fn send_feedback(app: AppHandle, state: State<'_, AppState>, kind: String, message: String, screenshot: Option<String>) -> Res<()> {
+    let msg = message.trim().to_string();
     if msg.is_empty() {
         return Err(AppError::new("BAD_INPUT", "Escribe tu mensaje antes de enviar."));
     }
-    let msg: String = msg.chars().take(1800).collect();
-    let kind_label = if kind == "bug" { "🐞 Reporte de fallo" } else { "💡 Sugerencia de mejora" };
-    let content = format!("{kind_label}\n**Versión:** v{APP_VERSION} · **SO:** {}\n\n{msg}", std::env::consts::OS);
-    let client = client()?;
-
-    let shot = screenshot.as_deref().map(str::trim).filter(|p| !p.is_empty());
-    if let Some(path) = shot {
+    let mut form = reqwest::multipart::Form::new().text("tipo", kind).text("mensaje", msg).text("version", APP_VERSION);
+    if let Some(path) = screenshot.as_deref().map(str::trim).filter(|p| !p.is_empty()) {
         let bytes = fs::read(path).map_err(io_err)?;
         if bytes.len() > 8 * 1024 * 1024 {
             return Err(AppError::new("BAD_INPUT", "La captura es demasiado grande (máximo 8 MB)."));
         }
-        let fname = Path::new(path)
-            .file_name()
-            .map(|s| s.to_string_lossy().to_string())
-            .unwrap_or_else(|| "captura.png".into());
-        let payload = serde_json::json!({ "content": content }).to_string();
-        let form = reqwest::multipart::Form::new()
-            .text("payload_json", payload)
-            .part("files[0]", reqwest::multipart::Part::bytes(bytes).file_name(fname));
-        let resp = client.post(webhook).multipart(form).timeout(Duration::from_secs(45)).send().await.map_err(net_err)?;
-        check_webhook(resp).await
-    } else {
-        let resp = client
-            .post(webhook)
-            .json(&serde_json::json!({ "content": content }))
-            .timeout(Duration::from_secs(30))
-            .send()
-            .await
-            .map_err(net_err)?;
-        check_webhook(resp).await
+        let name = Path::new(path).file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "captura.png".into());
+        form = form.part("captura", reqwest::multipart::Part::bytes(bytes).file_name(name));
     }
+    let access = user_access(&app, &state).await?;
+    eclipse::feedback(&access, form).await
 }
 
 fn add_dir_to_zip<W: Write + std::io::Seek>(zw: &mut zip::ZipWriter<W>, root: &Path, dir: &Path, opts: zip::write::FileOptions<()>) -> Res<()> {
@@ -1352,6 +1276,12 @@ fn main() {
             games::disk_usage,
             games::open_game_folder,
             games::verify_game,
+            eclipse::eclipse_settings,
+            eclipse::eclipse_settings_save,
+            eclipse::eclipse_open,
+            eclipse::eclipse_rollback,
+            eclipse::eclipse_versions,
+            eclipse::eclipse_version_set,
             boot,
             register,
             login,
