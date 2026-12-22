@@ -48,6 +48,7 @@ const ACHS = [
   { code: 'ach_times10', icon: 'flame', coins: 150, cat: 'Jugar', t: 'Constante', d: 'Juega 10 partidas', goal: 10, at: () => myStats.times_played },
   { code: 'ach_pass10', icon: 'star', coins: 200, cat: 'Jugar', t: 'Constancia', d: 'Llega al nivel 10 del pase', goal: 10, at: () => (pass ? passLevel() : 0) },
   { code: 'ach_pass30', icon: 'crown', coins: 500, cat: 'Jugar', t: 'Totalidad alcanzada', d: 'Llega al nivel 30 del pase', goal: 30, at: () => (pass ? passLevel() : 0) },
+  { code: 'ach_review', icon: 'up', coins: 100, cat: 'Comunidad', t: 'Crítico', d: 'Escribe la reseña de un juego' }, { code: 'ach_shot', icon: 'image', coins: 75, cat: 'Comunidad', t: 'Fotógrafo', d: 'Publica una captura en la galería' },
   { code: 'ach_gift', icon: 'gift', coins: 100, cat: 'Comunidad', t: 'Mano abierta', d: 'Regala un artículo a un amigo' },
   { code: 'ach_wall', icon: 'pen', coins: 50, cat: 'Comunidad', t: 'Estuve aquí', d: 'Escribe en el muro de un amigo' },
   { code: 'ach_friend', icon: 'users', coins: 50, cat: 'Comunidad', t: 'Social', d: 'Añade tu primer amigo', goal: 1, at: () => friendCount() },
@@ -99,7 +100,7 @@ const coinHtml = (n) => `<span class="coins"><i class="coin"></i>${Number(n).toL
 /** Nombre con su color: un hex va como estilo; un nombre (rainbow…) como clase. */
 function colorSpan(cls, text, color) {
   const hex = String(color || '').charAt(0) === '#';
-  return `<span class="${cls}${color && !hex ? ' nc-' + token(color) : ''}"${hex ? ` style="color:${esc(color)}"` : ''}>${esc(text)}</span>`;
+  return `<span class="${cls}${color && !hex ? ' nc-' + token(color) : ''}"${hex ? ` style="color:${esc(color)}"` : ''}>${esc(text)}${founderStar(text)}</span>`;
 }
 function applyCosmetics() {
   const color = valueOf('name_color'), frame = valueOf('avatar_frame'), n = $('pName'), a = $('avatar');
@@ -298,39 +299,82 @@ async function loadPass() {
   renderPass(); renderShop(); checkAchs();
 }
 const claimable = () => pass.rewards.filter((r) => r.level <= passLevel() && (!r.premium || pass.premium) && !pass.claimed.includes((r.premium ? 'p' : 'f') + r.level));
+/** Una casilla del pase. */
+function passCell(l, prem, ready, on) {
+  const r = pass.rewards.find((x) => x.level === l && x.premium === prem);
+  if (!r) return '<span class="pt none"></span>';
+  const c = r.cosmetic && COSMETICS[r.cosmetic], got = pass.claimed.includes((prem ? 'p' : 'f') + l);
+  return `<button class="pt${prem ? ' prem' : ''}${got ? ' got' : ready.has(r) ? ' ready' : ''}${c ? ' big' : ''}${on ? ' on' : ''}" data-cell="${l}:${prem ? 1 : 0}" aria-label="${trf('Nivel {n}', { n: l })}: ${c ? esc(tr(c.name)) : trf('{n} monedas', { n: r.coins })}"><span class="pt-in">${c ? preview(c) : `<i class="${r.coins >= 60 ? 'coin pile' : 'coin'}"></i><b>${r.coins}</b>`}</span>${c ? `<span class="pt-n"><b>${esc(tr(c.name))}</b><small>${tr(KINDS[c.kind])}</small></span>` : ''}${got ? `<span class="pt-ck">${ico('check')}</span>` : prem && !pass.premium ? `<span class="pt-ck lock">${ico('lock')}</span>` : ''}</button>`;
+}
+const passInfo = () => { const lv = passLevel(), max = maxLevel(), inLv = pass.xp % pass.per_level; return { lv, max, inLv, ready: new Set(claimable()), pct: lv >= max ? 100 : inLv / pass.per_level * 100 }; };
+const passBtns = (ready) => `${ready.size ? `<button class="btn gold" data-claim>${tr('Recoger recompensas')} (${ready.size})</button>` : ''}${pass.premium ? `<span class="sp-st pass">${ico('star')}${tr('Pase premium activo')}</span>` : `<button class="btn ${ready.size ? 'ghost' : 'gold'}" data-premium>${trf('Desbloquear premium · {n}', { n: pass.price })} <i class="coin"></i></button>`}`;
 function renderPass() {
   const box = $('passView');
-  if (!pass) return setHtml(box, `<div class="empty">${ico('star')}<p>${esc(passErr || tr('Ahora mismo no hay ninguna temporada activa.'))}</p></div>`);
-  const lv = passLevel(), max = maxLevel(), inLv = pass.xp % pass.per_level, ready = new Set(claimable()), pct = lv >= max ? 100 : inLv / pass.per_level * 100;
-  const cell = (l, prem) => {
-    const r = pass.rewards.find((x) => x.level === l && x.premium === prem);
-    if (!r) return '<span class="pt none"></span>';
-    const c = r.cosmetic && COSMETICS[r.cosmetic], got = pass.claimed.includes((prem ? 'p' : 'f') + l);
-    return `<button class="pt${prem ? ' prem' : ''}${got ? ' got' : ready.has(r) ? ' ready' : ''}${c ? ' big' : ''}" ${c ? `data-item="${c.code}"` : 'tabindex="-1"'}><span class="pt-in">${c ? preview(c) : `<i class="coin"></i><b>${r.coins}</b>`}</span>${c ? `<span class="pt-n"><b>${esc(tr(c.name))}</b><small>${tr(KINDS[c.kind])}</small></span>` : ''}${got ? `<span class="pt-ck">${ico('check')}</span>` : prem && !pass.premium ? `<span class="pt-ck lock">${ico('lock')}</span>` : ''}</button>`;
-  };
-  const cols = Array.from({ length: max }, (_, i) => i + 1).map((l) => `<div class="pc${l <= lv ? ' done' : ''}${l === lv + 1 ? ' next' : ''}">${cell(l, false)}<span class="pc-n"><span>${l}</span></span>${cell(l, true)}</div>`).join('');
-  const prizes = pass.rewards.filter((r) => r.cosmetic && COSMETICS[r.cosmetic]), last = prizes.filter((r) => r.premium).pop(), next = prizes.find((r) => r.level > lv), lastC = last && COSMETICS[last.cosmetic];
-  const show = (t, r, big) => { const c = COSMETICS[r.cosmetic]; return `<button class="pz${big ? ' big' : ''}" data-item="${c.code}"><small>${tr(t)}</small><span class="sp-pv">${preview(c, big)}</span><b>${esc(tr(c.name))}</b><small>${tr(KINDS[c.kind])}</small><small>${trf('Nivel {n}', { n: r.level })}</small></button>`; };
+  if (!pass) { closeRoom(); return setHtml(box, `<div class="empty">${ico('star')}<p>${esc(passErr || tr('Ahora mismo no hay ninguna temporada activa.'))}</p></div>`); }
+  const { lv, max, inLv, ready, pct } = passInfo();
+  const prizes = pass.rewards.filter((r) => r.cosmetic && COSMETICS[r.cosmetic]), last = prizes.filter((r) => r.premium).pop(), next = prizes.find((r) => r.level > lv);
+  const show = (t, r, big) => { const c = COSMETICS[r.cosmetic]; return `<button class="pz${big ? ' big' : ''}" data-cell="${r.level}:${r.premium ? 1 : 0}"><small>${tr(t)}</small><span class="sp-pv">${preview(c, big)}</span><b>${esc(tr(c.name))}</b><small>${tr(KINDS[c.kind])}</small><small>${trf('Nivel {n}', { n: r.level })}</small></button>`; };
   const season = ['blood', 'royal'].filter((x) => prizes.some((r) => COSMETICS[r.cosmetic].set === x) && hasSets());
   const mis = (w) => pass.missions.filter((m) => m.weekly === w).map((m) => `<div class="ms${m.claimed ? ' got' : ''}"><span class="ms-t"><b>${tr(MISSIONS[m.code] || m.code)}</b><span class="pbar"><span class="pfill" style="width:${m.done / m.goal * 100}%"></span></span></span><small>${m.done} / ${m.goal}</small>${m.claimed ? `<span class="ms-ok">${ico('check')}${tr('Hecho')}</span>` : `<button class="btn ${m.done >= m.goal ? 'gold' : 'ghost'} sm" ${m.done >= m.goal ? '' : 'disabled'} data-mission="${esc(m.code)}">+${m.xp} XP</button>`}</div>`).join('');
-  const scroll = box.querySelector('.track'), at = scroll ? scroll.scrollLeft : -1;
-  setHtml(box, `<div class="pass-top bn-totality">${efxHtml('royal')}<div class="pass-in"><small>${trf('Temporada: {s}', { s: esc(pass.season) })} · ${daysLeft(pass.ends_at)}</small><div class="pass-lv"><span class="ringlv" style="--p:${pct}%"><b>${lv}</b></span><span><b>${lv >= max ? tr('Nivel máximo') : trf('Nivel {n}', { n: lv })}</b><span class="pbar"><span class="pfill" style="width:${pct}%"></span></span>${lv >= max ? '' : `<small>${trf('{a} / {b} XP para el nivel {n}', { a: inLv, b: pass.per_level, n: lv + 1 })}</small>`}</span></div>
-      <div class="pass-b">${ready.size ? `<button class="btn gold" data-claim>${tr('Recoger recompensas')} (${ready.size})</button>` : ''}${pass.premium ? `<span class="sp-st pass">${ico('star')}${tr('Pase premium activo')}</span>` : `<button class="btn ${ready.size ? 'ghost' : 'gold'}" data-premium>${trf('Desbloquear premium · {n}', { n: pass.price })} <i class="coin"></i></button>`}</div></div>
-      <div class="pz-w">${next && next !== last ? show('Siguiente premio', next) : ''}${lastC ? show('Gran premio', last, true) : ''}</div></div>
-    <div class="track-h"><h3>${tr('Premios')}</h3><button class="fr-b" data-scroll="-1" aria-label="${tr('Anterior')}">‹</button><button class="fr-b" data-scroll="1" aria-label="${tr('Siguiente')}">›</button></div>
-    <div class="track-w"><div class="track-l"><span>${tr('Gratis')}</span><span>${ico('star')}${tr('Premium')}</span></div><div class="track">${cols}</div></div>
-    <div class="ms-cols"><div><h3>${tr('Misiones de hoy')}</h3>${mis(false)}</div><div><h3>${tr('Misiones de la semana')}</h3>${mis(true)}</div></div><p class="muted sm pad-t">${tr('Además ganas 2 XP por cada minuto de juego, hasta 3 horas al día.')}</p>${season.length ? `<h3>${tr('Colecciones de esta temporada')}</h3><div class="setg">${season.map(setCard).join('')}</div>` : ''}`);
-  const t = box.querySelector('.track'); if (t) t.scrollLeft = at >= 0 ? at : Math.max(0, (lv - 2) * 124);
+  const peek = Array.from({ length: max }, (_, i) => i + 1).filter((l) => l >= Math.min(lv, max - 7)).slice(0, 8);
+  setHtml(box, `<div class="pass-top bn-totality">${efxHtml('royal')}<div class="pass-in"><div class="pass-s"><small>${tr('Pase de batalla')}</small><h3>${esc(pass.season)}</h3><p>${ico('clock')}${daysLeft(pass.ends_at)}${pass.boost > 1 ? `<span class="ev-x">${ico('flame')}${tr('XP doble')}</span>` : ''}</p></div>
+      <div class="pass-lv"><span class="ringlv" style="--p:${pct}%"><b>${lv}</b></span><span><b>${lv >= max ? tr('Nivel máximo') : trf('Nivel {n}', { n: lv })}</b><span class="pbar"><span class="pfill" style="width:${pct}%"></span></span>${lv >= max ? '' : `<small>${trf('{a} / {b} XP para el nivel {n}', { a: inLv, b: pass.per_level, n: lv + 1 })}</small>`}</span></div>
+      <div class="pass-b"><button class="btn gold enter" data-room>${tr('Entrar al pase')}</button>${ready.size ? `<button class="btn ghost" data-claim>${tr('Recoger recompensas')} (${ready.size})</button>` : ''}${pass.premium ? `<span class="sp-st pass">${ico('star')}${tr('Pase premium activo')}</span>` : ''}</div></div>
+      <div class="pz-w">${next && next !== last ? show('Siguiente premio', next) : ''}${last ? show('Gran premio', last, true) : ''}</div></div>
+    <div class="ms-cols"><div><h3>${tr('Misiones de hoy')}</h3>${mis(false)}</div><div><h3>${tr('Misiones de la semana')}</h3>${mis(true)}</div></div><p class="muted sm pad-t">${tr('Además ganas 2 XP por cada minuto de juego, hasta 3 horas al día.')}</p>
+    <div class="track-h"><h3>${tr('Tus próximos niveles')}</h3><button class="link" data-room>${tr('Ver todos los niveles')} →</button></div>
+    <div class="peek">${peek.map((l) => { const p = pass.rewards.some((r) => r.level === l && r.premium); return `<div class="pk${l <= lv ? ' done' : ''}"><span>${trf('Nivel {n}', { n: l })}</span>${passCell(l, p, ready)}</div>`; }).join('')}</div>
+    ${season.length ? `<h3>${tr('Colecciones de esta temporada')}</h3><div class="setg">${season.map(setCard).join('')}</div>` : ''}`);
+  if (room) renderRoom();
 }
-$('passView').addEventListener('wheel', (e) => { const t = e.target.closest('.track'); if (t && !e.shiftKey && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { t.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
-$('passView').addEventListener('click', async (e) => {
+
+// ---------- Dentro del pase: el premio elegido, en grande y puesto en tu perfil ----------
+let room = null; // { l, prem }
+function openRoom(l, prem) {
+  if (!pass) return;
+  const lv = passLevel(), first = claimable()[0] || pass.rewards.find((r) => r.level > lv && r.cosmetic) || pass.rewards[pass.rewards.length - 1];
+  room = l ? { l, prem } : { l: first.level, prem: first.premium };
+  $('passRoom').classList.remove('hidden'); renderRoom(true); $('passRoom').focus();
+}
+function closeRoom() { if (!room) return; room = null; $('passRoom').classList.add('hidden'); setHtml($('passRoom'), ''); }
+function renderRoom(jump) {
+  const box = $('passRoom'), { lv, max, inLv, ready, pct } = passInfo(), r = pass.rewards.find((x) => x.level === room.l && x.premium === room.prem); if (!r) return closeRoom();
+  const c = r.cosmetic && COSMETICS[r.cosmetic], got = pass.claimed.includes((r.premium ? 'p' : 'f') + r.level), can = ready.has(r), look = meLook(); if (c) look[LOOK[c.kind]] = c.value;
+  const bg = c && (c.kind === 'banner' ? c.value : c.set && COSMETICS['bn_' + c.set] ? COSMETICS['bn_' + c.set].value : '') || 'totality', eff = c && c.kind === 'effect' ? c.value : c && c.set && COSMETICS['fx_' + c.set] ? COSMETICS['fx_' + c.set].value : 'royal';
+  const state = got ? `<span class="rm-st ok">${ico('check')}${tr('Conseguido')}</span>` : can ? `<span class="rm-st gold">${ico('gift')}${tr('Listo para recoger')}</span>` : r.level > lv ? `<span class="rm-st">${ico('lock')}${trf('Se consigue en el nivel {n}', { n: r.level })}</span>` : `<span class="rm-st">${ico('lock')}${tr('Necesitas el pase premium')}</span>`;
+  const cols = Array.from({ length: max }, (_, i) => i + 1).map((l) => `<div class="pc${l <= lv ? ' done' : ''}${l === lv + 1 ? ' next' : ''}">${passCell(l, false, ready, room.l === l && !room.prem)}<span class="pc-n"><span>${l}</span></span>${passCell(l, true, ready, room.l === l && room.prem)}</div>`).join('');
+  const old = box.querySelector('.track'), at = old ? old.scrollLeft : 0;
+  setHtml(box, `<div class="rm-bg bn-${token(bg)}"></div>${efxHtml(eff)}
+    <header class="rm-h"><button class="btn ghost sm" data-out>‹ ${tr('Volver')}</button><span class="rm-t"><b>${esc(pass.season)}</b><small>${daysLeft(pass.ends_at)}</small></span><span class="rm-x"><b>${trf('Nivel {n}', { n: lv })}</b><span class="pbar"><span class="pfill" style="width:${pct}%"></span></span><small>${lv >= max ? tr('Nivel máximo') : `${inLv} / ${pass.per_level} XP`}</small></span>${coinHtml(progress.coins || 0)}</header>
+    <div class="rm-m"><div class="rm-i"><span class="rm-k ${r.premium ? 'prem' : ''}">${r.premium ? ico('star') : ''}${tr(r.premium ? 'Premium' : 'Gratis')} · ${trf('Nivel {n}', { n: r.level })}</span><h2>${c ? esc(tr(c.name)) : trf('{n} monedas', { n: r.coins })}</h2><p>${c ? `${tr(KINDS[c.kind])} · <span class="rar r-${rarityOf(c)[0]}">${tr(rarityOf(c)[1])}</span>` : tr('Gástalas en lo que quieras de la tienda.')}</p>${state}
+        <div class="pass-b">${passBtns(ready)}${got && c ? `<button class="btn ghost" data-item="${c.code}">${tr(progress[c.kind] === c.code ? 'Puesto' : 'Poner')}</button>` : ''}</div></div>
+      <div class="rm-v${c ? '' : ' is-coin'}">${!c ? `<i class="coin${r.coins >= 60 ? ' pile' : ''}"></i><b>+${r.coins}</b>` : c.kind === 'plate' ? plateRow(look) : playerCard({ ...look, bio: (mine && mine.bio) || '' })}${c ? `<small>${tr('Así te quedaría')}</small>` : ''}</div></div>
+    <div class="rm-tr"><div class="track-w"><div class="track-l"><span>${tr('Gratis')}</span><span>${ico('star')}${tr('Premium')}</span></div><button class="rm-a" data-scroll="-1" aria-label="${tr('Anterior')}">‹</button><div class="track">${cols}</div><button class="rm-a" data-scroll="1" aria-label="${tr('Siguiente')}">›</button></div></div>`);
+  const t = box.querySelector('.track'), on = t.querySelector('.pt.on'), pc = on.closest('.pc');
+  t.scrollLeft = at;
+  if (jump) t.scrollLeft = pc.offsetLeft - t.offsetLeft - t.clientWidth / 2 + pc.offsetWidth / 2;
+  else if (pc.offsetLeft - t.offsetLeft < t.scrollLeft || pc.offsetLeft - t.offsetLeft + pc.offsetWidth > t.scrollLeft + t.clientWidth) t.scrollLeft = pc.offsetLeft - t.offsetLeft - t.clientWidth / 2;
+}
+document.addEventListener('keydown', (e) => {
+  if (!room || !$('sheet').classList.contains('hidden') || $('ask')._done) return;
+  if (e.key === 'Escape') { e.preventDefault(); return closeRoom(); }
+  const move = (l, prem) => { const r = pass.rewards.find((x) => x.level === l && x.premium === prem) || pass.rewards.find((x) => x.level === l); if (r) { room = { l, prem: r.premium }; renderRoom(); } };
+  if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); move(room.l + (e.key === 'ArrowRight' ? 1 : -1), room.prem); }
+  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); move(room.l, e.key === 'ArrowDown'); }
+});
+$('passRoom').addEventListener('wheel', (e) => { const t = e.target.closest('.track'); if (t && !e.shiftKey && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { t.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
+const passClick = async (e) => {
   const b = e.target.closest('button'); if (!b || b.disabled) return;
-  if (b.dataset.scroll) return $('passView').querySelector('.track').scrollBy({ left: b.dataset.scroll * 496, behavior: 'smooth' });
+  const d = b.dataset;
+  if (d.scroll) return $('passRoom').querySelector('.track').scrollBy({ left: d.scroll * 500, behavior: 'smooth' });
+  if ('room' in d) return openRoom();
+  if ('out' in d) return closeRoom();
+  if (d.cell) { const [l, p] = d.cell.split(':').map(Number); if (!room) return openRoom(l, !!p); room = { l, prem: !!p }; return renderRoom(); }
   try {
     if (b.dataset.mission) { b.disabled = true; pass = await social('mission_claim', { p_code: b.dataset.mission }); play('friend'); renderPass(); renderShop(); checkAchs(); }
     if ('claim' in b.dataset) {
       b.disabled = true;
-      const r = await social('pass_claim'); await Promise.all([loadPass(), loadProgress()]); play('ach');
+      const r = await social('pass_claim'); await Promise.all([loadPass(), loadProgress()]); play('ach'); if (r.coins) coinRain();
       sheet({ title: tr('Recompensas del pase'), cls: 'narrow', body: `<div class="sp-grid">${r.items.map((c) => (COSMETICS[c] ? itemCard(COSMETICS[c], true) : '')).join('')}</div>${r.coins ? `<p class="won"><i class="coin"></i>${trf('+{n} monedas', { n: r.coins })}</p>` : ''}` });
       $('sheet').querySelectorAll('[data-item]').forEach((x) => x.addEventListener('click', () => openItem(x.dataset.item)));
     }
@@ -341,7 +385,8 @@ $('passView').addEventListener('click', async (e) => {
       play('ach'); toast(tr('Pase premium desbloqueado'), 'ok'); loadPass(); loadProgress();
     }
   } catch (err) { b.disabled = false; toast(errMsg(err), 'err'); }
-});
+};
+['passView', 'passRoom'].forEach((id) => $(id).addEventListener('click', passClick));
 setInterval(() => { if (me && running.length) social('pass_tick').catch(() => {}); }, 60000);
 
 // ======================= AVISOS QUE MANDA EL JUEGO =======================

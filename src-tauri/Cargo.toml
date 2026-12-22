@@ -1,6 +1,6 @@
 [package]
 name = "studio-eclipse"
-version = "1.5.0"
+version = "2.0.0"
 description = "STUDIO ECLIPSE - Game Platform"
 edition = "2021"
 

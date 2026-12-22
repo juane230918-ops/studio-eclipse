@@ -341,6 +341,25 @@ pub async fn storage_put(access: &str, key: &str, mime: &str, bytes: Vec<u8>) ->
     Err(AppError::new("UPLOAD_FAILED", format!("No se pudo subir el archivo: {why}")))
 }
 
+/// Borra un archivo del almacenamiento (el permiso lo comprueba el servidor).
+pub async fn storage_delete(access: &str, key: &str) -> Res<()> {
+    let resp = client()?
+        .delete(format!("{}/storage/v1/object/{key}", SUPABASE_URL.trim_end_matches('/')))
+        .header("apikey", SUPABASE_KEY)
+        .header(reqwest::header::AUTHORIZATION, format!("Bearer {access}"))
+        .timeout(Duration::from_secs(30))
+        .send()
+        .await
+        .map_err(net_err)?;
+    if resp.status().is_success() { Ok(()) } else { Err(AppError::new("DELETE_FAILED", "No se pudo borrar el archivo.")) }
+}
+
+/// Tope de velocidad de descarga en KB/s (0 = sin límite). Se aplica también a la descarga en curso.
+#[tauri::command]
+pub fn set_download_limit(state: State<'_, AppState>, kb: u64) {
+    state.limit_kb.store(kb, Ordering::SeqCst);
+}
+
 fn youtube_id(url: &str) -> Option<String> {
     let u = reqwest::Url::parse(url.trim()).ok()?;
     let id = match u.host_str()? {
@@ -619,6 +638,12 @@ async fn download_to(app: &AppHandle, state: &AppState, url: &str, size: u64, pa
         file.write_all(&chunk).await.map_err(io_err)?;
         done += chunk.len() as u64;
         win_bytes += chunk.len() as u64;
+        // Con límite: se espera hasta que lo recibido en esta ventana quepa en el tope, sin dejar de atender la pausa.
+        loop {
+            let limit = state.limit_kb.load(Ordering::SeqCst) * 1024;
+            if limit == 0 || state.pause.load(Ordering::SeqCst) || win_bytes as f64 <= limit as f64 * win_start.elapsed().as_secs_f64() { break; }
+            tokio::time::sleep(Duration::from_millis(40)).await;
+        }
         let el = win_start.elapsed().as_secs_f64();
         if el >= 1.0 {
             let inst = win_bytes as f64 / el;

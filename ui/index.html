@@ -92,6 +92,7 @@
       <button class="nav-item on" data-view="library"><svg viewBox="0 0 16 16"><path d="M2 3h12v10H2z"/><path d="M2 6h12"/></svg><span data-i18n="Biblioteca">Biblioteca</span> <span class="dot-badge hidden" id="libBadge"></span></button>
       <button class="nav-item" data-view="news"><svg viewBox="0 0 16 16"><path d="M2 3h9v10H2z"/><path d="M11 6h3v5a2 2 0 0 1-3 0z"/><path d="M4 6h5M4 9h5"/></svg><span data-i18n="Noticias">Noticias</span> <span class="badge hidden" id="newsBadge"></span></button>
       <button class="nav-item" data-view="community"><svg viewBox="0 0 16 16"><circle cx="6" cy="6" r="2.1"/><path d="M1.5 13.5c0-2.3 2-3.8 4.5-3.8s4.5 1.5 4.5 3.8"/><path d="M11 4.3a2.1 2.1 0 0 1 0 4M12 10c1.8.2 3 1.6 3 3.5"/></svg><span data-i18n="Comunidad">Comunidad</span> <span class="badge hidden" id="comBadge"></span></button>
+      <button class="nav-item" data-view="events"><svg viewBox="0 0 16 16"><path d="M2.500 3.500h11v10h-11zM2.500 6.500h11M5.500 2v3M10.500 2v3"/></svg><span data-i18n="Eventos">Eventos</span><i class="badge hidden" id="evBadge"></i></button>
       <button class="nav-item" data-view="shop"><svg viewBox="0 0 16 16"><path d="M3 5h10l-.8 7.5a1 1 0 0 1-1 .9H4.8a1 1 0 0 1-1-.9z"/><path d="M5.5 5V4a2.5 2.5 0 0 1 5 0v1"/></svg><span data-i18n="Tienda">Tienda</span> <span class="badge hidden" id="shopBadge"></span></button>
       <button class="nav-item" data-view="achievements"><svg viewBox="0 0 16 16"><path d="M5 2.500h6v3.700a3 3 0 0 1-6 0zM5 3.700H2.700c0 2 .8 3 2.500 3.200M11 3.700h2.300c0 2-.8 3-2.500 3.200M8 9.200V12M5.500 13.500h5"/></svg><span data-i18n="Logros">Logros</span></button>
       <button class="nav-item" data-view="feedback"><svg viewBox="0 0 16 16"><path d="M2 3h12v8H6l-3 3V11H2z"/><path d="M5 6h6M5 8h4"/></svg><span data-i18n="Feedback">Feedback</span></button>
@@ -122,13 +123,15 @@
   <main class="content">
     <!-- BIBLIOTECA -->
     <section class="view" data-view="library">
+      <div class="boost hidden" id="boostBar"></div>
       <div class="feat" id="feat"></div>
       <div class="lib-bar">
         <h2 data-i18n="Biblioteca">Biblioteca</h2>
         <div class="seg" id="libFilter">
           <button class="on" data-f="all" data-i18n="Todos">Todos</button>
-          <button data-f="inst" data-i18n="Instalados">Instalados</button>
+          <button data-f="inst" data-i18n="Instalados">Instalados</button><button data-f="fav" data-i18n="Favoritos">Favoritos</button>
         </div>
+        <select id="libSort" class="in lib-sort" aria-label="Ordenar" data-i18n-aria="Ordenar"><option value="def" data-i18n="Destacados">Destacados</option><option value="recent" data-i18n="Jugados hace poco">Jugados hace poco</option><option value="time" data-i18n="Más jugados">Más jugados</option><option value="name" data-i18n="Por nombre">Por nombre</option></select>
         <input id="libSearch" class="in lib-search" placeholder="Buscar juego…" data-i18n-ph="Buscar juego…" spellcheck="false">
       </div>
       <div class="game-grid" id="gameGrid"></div>
@@ -177,6 +180,7 @@
       <div class="gp-stats" id="gpStats"></div>
       <div class="gp-block hidden" id="gpShotsBox"><h3 data-i18n="Capturas">Capturas</h3><div class="shots" id="gpShots"></div></div>
       <div class="gp-block hidden" id="gpAboutBox"><h3 data-i18n="Acerca del juego">Acerca del juego</h3><p id="gpAbout"></p></div>
+      <div id="gpHub" class="hidden"></div>
       <div class="gp-block hidden" id="changelog"><h3 id="changelogHead"></h3><div id="changelogBody"></div></div>
     </section>
 
@@ -202,7 +206,7 @@
     <section class="view hidden" data-view="community">
       <div class="view-head"><h2 data-i18n="Comunidad">Comunidad</h2></div>
       <div class="tabs" id="comTabs">
-        <button class="tab on" data-tab="chat" data-i18n="Chat">Chat</button><button class="tab" data-tab="activity" data-i18n="Actividad">Actividad</button><button class="tab" data-tab="rank" data-i18n="Clasificación">Clasificación</button><button class="tab" data-tab="online" data-i18n="Conectados">Conectados</button>
+        <button class="tab on" data-tab="chat" data-i18n="Chat">Chat</button><button class="tab" data-tab="gallery" data-i18n="Galería">Galería</button><button class="tab" data-tab="activity" data-i18n="Actividad">Actividad</button><button class="tab" data-tab="rank" data-i18n="Clasificación">Clasificación</button><button class="tab" data-tab="online" data-i18n="Conectados">Conectados</button>
       </div>
 
       <!-- Conectados -->
@@ -225,9 +229,11 @@
             <div id="chatBox" class="chat-box"></div>
             <button class="to-end hidden" id="btnBottom" data-i18n="Ir al final">Ir al final</button>
             <div class="cbar hidden" id="chatBar"></div>
+            <div class="pic hidden" id="chatPic"></div>
             <div class="chat-input">
               <div class="at-list hidden" id="atList"></div>
               <textarea id="chatInput" class="in" rows="1" maxlength="1000"></textarea>
+              <button class="ib" id="btnChatImg" title="Añadir imagen" data-i18n-title="Añadir imagen" aria-label="Añadir imagen" data-i18n-aria="Añadir imagen"><svg class="ico" viewBox="0 0 24 24"><path d="M4.500 5.500h15v13h-15zM4.500 15.500l4-4 3.500 3.500 2.500-2 5 4.500"/><circle cx="15.500" cy="9.300" r="1.300"/></svg></button>
               <button class="ib" id="btnEmoji" aria-label="Emojis" data-i18n-aria="Emojis"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M8.500 14c1.700 2.500 5.300 2.500 7 0M9.300 9.800h.01M14.700 9.800h.01"/></svg></button>
               <button class="btn gold sm" id="btnChatSend" data-i18n="Enviar">Enviar</button>
             </div>
@@ -235,6 +241,10 @@
           </div>
           <aside class="people" id="chatPeople"></aside>
         </div>
+      </div>
+      <div class="com-pane hidden" data-pane="gallery">
+        <div class="bar"><div class="seg" id="galSort"><button data-s="new" data-i18n="Nuevas">Nuevas</button><button data-s="top" data-i18n="Populares del mes">Populares del mes</button><button data-s="friends" data-i18n="De amigos">De amigos</button></div><select id="galGame" class="in lib-sort" aria-label="Juego" data-i18n-aria="Juego"></select><span class="grow"></span><button class="btn gold sm" id="btnShot" data-i18n="Subir captura">Subir captura</button></div>
+        <div id="galBox"></div>
       </div>
       <div class="com-pane hidden" data-pane="activity"><div class="acts" id="actBox"></div></div>
       <div class="com-pane hidden" data-pane="rank">
@@ -244,9 +254,15 @@
 
     </section>
 
+    <!-- EVENTOS -->
+    <section class="view hidden" data-view="events">
+      <div class="view-head"><h2 data-i18n="Eventos">Eventos</h2><span class="ev-new"><button class="btn ghost sm hidden" id="btnPollNew" data-i18n="+ Encuesta">+ Encuesta</button><button class="btn gold sm hidden" id="btnEvNew" data-i18n="+ Evento">+ Evento</button></span></div>
+      <div class="pad" id="evBox"></div>
+    </section>
+
     <!-- TIENDA -->
     <section class="view hidden" data-view="shop">
-      <div class="view-head"><h2 data-i18n="Tienda">Tienda</h2><span data-coins></span></div>
+      <div class="view-head"><h2 data-i18n="Tienda">Tienda</h2><span class="sh-r"><button class="btn ghost sm" id="btnRedeem" data-i18n="Canjear código">Canjear código</button><span data-coins></span></span></div>
       <div class="tabs wide">
         <button class="tab" data-sec="home" data-i18n="Destacado">Destacado</button><button class="tab tab-pass" data-sec="pass"><svg class="ico" viewBox="0 0 24 24"><path d="M12 4l2.400 5.100 5.600.7-4.100 3.800 1.100 5.500-5-2.800-5 2.800 1.100-5.500L4 9.800l5.600-.7z"/></svg><span data-i18n="Pase de batalla">Pase de batalla</span><i class="tab-n hidden" id="passTabN"></i></button>
         <button class="tab" data-sec="sets" data-i18n="Colecciones">Colecciones</button><button class="tab" data-sec="banner" data-i18n="Fondos">Fondos</button><button class="tab" data-sec="avatar_frame" data-i18n="Decoraciones">Decoraciones</button><button class="tab" data-sec="effect" data-i18n="Efectos">Efectos</button><button class="tab" data-sec="plate" data-i18n="Placas">Placas</button><button class="tab" data-sec="name_color" data-i18n="Colores">Colores</button><button class="tab" data-sec="title" data-i18n="Títulos">Títulos</button>
@@ -385,6 +401,7 @@
             <div class="card"><h3 data-i18n="Temporada del pase">Temporada del pase</h3><p class="muted" id="ssInfo"></p>
               <div class="two"><label class="field"><span data-i18n="Nombre de la temporada">Nombre de la temporada</span><input id="ssName" maxlength="40"></label><label class="field"><span data-i18n="Días que dura desde hoy">Días que dura desde hoy</span><input id="ssDays" type="number" min="1" max="365"></label></div>
               <div class="action-row"><button class="btn gold sm" id="btnSsSave" data-i18n="Guardar cambios">Guardar cambios</button><button class="btn ghost sm" id="btnSsNew" data-i18n="Empezar temporada nueva">Empezar temporada nueva</button></div></div>
+            <div class="card"><div class="h-row"><h3 data-i18n="Códigos canjeables">Códigos canjeables</h3><button class="btn gold sm" id="btnPromoNew" data-i18n="Nuevo código">Nuevo código</button></div><p class="muted" data-i18n="Crea códigos para regalar en Discord, sorteos o directos. Se canjean en la tienda.">Crea códigos para regalar en Discord, sorteos o directos. Se canjean en la tienda.</p><div id="promoBox"></div></div>
             <div class="card"><h3 data-i18n="Monedas de prueba">Monedas de prueba</h3>
               <p class="muted" data-i18n="Date monedas para probar la tienda. Deja el usuario vacío para dártelas a ti. Con un número negativo se quitan.">Date monedas para probar la tienda. Deja el usuario vacío para dártelas a ti. Con un número negativo se quitan.</p>
               <div class="two"><label class="field"><span data-i18n="Cantidad">Cantidad</span><input id="gcAmount" type="number" step="50" min="-100000" max="100000" value="500"></label><label class="field"><span data-i18n="Usuario (opcional)">Usuario (opcional)</span><input id="gcUser" type="text" maxlength="20" autocomplete="off" spellcheck="false"></label></div>
@@ -479,6 +496,8 @@
         </label>
           </div>
           <div class="card rows" data-secpane="look">
+        <div class="toggle-row"><span><b data-i18n="Color del launcher">Color del launcher</b><small data-i18n="Cambia los acentos y el cielo de fondo.">Cambia los acentos y el cielo de fondo.</small></span><div class="thms" id="setTheme"></div></div>
+        <label class="toggle-row"><span><b data-i18n="Tamaño de la interfaz">Tamaño de la interfaz</b><small data-i18n="Agranda o reduce todo el launcher.">Agranda o reduce todo el launcher.</small></span><select id="setZoom" class="in lib-sort"><option value="0.9">90 %</option><option value="1">100 %</option><option value="1.1">110 %</option><option value="1.25">125 %</option></select></label>
         <label class="toggle-row">
           <span><b data-i18n="Efectos visuales">Efectos visuales</b><small data-i18n="Fondo animado, relieve en las portadas y transiciones. Se detienen solos mientras juegas.">Fondo animado, relieve en las portadas y transiciones. Se detienen solos mientras juegas.</small></span>
           <input type="checkbox" id="setFx" class="switch">
@@ -495,9 +514,12 @@
         </label></div>
         <div class="card"><h3 data-i18n="Jugadores bloqueados">Jugadores bloqueados</h3><p class="muted" data-i18n="No ves sus mensajes y no pueden añadirte.">No ves sus mensajes y no pueden añadirte.</p><div id="blockList"></div></div>
           </div>
-          <div class="card" data-secpane="games"><div id="storageList" class="storage"></div></div>
+          <div data-secpane="games"><div class="card rows">
+        <label class="toggle-row"><span><b data-i18n="Límite de descarga">Límite de descarga</b><small data-i18n="Para que las descargas no dejen sin internet al resto de la casa.">Para que las descargas no dejen sin internet al resto de la casa.</small></span><select id="setLimit" class="in lib-sort"><option value="0" data-i18n="Sin límite">Sin límite</option><option value="512">0,5 MB/s</option><option value="1024">1 MB/s</option><option value="2048">2 MB/s</option><option value="5120">5 MB/s</option><option value="10240">10 MB/s</option></select></label>
+        <label class="toggle-row"><span><b data-i18n="Pausar descargas al jugar">Pausar descargas al jugar</b><small data-i18n="Siguen solas cuando cierras el juego.">Siguen solas cuando cierras el juego.</small></span><input type="checkbox" id="setPauseDl" class="switch"></label></div>
+        <div class="card"><h3 data-i18n="En este equipo">En este equipo</h3><div id="storageList" class="storage"></div></div></div>
           <div class="card rows" data-secpane="about">
-            <div class="toggle-row"><span><b data-i18n="Versión del launcher">Versión del launcher</b><small data-i18n="Se actualiza solo al abrirlo.">Se actualiza solo al abrirlo.</small></span><b id="abVersion">—</b></div>
+            <div class="toggle-row"><span><b data-i18n="Versión del launcher">Versión del launcher</b><small data-i18n="Se actualiza solo al abrirlo.">Se actualiza solo al abrirlo.</small></span><span class="ab-v"><button class="link" id="btnWhats" data-i18n="Ver novedades">Ver novedades</button><b id="abVersion">—</b></span></div>
             <div class="toggle-row" id="abAdmin"><span><b data-i18n="Acceso de administrador">Acceso de administrador</b><small data-i18n="Entrar con la contraseña de administrador.">Entrar con la contraseña de administrador.</small></span><button class="btn ghost sm" id="btnAbAdmin" data-i18n="Abrir">Abrir</button></div>
           </div>
         </div>
@@ -561,11 +583,13 @@
     <div class="ct-info"><span id="chatState"></span><span class="grow"></span><button class="link" id="btnChatInvite" data-i18n="Invitar">Invitar</button><button class="link" id="btnChatProfile">Ver perfil</button></div>
     <div class="dm-box" id="dmBox"></div>
     <div class="cbar hidden" id="dmBar"></div>
-    <form class="dm-form" id="dmForm"><input id="dmInput" class="in" maxlength="2000" autocomplete="off" placeholder="Escribe un mensaje…" data-i18n-ph="Escribe un mensaje…"><button type="button" class="ib" id="btnDmEmoji" aria-label="Emojis" data-i18n-aria="Emojis"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M8.500 14c1.700 2.500 5.300 2.500 7 0M9.300 9.800h.01M14.700 9.800h.01"/></svg></button><button class="btn gold sm" data-i18n="Enviar">Enviar</button></form>
+    <div class="pic hidden" id="dmPic"></div>
+    <form class="dm-form" id="dmForm"><input id="dmInput" class="in" maxlength="2000" autocomplete="off" placeholder="Escribe un mensaje…" data-i18n-ph="Escribe un mensaje…"><button type="button" class="ib" id="btnDmImg" aria-label="Añadir imagen" data-i18n-aria="Añadir imagen"><svg class="ico" viewBox="0 0 24 24"><path d="M4.500 5.500h15v13h-15zM4.500 15.500l4-4 3.500 3.500 2.500-2 5 4.500"/><circle cx="15.500" cy="9.300" r="1.300"/></svg></button><button type="button" class="ib" id="btnDmEmoji" aria-label="Emojis" data-i18n-aria="Emojis"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M8.500 14c1.700 2.500 5.300 2.500 7 0M9.300 9.800h.01M14.700 9.800h.01"/></svg></button><button class="btn gold sm" data-i18n="Enviar">Enviar</button></form>
   </section>
   <div class="ucard hidden" id="ucard"></div>
   <div class="emo hidden" id="emoMenu"></div>
   <div class="modal quick-bg hidden" id="quick"><div class="qk" role="dialog" aria-modal="true" aria-label="Buscar" data-i18n-aria="Buscar"><input id="qkInput" class="in" placeholder="Buscar juegos, amigos, canales…" data-i18n-ph="Buscar juegos, amigos, canales…" spellcheck="false" autocomplete="off" maxlength="40"><div id="qkList"></div></div></div>
+  <section class="room hidden" id="passRoom" tabindex="-1" aria-label="Pase de batalla" data-i18n-aria="Pase de batalla"></section>
   <!-- Ventanas y preguntas -->
   <div class="modal hidden" id="sheet"></div>
   <div class="modal top hidden" id="ask"><div class="modal-box ask" role="alertdialog" aria-modal="true" aria-labelledby="askText"><p id="askText"></p><div class="action-row end"><button class="btn ghost" id="askNo" data-i18n="Cancelar">Cancelar</button><button class="btn gold" id="askOk"></button></div></div></div>
@@ -601,6 +625,7 @@
 <script src="fx.js"></script>
 <script src="economy.js"></script>
 <script src="admin.js"></script>
+<script src="hub.js"></script>
 <script src="games.js"></script>
 </body>
 </html>

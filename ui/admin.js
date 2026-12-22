@@ -179,7 +179,8 @@ function sendNotice(username) {
 /** Mensajes de un jugador, con los borrados, para revisar un reporte. */
 async function showMessages(username) {
   let r; try { r = await social('mod_messages', { p_username: username }) || []; } catch (err) { return toast(errMsg(err), 'err'); }
-  sheet({ title: trf('Mensajes de {u}', { u: username }), body: `<div class="log">${r.map((m) => `<div class="${m.deleted ? 'gone' : ''}"><time>${logWhen(m.created_at)}</time><span><i class="tag2">#${esc(m.channel)}</i> ${esc(m.body)}</span><button class="link${m.deleted ? '' : ' danger'}" data-s="${m.deleted ? 'r' : 'd'}${m.id}">${tr(m.deleted ? 'Recuperar' : 'Borrar')}</button></div>`).join('') || `<p class="muted">${tr('No ha escrito nada.')}</p>`}</div>` }, async (a, b) => {
+  sheet({ title: trf('Mensajes de {u}', { u: username }), body: `<div class="log">${r.map((m) => `<div class="${m.deleted ? 'gone' : ''}"><time>${logWhen(m.created_at)}</time><span><i class="tag2">#${esc(m.channel)}</i> ${esc(m.body)}${okImg(m.image) ? ` <button class="lnk" data-s="i${m.id}">${tr('Ver imagen')}</button>` : ''}</span><button class="link${m.deleted ? '' : ' danger'}" data-s="${m.deleted ? 'r' : 'd'}${m.id}">${tr(m.deleted ? 'Recuperar' : 'Borrar')}</button></div>`).join('') || `<p class="muted">${tr('No ha escrito nada.')}</p>`}</div>` }, async (a, b) => {
+    if (a[0] === 'i') return bigImage(r.find((m) => String(m.id) === a.slice(1)).image);
     b.disabled = true;
     try { await (a[0] === 'r' ? social('mod_restore', { p_id: Number(a.slice(1)) }) : social('chat_delete', { p_id: Number(a.slice(1)) })); showMessages(username); } catch (err) { b.disabled = false; toast(errMsg(err), 'err'); }
   });
@@ -187,7 +188,7 @@ async function showMessages(username) {
 const logWhen = (d) => new Date(d).toLocaleString(dLocale(), { dateStyle: 'short', timeStyle: 'short' });
 
 // ======================= REGISTRO =======================
-const LOG = { mute: ['lock', 'silenció a {u} ({d})'], unmute: ['lock', 'quitó el silencio a {u}'], clear: ['image', 'limpió el perfil de {u}'], delete: ['trash', 'borró un mensaje de {u}: {d}'], restore: ['reply', 'recuperó un mensaje de {u}: {d}'], purge: ['trash', 'borró {d} mensajes de {u}'], pin: ['pin', 'fijó un mensaje de {u}: {d}'], unpin: ['pin', 'quitó de fijados un mensaje de {u}: {d}'], warn: ['flag', 'advirtió a {u}: {d}'], wall: ['trash', 'borró un comentario de {u}: {d}'],
+const LOG = { mute: ['lock', 'silenció a {u} ({d})'], unmute: ['lock', 'quitó el silencio a {u}'], clear: ['image', 'limpió el perfil de {u}'], delete: ['trash', 'borró un mensaje de {u}: {d}'], restore: ['reply', 'recuperó un mensaje de {u}: {d}'], purge: ['trash', 'borró {d} mensajes de {u}'], pin: ['pin', 'fijó un mensaje de {u}: {d}'], unpin: ['pin', 'quitó de fijados un mensaje de {u}: {d}'], warn: ['flag', 'advirtió a {u}: {d}'], shot_del: ['trash', 'borró una captura de {u}: {d}'], review_del: ['trash', 'borró una reseña de {u}: {d}'], comment_del: ['trash', 'borró un comentario de {u}: {d}'], event: ['cal', 'guardó el evento "{d}"'], event_del: ['cal', 'borró el evento "{d}"'], poll: ['cal', 'publicó la encuesta "{d}"'], poll_del: ['cal', 'borró la encuesta "{d}"'], promo: ['gift', 'creó el código {d}'], promo_del: ['gift', 'borró el código {d}'], wall: ['trash', 'borró un comentario de {u}: {d}'],
   words: ['lock', 'cambió las palabras prohibidas ({d} en total)'], channel: ['hash', 'guardó el canal {u}'], channel_del: ['hash', 'borró el canal {u}'], channel_clear: ['hash', 'vació el canal {u} ({d} mensajes)'], broadcast: ['horn', 'avisó a todos: {d}'], role: ['users', 'cambió los permisos de {u}: {d}'], role_del: ['users', 'sacó del equipo a {u}'], coins: ['gem', 'dio {d} monedas a {u}'], season: ['star', 'guardó la temporada {d}'],
   news: ['news', 'publicó la noticia "{d}"'], news_edit: ['news', 'editó la noticia "{d}"'], news_del: ['news', 'borró la noticia "{d}"'], game: ['pad', 'añadió el juego {d}'], game_edit: ['pad', 'editó el juego {d}'], game_del: ['pad', 'borró el juego {d}'], ach: ['medal', 'creó el logro "{d}" en {u}'], ach_edit: ['medal', 'editó el logro "{d}" en {u}'], ach_del: ['medal', 'borró el logro "{d}" de {u}'] };
 const mins = (m) => (m < 60 ? m + ' min' : m < 1440 ? Math.round(m / 60) + ' h' : Math.round(m / 1440) + ' d');
@@ -270,6 +271,7 @@ $('teamList').addEventListener('click', async (e) => {
 
 // ======================= ECONOMÍA =======================
 async function loadEconomyAdmin() {
+  loadPromos();
   await loadPass();
   $('ssName').value = pass ? pass.season : ''; $('ssDays').value = pass ? Math.max(1, Math.ceil((new Date(pass.ends_at) - Date.now()) / 86400000)) : 60;
   $('ssInfo').textContent = pass ? trf('Termina el {d}', { d: fmtDate(pass.ends_at) }) : passErr || tr('No hay temporada activa.');

@@ -152,6 +152,7 @@ struct AppState {
     token: Mutex<Option<(String, u64)>>, // token de acceso cacheado (valor, caduca_en_epoch)
     playing: Arc<Mutex<Vec<String>>>, // juegos abiertos ahora ("jugando ahora")
     releases: Mutex<Option<Arc<games::Releases>>>, // última lista de Releases de GitHub
+    limit_kb: std::sync::atomic::AtomicU64, // tope de descarga en KB/s; 0 = sin límite
     tray_on: AtomicBool, // true = al cerrar la ventana, se minimiza a la bandeja en vez de salir
 }
 
@@ -979,7 +980,7 @@ async fn supabase_rpc(name: &str, body: serde_json::Value) -> Res<serde_json::Va
 
 /// Funciones sociales que la interfaz puede llamar con el login del jugador.
 /// Lista cerrada: el permiso real lo decide cada función en la base de datos.
-const SOCIAL_RPC: [&str; 70] = [
+const SOCIAL_RPC: [&str; 99] = [
     "friends_list", "search_players", "player_profile", "save_profile", "mod_clear_profile", "sync_game_time", "online_players", "community_feed",
     "groups_list", "group_create", "group_add", "group_rename", "group_leave", "group_send", "group_feed", "dm_feed", "send_invite", "inbox",
     "set_activity", "game_achs", "game_ach_save", "game_ach_delete", "game_ach_unlock", "ach_rarity", "shop_state", "buy_set",
@@ -990,6 +991,10 @@ const SOCIAL_RPC: [&str; 70] = [
     "week_claim", "wall_feed", "wall_post", "wall_delete", "activity_feed", "chat_admin", "channel_save", "channel_delete",
     "channel_clear", "words_save", "mod_messages", "mod_purge", "mod_restore", "mod_warn", "broadcast", "notices_seen",
     "audit_log",
+    "send_image", "like_set", "comments_list", "comment_add", "comment_delete", "news_social", "gallery_feed", "shot_add",
+    "shot_delete", "review_save", "review_delete", "review_reply", "reviews_list", "game_follow", "follows_seen", "game_hub",
+    "events_list", "event_save", "event_delete", "event_join", "poll_save", "poll_vote", "poll_delete", "promo_list",
+    "promo_save", "promo_delete", "promo_redeem", "founders", "showcase_save",
 ];
 #[tauri::command]
 async fn social(app: AppHandle, state: State<'_, AppState>, name: String, args: serde_json::Value) -> Res<serde_json::Value> {
@@ -1028,6 +1033,45 @@ async fn publish_avatar(app: AppHandle, state: State<'_, AppState>, data: String
     let url = games::storage_put(&access, &format!("avatars/{uid}/{}.{ext}", now()), mime, bytes).await?;
     supabase_rpc_user(&access, "save_profile", serde_json::json!({ "p": { "avatar": url } })).await?;
     Ok(url)
+}
+
+/// Sube una imagen compartida (chat o galería) a la carpeta del propio jugador.
+#[tauri::command]
+async fn upload_shared(app: AppHandle, state: State<'_, AppState>, data: String) -> Res<String> {
+    use base64::Engine;
+    let bad = || AppError::new("BAD_INPUT", "La imagen no es válida.");
+    let (head, b64) = data.split_once(',').ok_or_else(bad)?;
+    let (mime, ext) = match head {
+        "data:image/webp;base64" => ("image/webp", "webp"),
+        "data:image/png;base64" => ("image/png", "png"),
+        "data:image/gif;base64" => ("image/gif", "gif"),
+        _ => return Err(bad()),
+    };
+    let bytes = base64::engine::general_purpose::STANDARD.decode(b64).map_err(|_| bad())?;
+    if bytes.len() > 3 * 1024 * 1024 {
+        return Err(AppError::new("BAD_INPUT", "La imagen es demasiado grande (máximo 3 MB)."));
+    }
+    let access = user_access(&app, &state).await?;
+    let uid = token_user(&access).ok_or_else(|| AppError::new("AUTH_FAILED", "Vuelve a iniciar sesión para continuar."))?;
+    let mut rnd = [0u8; 8];
+    getrandom::getrandom(&mut rnd).map_err(|_| AppError::new("IO_ERROR", "Error interno."))?;
+    games::storage_put(&access, &format!("shared/{uid}/{}-{}.{ext}", now(), hex::encode(rnd)), mime, bytes).await
+}
+
+/// Clave "shared/<uid>/<archivo>" de una dirección nuestra, o nada si es cualquier otra cosa.
+fn shared_key(url: &str) -> Option<&str> {
+    let key = url.strip_prefix(SUPABASE_URL.trim_end_matches('/'))?.strip_prefix("/storage/v1/object/public/")?;
+    let mut parts = key.split('/');
+    let ok = |p: Option<&str>| p.is_some_and(|x| !x.is_empty() && !x.starts_with('.') && x.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b)));
+    (parts.next() == Some("shared") && ok(parts.next()) && ok(parts.next()) && parts.next().is_none()).then_some(key)
+}
+
+/// Borra el archivo de una imagen compartida. El servidor comprueba que sea propia o que seas moderador.
+#[tauri::command]
+async fn delete_shared(app: AppHandle, state: State<'_, AppState>, url: String) -> Res<()> {
+    let key = shared_key(&url).ok_or_else(|| AppError::new("BAD_INPUT", "La imagen no es válida."))?;
+    let access = user_access(&app, &state).await?;
+    games::storage_delete(&access, key).await
 }
 
 #[tauri::command]
@@ -1273,6 +1317,7 @@ fn main() {
             token: Mutex::new(None),
             playing: Arc::new(Mutex::new(Vec::new())),
             releases: Mutex::new(None),
+            limit_kb: Default::default(),
             tray_on: AtomicBool::new(true),
         })
         .setup(|app| {
@@ -1358,6 +1403,9 @@ fn main() {
             unread_dms,
             tray_set,
             tray_get,
+            upload_shared,
+            delete_shared,
+            games::set_download_limit,
             quit_app,
             social,
             publish_avatar,
@@ -1373,7 +1421,16 @@ fn main() {
 
 #[cfg(test)]
 mod link_tests {
-    use super::safe_link;
+    use super::{safe_link, shared_key, SUPABASE_URL};
+    #[test]
+    fn solo_imagenes_compartidas() {
+        let b = format!("{}/storage/v1/object/public/", SUPABASE_URL.trim_end_matches('/'));
+        assert_eq!(shared_key(&format!("{b}shared/ab-1/9-ff.webp")), Some("shared/ab-1/9-ff.webp"));
+        for bad in ["media/eclipse/a.webp", "shared/a", "shared/../media/a.webp", "shared/a/b/c.webp", "shared/a/b?x=1", "shared//b.webp"] {
+            assert!(shared_key(&format!("{b}{bad}")).is_none(), "{bad}");
+        }
+        assert!(shared_key("https://evil.com/storage/v1/object/public/shared/a/b.webp").is_none());
+    }
     #[test]
     fn solo_https_limpio() {
         assert!(safe_link("https://example.com/a?b=1&c=2#d"));

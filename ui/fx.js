@@ -111,7 +111,7 @@ const scene = (() => {
     start() { resize(); update(); }, update,
     /** El fondo toma el color del juego que se está viendo. */
     game(g) {
-      const c = !g || g.slug === 'eclipse' ? [0.78, 0.6, 0.27] : hsl(hueOf(g.slug), 0.5, 0.5);
+      const c = !g || g.slug === 'eclipse' ? themeTint() : hsl(hueOf(g.slug), 0.5, 0.5);
       c.forEach((v, i) => { want[i] = v; });
       const url = g && g.hero && !isVideo(g.hero) ? g.hero : '';
       const a = $('ambient');

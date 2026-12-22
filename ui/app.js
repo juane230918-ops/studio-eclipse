@@ -51,6 +51,8 @@ function toast(text, kind = '') {
 let myAvatar = ''; // mi foto en este equipo
 // ---------- Iconos (trazo, 24×24) ----------
 const ICONS = {
+  up: '<path d="M4.500 11H8v9H4.500zM8 11l4-7.500c1.700 0 2.400 1.300 2 3L13.300 9.500H19a1.500 1.500 0 0 1 1.500 1.900l-1.800 7A2 2 0 0 1 16.800 20H8"/>', down: '<path d="M4.500 4H8v9H4.500zM8 13l4 7.500c1.700 0 2.400-1.300 2-3l-.7-3H19a1.500 1.500 0 0 0 1.500-1.900l-1.800-7A2 2 0 0 0 16.800 4H8"/>',
+  cal: '<path d="M4.500 6h15v14h-15zM4.500 10.500h15M8.500 3.500V8M15.500 3.500V8M9 14.500h2M13.500 14.500h2"/>', bell: '<path d="M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 2h-15zM10 21h4"/>',
   hash: '<path d="M9.500 4 7.500 20M16.500 4l-2 16M4.500 9h16M3.500 15h16"/>', horn: '<path d="M4 10v4h3l8 4.500v-13L7 10zM18 9.500a3.500 3.500 0 0 1 0 5M8 14.500V19h2.500"/>', reply: '<path d="M10 6 4.500 11.500 10 17M5 11.500h8a6 6 0 0 1 6 6V19"/>', pin: '<path d="M9 4h6l-1 6 3.500 3.500h-11L10 10zM12 13.500V20"/>',
   smile: '<circle cx="12" cy="12" r="8"/><path d="M8.500 14c1.700 2.500 5.300 2.500 7 0M9.300 9.800h.01M14.700 9.800h.01"/>', trash: '<path d="M5 7h14M10 7V4.500h4V7M7 7l.8 12.500h8.400L17 7M10.500 10.500v6M13.500 10.500v6"/>', gift: '<path d="M4.500 9h15v4h-15zM6 13v7h12v-7M12 9v11M12 9S10.500 4.500 8 4.500a2 2 0 0 0-1 4c1 .5 5 .5 5 .5zM12 9s1.500-4.500 4-4.500a2 2 0 0 1 1 4c-1 .5-5 .5-5 .5z"/>',
   download: '<path d="M12 4v11M7.5 11 12 15.5 16.5 11M5 20h14"/>', pad: '<path d="M7 8h10a5 5 0 0 1 4.8 6.3c-.6 2.3-3.2 2.9-4.6 1L15.500 13h-7l-1.700 2.300c-1.400 1.900-4 1.300-4.600-1A5 5 0 0 1 7 8z"/><path d="M8 10v2.500M6.700 11.200h2.600M16 10.500h.01M17.500 12h.01"/>',
@@ -92,7 +94,7 @@ $('askOk').addEventListener('click', () => $('ask')._done(true));
 $('askNo').addEventListener('click', () => $('ask')._done(false));
 $('ask').addEventListener('click', (e) => { if (e.target === $('ask')) $('ask')._done(false); });
 document.addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape') return;
+  if (e.key !== 'Escape' || !$('lightbox').classList.contains('hidden')) return; // primero se cierra la foto
   if ($('ask')._done) $('ask')._done(false); else if (!$('sheet').classList.contains('hidden')) closeSheet();
 });
 
@@ -347,6 +349,8 @@ function relocalizeDynamic() {
   }
   if (v === 'admin') enterAdmin(secs.admin);
   if (v === 'achievements') loadAchievements();
+  if (v === 'game') renderHub();
+  renderEvents(); renderBoost(); applyTheme();
   renderEconomy(); renderMeCard(); renderBell(); renderFriends(); renderChatTabs(); if (viewOpen('player')) renderPlayer(); scene.update();
 }
 document.querySelectorAll('.lang-switch .lang-opt').forEach((b) => b.addEventListener('click', () => setLang(b.dataset.lang)));
@@ -418,7 +422,7 @@ $('btnLogout').addEventListener('click', async () => {
 function enterShell() {
   $('auth').classList.add('hidden');
   $('shell').classList.remove('hidden');
-  $('pName').textContent = me;
+  paintMyName();
   applyAvatar(null); // letra por defecto hasta cargar la foto
   hist = []; here = null;
   switchView('library');
@@ -428,7 +432,7 @@ function enterShell() {
   startSocial();
   refreshAdminStatus().then(() => { if (isOwner()) refreshGames('admin'); }).then(loadAnnouncements).then(loadNotifications);
   $('bellBtn').classList.remove('hidden'); $('qkBtn').classList.remove('hidden');
-  loadProgress(); loadPass(); loadStats(); flushAchs();
+  loadProgress(); loadPass(); loadStats(); flushAchs(); startHub();
   syncTray();
   maybeWelcome();
 }
@@ -518,11 +522,15 @@ function switchView(view, sec) {
   if (view === 'achievements') { loadStats(); loadPass(); loadAchievements(); }
   if (view === 'library' || view === 'game') renderAll();
   if (view === 'feedback') fillGameSelects();
+  if (view === 'events') loadEvents();
+  if (view === 'game' && !same_(from, cur)) loadHub();
+  closeRoom();
   document.querySelector('.content').scrollTop = 0;
   const same = from && ['view', 'sec', 'cur', 'who'].every((k) => from[k] === here[k]);
   if (from && !same && !goingBack) { hist.push(from); if (hist.length > 40) hist.shift(); }
   $('btnBack').classList.toggle('off', !hist.length);
 }
+const same_ = (from, slug) => !!from && from.view === 'game' && from.cur === slug && hubFor === slug;
 function goBack() {
   const h = hist.pop(); if (!h) return;
   goingBack = true;
@@ -565,7 +573,7 @@ function setOnline(ok) {
 let announcements = [];
 async function loadAnnouncements() {
   try { announcements = await invoke('get_announcements') || []; } catch { announcements = []; }
-  renderNews();
+  renderNews(); loadNewsSocial();
 }
 function renderNews() {
   const list = $('newsList');
@@ -582,7 +590,7 @@ function renderNews() {
       ${canEditNews ? `<span class="nc-actions"><button class="nc-edit" data-edit="${a.id}" title="${tr('Editar') || 'Editar'}">✎</button><button class="nc-del" data-ann="${a.id}" title="${tr('Borrar')}">×</button></span>` : ''}
     </div>
     <div class="nc-title">${esc(a.title)}</div>
-    ${a.body ? `<div class="nc-body">${esc(a.body)}</div>` : ''}
+    ${a.body ? `<div class="nc-body">${esc(a.body)}</div>` : ''}${newsBar(a)}
   </article>`).join('');
 
   const verCards = news.map((n) => `<article class="news-card">
@@ -699,6 +707,7 @@ function comSwitch(tab) {
   if (tab === 'online') loadOnlineList();
   if (tab === 'activity') loadActivity();
   if (tab === 'rank') loadRank();
+  if (tab === 'gallery') loadGallery();
   if (tab === 'chat') { enterChat(); comTimer = setInterval(chatTick, 4000); }
 }
 function stopComTimer() { if (comTimer) { clearInterval(comTimer); comTimer = null; } }
@@ -896,6 +905,7 @@ async function loadSettings() {
   $('setPublic').checked = isPublicProfile(); loadBlocks();
   $('setFx').checked = localStorage.getItem('fx') !== '0';
   $('setSound').checked = soundOn();
+  fillLook();
   $('setTray').checked = localStorage.getItem('trayOnClose') !== '0';
   $('abVersion').textContent = appVersion ? 'v' + appVersion : '—';
   $('abAdmin').classList.toggle('hidden', isStaff());

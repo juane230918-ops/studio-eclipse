@@ -66,7 +66,7 @@ function renderChannels() {
 function openChannel(slug) {
   const old = channels.find((c) => c.slug === channel); if (old) old.draft = $('chatInput').value;
   channel = slug; localStorage.setItem('chatChannel', slug);
-  feed = { rows: [], pins: [], typing: [] }; older = []; noMore = false; setCompose('chat', null);
+  feed = { rows: [], pins: [], typing: [] }; older = []; noMore = false; setCompose('chat', null); setPic('chat', null);
   const c = channels.find((x) => x.slug === slug); $('chatInput').value = (c && c.draft) || ''; growInput();
   setHtml($('chatBox'), ''); markDivider(); renderChannels(); loadChat(true); $('chatInput').focus();
 }
@@ -141,14 +141,14 @@ function setCompose(box, c) {
 });
 let sending = false;
 async function sendChat() {
-  const t = $('chatInput').value.trim(), c = compose.chat, ch = channel; if (!t || sending) return;
+  const t = $('chatInput').value.trim(), c = compose.chat, ch = channel, pic = pics.chat && !(c && c.edit); if ((!t && !pic) || sending) return;
   sending = true;
   try {
     if (chatLegacy) await invoke('community_send', { body: t });
     else if (c && c.edit) await social('chat_edit', { p_id: Number(c.edit), p_body: t });
-    else await social('chat_send', { p_channel: ch, p_body: t, p_reply: c ? Number(c.reply) : null });
+    else { const image = pic ? await sentPic('chat') : ''; await social('chat_send', { p_channel: ch, p_body: t, p_reply: c ? Number(c.reply) : null, ...(image ? { p_image: image } : {}) }); }
     if (c && c.edit) { setCompose('chat', null); older = older.map((o) => (o.id === c.edit ? { ...o, body: t } : o)); await loadChat(); }
-    else if (ch === channel) { $('chatInput').value = ''; setCompose('chat', null); newFrom = 0; await loadChat(true); award('ach_chat'); }
+    else if (ch === channel) { $('chatInput').value = ''; setCompose('chat', null); setPic('chat', null); newFrom = 0; await loadChat(true); award('ach_chat'); }
   } catch (err) { toast(errMsg(err), 'err'); } // lo escrito se queda en la caja
   sending = false; growInput();
 }
@@ -214,6 +214,7 @@ async function msgAct(kind, act, id, btn, extra) {
       if (kind !== 'chat') await social('msg_delete', { p_kind: kind, p_id: Number(id) });
       else if (chatLegacy) await invoke('community_delete', { id: Number(id) });
       else await social('chat_delete', { p_id: Number(id) });
+      if (m.image) dropImage(m.image);
       older = older.map((o) => (o.id === m.id && kind === 'chat' ? { ...o, deleted: true, body: '' } : o));
       const c = compose[kind === 'chat' ? 'chat' : 'dm']; if (c && (c.edit === m.id || c.reply === m.id)) setCompose(kind === 'chat' ? 'chat' : 'dm', null);
     }
@@ -234,6 +235,7 @@ function msgClick(e) {
   if (b.classList.contains('spoil')) return b.classList.toggle('open');
   if (d.act) { e.stopPropagation(); return msgAct(kind, d.act, d.id, b, d.x); }
   if (d.link) return openLink(b.textContent);
+  if (d.img) return bigImage(d.img);
   if (d.card) return openCard(d.card, b);
   if (d.inv) return acceptInvite(d.inv);
   if ('more' in d) return loadOlder(b);
@@ -286,6 +288,8 @@ async function loadActivity() {
     if (a.kind === 'ach') { const x = ACHS.find((k) => k.code === a.what); return x && ['{u} ha conseguido el logro {a}', { ...v, a: tr(x.t) }, x.icon]; }
     if (a.kind === 'game_ach') return ['{u} ha conseguido {a} en {g}', { ...v, a: a.what, g: gameTitle(a.extra) }, 'medal'];
     if (a.kind === 'items') return Number(a.extra) > 1 ? ['{u} ha conseguido {n} artículos nuevos', { ...v, n: a.extra }, 'gem'] : ['{u} tiene un artículo nuevo: {a}', { ...v, a: actName(a.what) }, 'gem'];
+    if (a.kind === 'shot') return a.what ? ['{u} ha subido una captura: {a}', { ...v, a: a.what }, 'image'] : ['{u} ha subido una captura', v, 'image'];
+    if (a.kind === 'review') return gameOf(a.what) && [a.extra === 'true' ? '{u} recomienda {g}' : '{u} no recomienda {g}', { ...v, g: gameTitle(a.what) }, a.extra === 'true' ? 'up' : 'down'];
     if (a.kind === 'play') return gameOf(a.what) && ['{u} ha jugado a {g}', { ...v, g: gameTitle(a.what) }, 'pad'];
     return ['{u} ha regalado {a} a {b}', { ...v, a: actName(a.what), b: a.extra }, 'gift'];
   };
@@ -317,7 +321,7 @@ $('rankWho').addEventListener('click', (e) => { const b = e.target.closest('butt
 $('rankBox').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-prize]'); if (!b) return;
   b.disabled = true;
-  try { const r = await social('week_claim'); if (r.ok) { progress.coins = r.coins; play('ach'); toast(trf('Premio recogido: +{n} monedas', { n: r.awarded }), 'ok'); renderEconomy(); } loadRank(); } catch (err) { b.disabled = false; toast(errMsg(err), 'err'); }
+  try { const r = await social('week_claim'); if (r.ok) { progress.coins = r.coins; play('ach'); coinRain(); toast(trf('Premio recogido: +{n} monedas', { n: r.awarded }), 'ok'); renderEconomy(); } loadRank(); } catch (err) { b.disabled = false; toast(errMsg(err), 'err'); }
 });
 
 // ======================= MI ESTADO =======================
@@ -353,6 +357,7 @@ function readInbox(r) {
   const n = list.reduce((a, m) => a + Number(m.n), 0); $('comBadge').textContent = n || ''; $('comBadge').classList.toggle('hidden', !n);
   if ((r.gifts || []).length) { social('gifts_seen').catch(() => {}); r.gifts.forEach((g) => { if (COSMETICS[g.code]) pendingSheets.push(() => showGift(g)); }); loadProgress(); }
   (r.notices || []).filter((x) => x.id > lastNotice).forEach((x) => { lastNotice = x.id; pendingSheets.push(() => showNotice(x)); });
+  readReleases(r.released);
   nextInQueue();
 }
 function nextInQueue() { if (pendingSheets.length && $('sheet').classList.contains('hidden') && !$('ask')._done) pendingSheets.shift()(); }
@@ -429,7 +434,7 @@ function quickItems(q) {
   const all = [...games.filter((g) => g.status !== 'hidden').map((g) => ({ t: g.title, k: tr('Juego'), i: `<span class="qk-c">${artOf(g, 'cover')}</span>`, f: () => openGame(g.slug) })),
     ...accepted().map((f) => ({ t: f.username, k: tr('Amigo'), i: avatarHtml(f, 'sm'), f: () => openDm(f.other_id, f.username) })),
     ...groups.map((g) => go(g.name, 'users', () => openDm('g' + g.id, g.name), 'Grupo')), ...channels.map((c) => go('#' + chanName(c), 'hash', () => goChannel(c.slug), 'Canal')),
-    ...[['Biblioteca', 'pad', 'library'], ['Noticias', 'news', 'news'], ['Clasificación', 'trophy', 'community', '', 'rank'], ['Actividad', 'users', 'community', '', 'activity'], ['Tienda', 'gem', 'shop'], ['Pase de batalla', 'star', 'shop', 'pass'], ['Colecciones', 'gem', 'shop', 'sets'], ['Logros', 'medal', 'achievements'], ['Mi perfil', 'eye', 'profile'], ['Ajustes', 'pen', 'settings']].map(([t, i, v, s, tab]) => go(tr(t), i, () => { if (tab) comTab = tab; switchView(v, s || undefined); }))];
+    ...[['Biblioteca', 'pad', 'library'], ['Noticias', 'news', 'news'], ['Eventos', 'cal', 'events'], ['Galería', 'image', 'community', '', 'gallery'], ['Clasificación', 'trophy', 'community', '', 'rank'], ['Actividad', 'users', 'community', '', 'activity'], ['Tienda', 'gem', 'shop'], ['Pase de batalla', 'star', 'shop', 'pass'], ['Colecciones', 'gem', 'shop', 'sets'], ['Logros', 'medal', 'achievements'], ['Mi perfil', 'eye', 'profile'], ['Ajustes', 'pen', 'settings']].map(([t, i, v, s, tab]) => go(tr(t), i, () => { if (tab) comTab = tab; switchView(v, s || undefined); }))];
   const hit = q ? all.filter((x) => m(x.t)) : all;
   return [...hit, ...(q ? qFound.filter((p) => m(p.username) && !hit.some((x) => same(x.t, p.username))).map((p) => ({ t: p.username, k: tr('Jugador'), i: avatarHtml(p, 'sm'), f: () => openPlayer(p.username) })) : [])].slice(0, 9);
 }

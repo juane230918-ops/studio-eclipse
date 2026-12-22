@@ -14,6 +14,8 @@ const paused = new Set(), queueForce = new Set();
 const lines = {};      // slug -> { kind, text } de la línea de estado
 let newsHistory = [];
 let libFilter = 'all';
+let favs = []; try { favs = JSON.parse(localStorage.getItem('favs')) || []; } catch { /* lista dañada */ }
+let libSort = localStorage.getItem('libSort') || 'def';
 
 const gameOf = (slug) => games.find((g) => g.slug === slug);
 const gameTitle = (slug) => (gameOf(slug) || {}).title || String(slug || '').toUpperCase();
@@ -196,13 +198,16 @@ function renderLibrary() {
       <div class="action-row">${actionBtn(f.slug, 'gold big')}<button class="btn ghost feat-more" data-open="${esc(f.slug)}">${tr('VER FICHA')}</button></div>`);
   }
   const q = $('libSearch').value.trim().toLowerCase();
-  const list = games.filter((g) => (libFilter !== 'inst' || catOf(g.slug).installed) && (!q || (g.title + ' ' + g.genre).toLowerCase().includes(q)));
+  const list = games.filter((g) => (libFilter !== 'inst' || catOf(g.slug).installed) && (libFilter !== 'fav' || favs.includes(g.slug)) && (!q || (g.title + ' ' + g.genre).toLowerCase().includes(q)));
+  const pl = (g) => plays[g.slug] || {}, by = { name: (a, b) => a.title.localeCompare(b.title), recent: (a, b) => (pl(b).last_played || 0) - (pl(a).last_played || 0), time: (a, b) => (pl(b).seconds || 0) - (pl(a).seconds || 0) }[libSort];
+  if (by) list.sort(by);
+  list.sort((a, b) => favs.includes(b.slug) - favs.includes(a.slug)); // los favoritos, siempre delante
   const cards = list.map((g) => {
     const s = stateOf(g.slug), chip = g.status === 'hidden' ? ['Oculto', ''] : CHIP[s];
     const pct = s === 'installing' ? `<div class="pbar gc-bar"><div class="pfill" data-fill></div></div>` : '';
     return `<article class="gc" tabindex="0" role="button" data-open="${esc(g.slug)}" aria-label="${esc(g.title)}">
       <div class="gc-art">${artOf(g, 'cover')}${chip ? `<span class="chip ${chip[1]}">${tr(chip[0])}</span>` : ''}
-        <div class="gc-quick">${actionBtn(g.slug, 'gold sm')}</div>${pct}</div>
+        <button class="gc-fav${favs.includes(g.slug) ? ' on' : ''}" data-fav="${esc(g.slug)}" aria-pressed="${favs.includes(g.slug)}" title="${tr('Favorito')}" aria-label="${tr('Favorito')}">${ico('heart')}</button><div class="gc-quick">${actionBtn(g.slug, 'gold sm')}</div>${pct}</div>
       <div class="gc-t">${esc(g.title)}</div><div class="gc-s">${esc(tr(g.genre || ''))}</div></article>`;
   }).join('');
   const add = isOwner() && !q ? `<button class="gc gc-add" id="btnGameAdd"><div class="gc-art"><span>${tr('+ Añadir juego')}</span></div></button>` : '';
@@ -225,7 +230,11 @@ $('libFilter').addEventListener('click', (e) => {
   $('libFilter').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
   renderLibrary();
 });
+$('libSort').value = libSort;
+$('libSort').addEventListener('change', () => { libSort = $('libSort').value; localStorage.setItem('libSort', libSort); renderLibrary(); });
 function onLibClick(e) {
+  const fv = e.target.closest('[data-fav]');
+  if (fv) { const s = fv.dataset.fav; favs = favs.includes(s) ? favs.filter((x) => x !== s) : [...favs, s]; localStorage.setItem('favs', JSON.stringify(favs)); return renderLibrary(); }
   const a = e.target.closest('[data-act]');
   if (a) return act(a.dataset.act);
   if (e.target.closest('#btnGameAdd')) return openEditor(null);
@@ -383,6 +392,7 @@ async function playGame(slug) {
   try {
     await invoke('play_game', { game: slug });
     if (!running.includes(slug)) running.push(slug);
+    holdDownloads();
     toast(trf('{g} en ejecución. ¡Disfruta!', { g }), 'ok');
     delete lines[slug];
     pingPresence(); award('ach_firstplay');
@@ -400,7 +410,7 @@ async function uninstall(slug) {
   await refreshCats(); loadStorage();
 }
 async function listenGames() {
-  await T.event.listen('game-exit', ({ payload }) => { running = running.filter((s) => s !== payload); loadPlays(); pingPresence(); loadStats(); loadPass(); social('set_activity', { p_text: '' }).catch(() => {}); setTimeout(() => flushAchs().then(showSessionAchs), 1500); });
+  await T.event.listen('game-exit', ({ payload }) => { running = running.filter((s) => s !== payload); setTimeout(resumeDownloads, 800); loadPlays(); pingPresence(); loadStats(); loadPass(); social('set_activity', { p_text: '' }).catch(() => {}); setTimeout(() => flushAchs().then(showSessionAchs), 1500); });
   await T.event.listen('game-link', ({ payload }) => onGameLink(payload));
   await T.event.listen('check', ({ payload: [d, t] }) => { if (checking) line(checking, 'busy', trf('Revisando los archivos… {p} %', { p: t ? Math.floor(d / t * 100) : 0 })); });
 }
@@ -539,6 +549,7 @@ $('btnGeDelete').addEventListener('click', async () => {
   } catch (err) { setStatus($('geStatusLine'), 'err', errMsg(err)); }
 });
 
+document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('[data-fav]')) e.stopPropagation(); }, true);
 scene.start();
 applyLang();
 boot();

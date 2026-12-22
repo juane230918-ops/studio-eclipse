@@ -250,7 +250,7 @@ function openDm(id, name) {
   if (chatWith !== id) {
     // Cada chat guarda su propio borrador: nunca pasa al de otra persona.
     const old = chats.find((c) => c.id === chatWith); if (old) old.draft = $('dmInput').value;
-    setCompose('dm', null); $('dmInput').value = chats.find((c) => c.id === id).draft || '';
+    setPic('dm', null); setCompose('dm', null); $('dmInput').value = chats.find((c) => c.id === id).draft || '';
   }
   chatWith = id; delete unread[id];
   $('chatPop').classList.remove('hidden');
@@ -282,7 +282,7 @@ $('chatTabs').addEventListener('click', (e) => {
 $('btnChatClose').addEventListener('click', () => closeChat());
 $('btnChatInvite').addEventListener('click', () => { if (chatWith) invite(chatWith); });
 $('btnChatProfile').addEventListener('click', () => { const g = groups.find((x) => 'g' + x.id === chatWith); if (g) return groupOptions(g); const c = chats.find((k) => k.id === chatWith); if (c) openPlayer(c.name); });
-let dmRows = [];
+let dmRows = [], dmBusy = false;
 async function loadDm(jump) {
   const id = chatWith; if (!id) return;
   try {
@@ -296,9 +296,15 @@ async function loadDm(jump) {
 }
 $('dmForm').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const body = $('dmInput').value.trim(), to = chatWith; if (!to || !body) return;
+  const body = $('dmInput').value.trim(), to = chatWith; if (!to || dmBusy || (!body && !pics.dm)) return;
   const ed = compose.dm && compose.dm.edit;
   if (ed) { try { await social('msg_edit', { p_kind: to[0] === 'g' ? 'group' : 'dm', p_id: Number(ed), p_body: body }); setCompose('dm', null); loadDm(); } catch (err) { toast(errMsg(err), 'err'); } return; }
+  if (pics.dm) {
+    dmBusy = true;
+    try { const image = await sentPic('dm'); await social('send_image', { p_to: to[0] === 'g' ? null : to, p_group: to[0] === 'g' ? Number(to.slice(1)) : null, p_body: body, p_image: image }); if (chatWith === to) { setPic('dm', null); $('dmInput').value = ''; await loadDm(true); } }
+    catch (err) { toast(errMsg(err), 'err'); }
+    dmBusy = false; return;
+  }
   $('dmInput').value = '';
   try { await (to[0] === 'g' ? social('group_send', { p_group: Number(to.slice(1)), p_body: body }) : invoke('dm_send', { to, body })); await loadDm(true); }
   catch (err) { // no se pierde lo escrito
@@ -322,9 +328,9 @@ function drawMessages(box, rows, { global = false, tools = false, kind = 'dm', e
     day = dKey || day; prev = { who, d };
     const time = ok ? d.toLocaleTimeString(dLocale(), { hour: '2-digit', minute: '2-digit' }) : '';
     const inv = !m.deleted && m.invite && gameOf(m.invite), here = inv && catOf(m.invite).installed;
-    const body = m.deleted ? `<i>${tr('mensaje borrado')}</i>` : inv ? `<span class="inv"><span class="pop-cover">${artOf(inv, 'cover')}</span><span><small>${tr(m.mine ? 'Has invitado a jugar' : 'Te invita a jugar')}</small><b>${esc(inv.title)}</b>${m.mine ? '' : `<button class="btn gold sm" data-inv="${esc(m.invite)}">${tr(here ? 'JUGAR' : 'Ver juego')}</button>`}</span></span>` : `${fmtMsg(m.body)}${m.edited_at ? ` <small class="ed">(${tr('editado')})</small>` : ''}`;
+    const body = m.deleted ? `<i>${tr('mensaje borrado')}</i>` : inv ? `<span class="inv"><span class="pop-cover">${artOf(inv, 'cover')}</span><span><small>${tr(m.mine ? 'Has invitado a jugar' : 'Te invita a jugar')}</small><b>${esc(inv.title)}</b>${m.mine ? '' : `<button class="btn gold sm" data-inv="${esc(m.invite)}">${tr(here ? 'JUGAR' : 'Ver juego')}</button>`}</span></span>` : `${m.image && okImg(m.image) ? `<button class="ci" data-img="${esc(m.image)}" aria-label="${tr('Ver en grande')}"><img src="${esc(m.image)}" alt="${tr('Imagen')}" loading="lazy"></button>` : ''}${fmtMsg(m.body)}${m.edited_at ? ` <small class="ed">(${tr('editado')})</small>` : ''}`;
     const groupBoss = kind === 'group' && (groups.find((g) => 'g' + g.id === chatWith) || {}).mine;
-    const t = m.deleted ? '' : (tools && sql ? act('react', m, 'smile', 'Reaccionar') + act('reply', m, 'reply', 'Responder') : '') + (m.mine && sql && !inv && 'deleted' in m ? act('edit', m, 'pen', 'Editar') : '')
+    const t = m.deleted ? '' : (tools && sql ? act('react', m, 'smile', 'Reaccionar') + act('reply', m, 'reply', 'Responder') : '') + (m.mine && sql && !inv && m.body && 'deleted' in m ? act('edit', m, 'pen', 'Editar') : '')
       + (mod && sql ? act('pin', m, 'pin', m.pinned ? 'Quitar de fijados' : 'Fijar') : '') + (tools && !m.mine ? act('rep', m, 'flag', 'Reportar') : '') + (mod && !m.mine ? act('mute', m, 'lock', 'Moderar') : '')
       + ((m.mine && sql && 'deleted' in m) || mod || groupBoss ? act('del', m, 'trash', 'Borrar') : '');
     const btns = t ? `<span class="m-act">${t}</span>` : '';
@@ -396,7 +402,7 @@ function renderPlayer() {
   const mod = isMe ? '' : `<div class="pl-more">${p.relation === 'friend' ? `<button class="link danger" data-p="del">${tr('Quitar amigo')}</button>` : ''}<button class="link" data-p="rep">${tr('Reportar')}</button>${p.blocked ? '' : `<button class="link" data-p="blk">${tr('Bloquear')}</button>`}${canMod() || canStats() ? `<button class="link" data-p="mod">${tr('Moderar')}</button>` : ''}</div>`;
   const typing = document.activeElement && document.activeElement.id === 'wallText';
   setHtml($('playerView'), top + (local ? `<div class="update-note pl-note"><span class="un-text">${tr('Tu foto solo se ve en este equipo.')}</span><button class="un-btn" data-p="pub">${tr('Mostrarla a los demás')}</button></div>` : '')
-    + `<div class="pl-cols"><div class="pl-main"><h3>${tr('Actividad')}</h3>${gamesHtml}${wallHtml(p)}</div>
+    + `<div class="pl-cols"><div class="pl-main">${showcaseHtml(p)}<h3>${tr('Actividad')}</h3>${gamesHtml}${profileShots(p)}${wallHtml(p)}</div>
       <aside class="pl-side"><div class="pl-nums"><div><b>${fmtPlaytime(p.total_seconds)}</b><span>${tr('Horas jugadas')}</span></div><div><b>${p.times_played}</b><span>${tr('Partidas')}</span></div></div>
         <h3>${tr('Logros')} <span class="muted">${ACHS.filter((a) => have.has(a.code)).length}/${ACHS.length}</span></h3><div class="pl-achs">${achHtml}</div>${p.game_achs ? `<p class="muted sm pad-t">${trf('{n} de los juegos', { n: `+${p.game_achs}` })}</p>` : ''}
         <h3>${tr('Amigos')} <span class="muted">${(p.friends || []).length}</span></h3><div class="pl-friends">${frHtml}</div>
@@ -407,10 +413,12 @@ function renderPlayer() {
 $('playerView').addEventListener('click', async (e) => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.prof) return openPlayer(b.dataset.prof);
+  if (b.dataset.pshot) return openPlayerShot(b.dataset.pshot);
   if (b.dataset.game) return openGame(b.dataset.game);
   const p = player; if (!p) return;
   switch (b.dataset.p) {
     case 'edit': return switchView('profile');
+    case 'show': return editShowcase();
     case 'chat': return openDm(p.id, p.username);
     case 'inv': return invite(p.id);
     case 'rep': return reportPlayer(p.username);
@@ -446,7 +454,7 @@ async function myProfile() {
   try { p = await invoke('my_profile'); }
   catch { p = await social('player_profile', { p_username: me }); } // sin el SQL nuevo, por nombre
   if (!p || p.relation !== 'me') return null; // es otra cuenta con el mismo nombre
-  if (p.username !== me) { me = p.username; $('pName').textContent = me; pingPresence(); renderEconomy(); renderAll(); }
+  if (p.username !== me) { me = p.username; paintMyName(); pingPresence(); renderEconomy(); renderAll(); }
   return p;
 }
 async function loadMine() {
