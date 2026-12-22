@@ -359,12 +359,14 @@ function holdDownloads() { if (installing && localStorage.getItem('pauseDl') !==
 function resumeDownloads() { if (heldDl && !running.length) { const s = heldDl; heldDl = ''; if (paused.has(s)) enqueue(s); } }
 
 // ======================= NOVEDADES DE LA VERSIÓN =======================
-const WHATS = [['gem', 'Pase de batalla nuevo', 'Entra al pase y mira cada premio en grande, puesto en tu perfil.'], ['image', 'Imágenes en los chats', 'Pega o elige una imagen en canales, privados y grupos.'], ['eye', 'Galería y reseñas', 'Sube capturas, da me gusta y cuenta qué te parecen los juegos.'], ['cal', 'Eventos y encuestas', 'Apúntate a eventos, aprovecha la XP doble y vota.'], ['gift', 'Códigos', 'Canjea códigos en la tienda para llevarte monedas y artículos.'], ['pen', 'A tu gusto', 'Siete colores, tamaño de la interfaz, favoritos y vitrina de logros.']];
+const WHATS20 = [['gem', 'Pase de batalla nuevo', 'Entra al pase y mira cada premio en grande, puesto en tu perfil.'], ['image', 'Imágenes en los chats', 'Pega o elige una imagen en canales, privados y grupos.'], ['eye', 'Galería y reseñas', 'Sube capturas, da me gusta y cuenta qué te parecen los juegos.'], ['cal', 'Eventos y encuestas', 'Apúntate a eventos, aprovecha la XP doble y vota.'], ['gift', 'Códigos', 'Canjea códigos en la tienda para llevarte monedas y artículos.'], ['pen', 'A tu gusto', 'Siete colores, tamaño de la interfaz, favoritos y vitrina de logros.']];
+const WHATS21 = [['users', 'Roles', 'VIP, Probador, Veterano… Tu rol da color a tu nombre y se ve en el chat y en tu perfil.'], ['clock', 'Roles por jugar', 'Algunos roles se consiguen solos al llegar a unas horas jugadas.'], ['lock', 'Canales privados', 'Hay canales que solo ven quienes tienen cierto rol.'], ['trash', 'Chat más limpio', 'Los mensajes borrados desaparecen del todo.']];
 function whatsNew(force) {
-  const v = appVersion.split('.').slice(0, 2).join('.');
-  if (!force && (v !== '2.0' || localStorage.getItem('seenNew') === v)) return;
+  const v = appVersion.split('.').slice(0, 2).join('.'), seen = localStorage.getItem('seenNew');
+  if (!force && (!['2.0', '2.1'].includes(v) || seen === v)) return;
   localStorage.setItem('seenNew', v);
-  const open = () => sheet({ title: trf('Novedades de la versión {v}', { v }), body: `<div class="wn">${WHATS.map(([i, t, d]) => `<div>${ico(i)}<span><b>${tr(t)}</b><small>${tr(d)}</small></span></div>`).join('')}</div>`, foot: `<span class="grow"></span><button class="btn gold" data-s="ok">${tr('Vamos allá')}</button>` }, closeSheet);
+  const list = [...(v === '2.0' ? [] : WHATS21), ...(force || seen !== '2.0' ? WHATS20 : [])];
+  const open = () => sheet({ title: trf('Novedades de la versión {v}', { v }), body: `<div class="wn">${list.map(([i, t, d]) => `<div>${ico(i)}<span><b>${tr(t)}</b><small>${tr(d)}</small></span></div>`).join('')}</div>`, foot: `<span class="grow"></span><button class="btn gold" data-s="ok">${tr('Vamos allá')}</button>` }, closeSheet);
   if (force) open(); else pendingSheets.push(open);
 }
 $('btnWhats').addEventListener('click', () => whatsNew(true));

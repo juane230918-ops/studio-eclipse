@@ -432,7 +432,7 @@ function enterShell() {
   startSocial();
   refreshAdminStatus().then(() => { if (isOwner()) refreshGames('admin'); }).then(loadAnnouncements).then(loadNotifications);
   $('bellBtn').classList.remove('hidden'); $('qkBtn').classList.remove('hidden');
-  loadProgress(); loadPass(); loadStats(); flushAchs(); startHub();
+  loadProgress(); loadPass(); loadStats(); flushAchs(); startHub(); startRoles();
   syncTray();
   maybeWelcome();
 }
@@ -440,9 +440,12 @@ async function refreshAdminStatus() {
   try { isAdminAccount = await invoke('admin_status'); } catch { isAdminAccount = false; }
   try { perms = await invoke('my_permissions'); } catch { perms = { owner: isAdminAccount, can_stats: false, can_news: false, can_moderate: false }; }
   if (isAdminAccount) perms.owner = true;
+  if (viewAs) { realPerms = perms; perms = {}; }
   $('navAdmin').classList.toggle('hidden', !isStaff());
+  renderPowers();
 }
-function isOwner() { return isAdminAccount || perms.owner; }
+let viewAs = false; // el owner está viendo el launcher como un jugador
+function isOwner() { return !viewAs && (isAdminAccount || !!perms.owner); }
 
 // ---------- Foto de perfil ----------
 function applyAvatar(dataUrl) {

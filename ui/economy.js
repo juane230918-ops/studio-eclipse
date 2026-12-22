@@ -99,6 +99,7 @@ const coinHtml = (n) => `<span class="coins"><i class="coin"></i>${Number(n).toL
 
 /** Nombre con su color: un hex va como estilo; un nombre (rainbow…) como clase. */
 function colorSpan(cls, text, color) {
+  if (!color) { const r = topRole(text); if (r) color = hexOk(r.color); } // sin color propio, el del rol
   const hex = String(color || '').charAt(0) === '#';
   return `<span class="${cls}${color && !hex ? ' nc-' + token(color) : ''}"${hex ? ` style="color:${esc(color)}"` : ''}>${esc(text)}${founderStar(text)}</span>`;
 }
@@ -224,10 +225,11 @@ function openSet(s) {
   all.forEach((c) => { look[LOOK[c.kind]] = c.value; });
   const worn = all.every((c) => progress[c.kind] === c.code);
   const btn = !miss.length ? (worn ? `<span class="sp-st on">${ico('check')}${tr('Colección puesta')}</span>` : `<button class="btn gold" data-s="wear">${tr('Ponérmela entera')}</button>`) : ex ? `<button class="btn gold" data-s="pass">${tr('Ver el pase')}</button>` : short > 0 ? `<button class="btn gold" disabled>${trf('Te faltan {n} monedas', { n: short })}</button>` : `<button class="btn gold" data-s="buy">${trf('Comprar todo por {n}', { n: price })}</button>`;
-  sheet({ title: tr(SETS[s][0]), cls: 'setm', body: `${playerCard(look)}${plateRow(look)}<p class="muted sm">${tr('Toca una pieza para verla sola.')}</p><div class="sp-grid six">${all.map((c) => itemCard(c, 'only').replace('data-item=', 'data-s="i:' + c.code + '" data-x-item=')).join('')}</div>`, foot: `${coinHtml(progress.coins)}<span class="grow"></span>${!ex && miss.length ? `<s class="muted">${miss.reduce((a, c) => a + c.price, 0)}</s>` : ''}${btn}` }, async (a, b) => {
+  sheet({ title: tr(SETS[s][0]), cls: 'setm', body: `${playerCard(look)}${plateRow(look)}<p class="muted sm">${tr('Toca una pieza para verla sola.')}</p><div class="sp-grid six">${all.map((c) => itemCard(c, 'only').replace('data-item=', 'data-s="i:' + c.code + '" data-x-item=')).join('')}</div>`, foot: `${coinHtml(progress.coins)}<span class="grow"></span>${!ex && miss.length ? `<s class="muted">${miss.reduce((a, c) => a + c.price, 0)}</s>` : ''}${isOwner() && miss.length ? freeBtn() : ''}${btn}` }, async (a, b) => {
     if (a.startsWith('i:')) return openItem(a.slice(2));
     if (a === 'pass') { closeSheet(); return switchView('shop', 'pass'); }
     b.disabled = true;
+    if (a === 'free') { try { await unlockFree(miss.map((c) => c.code)); openSet(s); } catch (err) { b.disabled = false; toast(errMsg(err), 'err'); } return; }
     try {
       if (a === 'buy') {
         const r = await social('buy_set', { p_set: s });
@@ -246,12 +248,13 @@ function openItem(code) {
   const look = meLook(); look[LOOK[c.kind]] = c.value;
   const btn = on ? `<button class="btn ghost" data-s="off">${tr('Quitar')}</button>` : owned ? `<button class="btn gold" data-s="on">${tr('Poner')}</button>`
     : c.exclusive ? `<button class="btn gold" data-s="pass">${tr('Ver el pase')}</button>` : short > 0 ? `<button class="btn gold" disabled>${trf('Te faltan {n} monedas', { n: short })}</button>` : `<button class="btn gold" data-s="buy">${trf('Comprar por {n}', { n: c.now })}</button>`;
-  sheet({ title: tr(c.name), cls: 'narrow', body: `<p class="muted">${tr(KINDS[c.kind])} · <span class="rar r-${rarityOf(c)[0]}">${tr(rarityOf(c)[1])}</span>${c.exclusive && !owned ? ' · ' + tr('Se consigue en el pase de batalla.') : ''}</p>${c.kind === 'plate' ? plateRow(look) : playerCard(look)}<p class="muted sm center">${tr(c.kind === 'plate' ? 'Así se verá en la lista de amigos' : 'Así te verán los demás')}</p>`, foot: `${coinHtml(progress.coins)}<span class="grow"></span>${c.set && hasSets() ? `<button class="btn ghost" data-s="set">${tr('Ver colección')}</button>` : ''}${!c.exclusive && hasSets() ? `<button class="btn ghost" data-s="gift">${tr('Regalar')}</button>` : ''}${btn}` }, async (a, b) => {
+  sheet({ title: tr(c.name), cls: 'narrow', body: `<p class="muted">${tr(KINDS[c.kind])} · <span class="rar r-${rarityOf(c)[0]}">${tr(rarityOf(c)[1])}</span>${c.exclusive && !owned ? ' · ' + tr('Se consigue en el pase de batalla.') : ''}</p>${c.kind === 'plate' ? plateRow(look) : playerCard(look)}<p class="muted sm center">${tr(c.kind === 'plate' ? 'Así se verá en la lista de amigos' : 'Así te verán los demás')}</p>`, foot: `${coinHtml(progress.coins)}<span class="grow"></span>${c.set && hasSets() ? `<button class="btn ghost" data-s="set">${tr('Ver colección')}</button>` : ''}${!c.exclusive && hasSets() ? `<button class="btn ghost" data-s="gift">${tr('Regalar')}</button>` : ''}${isOwner() && !owned ? freeBtn() : ''}${btn}` }, async (a, b) => {
     if (a === 'pass') { closeSheet(); return switchView('shop', 'pass'); }
     if (a === 'set') return openSet(c.set);
     if (a === 'gift') return giftItem(c);
     b.disabled = true;
     try {
+      if (a === 'free') { await unlockFree([code]); return openItem(code); }
       if (a === 'buy') {
         const r = await invoke('buy_cosmetic', { code });
         if (!r || !r.ok) throw { message: tr(r && r.reason === 'coins' ? 'No tienes monedas suficientes.' : r && r.reason === 'owned' ? 'Ya lo tienes.' : 'No se pudo comprar.') };
@@ -307,7 +310,7 @@ function passCell(l, prem, ready, on) {
   return `<button class="pt${prem ? ' prem' : ''}${got ? ' got' : ready.has(r) ? ' ready' : ''}${c ? ' big' : ''}${on ? ' on' : ''}" data-cell="${l}:${prem ? 1 : 0}" aria-label="${trf('Nivel {n}', { n: l })}: ${c ? esc(tr(c.name)) : trf('{n} monedas', { n: r.coins })}"><span class="pt-in">${c ? preview(c) : `<i class="${r.coins >= 60 ? 'coin pile' : 'coin'}"></i><b>${r.coins}</b>`}</span>${c ? `<span class="pt-n"><b>${esc(tr(c.name))}</b><small>${tr(KINDS[c.kind])}</small></span>` : ''}${got ? `<span class="pt-ck">${ico('check')}</span>` : prem && !pass.premium ? `<span class="pt-ck lock">${ico('lock')}</span>` : ''}</button>`;
 }
 const passInfo = () => { const lv = passLevel(), max = maxLevel(), inLv = pass.xp % pass.per_level; return { lv, max, inLv, ready: new Set(claimable()), pct: lv >= max ? 100 : inLv / pass.per_level * 100 }; };
-const passBtns = (ready) => `${ready.size ? `<button class="btn gold" data-claim>${tr('Recoger recompensas')} (${ready.size})</button>` : ''}${pass.premium ? `<span class="sp-st pass">${ico('star')}${tr('Pase premium activo')}</span>` : `<button class="btn ${ready.size ? 'ghost' : 'gold'}" data-premium>${trf('Desbloquear premium · {n}', { n: pass.price })} <i class="coin"></i></button>`}`;
+const passBtns = (ready) => `${ready.size ? `<button class="btn gold" data-claim>${tr('Recoger recompensas')} (${ready.size})</button>` : ''}${pass.premium ? `<span class="sp-st pass">${ico('star')}${tr('Pase premium activo')}</span>` : `<button class="btn ${ready.size ? 'ghost' : 'gold'}" data-premium>${trf('Desbloquear premium · {n}', { n: pass.price })} <i class="coin"></i></button>${isOwner() ? `<button class="btn ghost" data-power><i class="ceo"></i>${tr('Poderes')}</button>` : ''}`}`;
 function renderPass() {
   const box = $('passView');
   if (!pass) { closeRoom(); return setHtml(box, `<div class="empty">${ico('star')}<p>${esc(passErr || tr('Ahora mismo no hay ninguna temporada activa.'))}</p></div>`); }
@@ -367,6 +370,7 @@ const passClick = async (e) => {
   const b = e.target.closest('button'); if (!b || b.disabled) return;
   const d = b.dataset;
   if (d.scroll) return $('passRoom').querySelector('.track').scrollBy({ left: d.scroll * 500, behavior: 'smooth' });
+  if ('power' in d) return openPowers();
   if ('room' in d) return openRoom();
   if ('out' in d) return closeRoom();
   if (d.cell) { const [l, p] = d.cell.split(':').map(Number); if (!room) return openRoom(l, !!p); room = { l, prem: !!p }; return renderRoom(); }

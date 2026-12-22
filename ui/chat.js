@@ -53,11 +53,11 @@ async function loadChannels() {
   renderChannels();
 }
 function renderChannels() {
-  setHtml($('chanList'), channels.map((c) => `<button class="ch${c.slug === channel ? ' on' : ''}${c.unread && c.slug !== channel ? ' new' : ''}" data-ch="${esc(c.slug)}">${ico(c.staff ? 'horn' : 'hash')}<span>${esc(chanName(c))}</span>${c.mentions && c.slug !== channel ? `<i class="fr-n">${c.mentions}</i>` : ''}</button>`).join(''));
+  setHtml($('chanList'), channels.map((c) => `<button class="ch${c.slug === channel ? ' on' : ''}${c.unread && c.slug !== channel ? ' new' : ''}" data-ch="${esc(c.slug)}">${ico(c.role_id ? 'lock' : c.staff ? 'horn' : 'hash')}<span>${esc(chanName(c))}</span>${c.mentions && c.slug !== channel ? `<i class="fr-n">${c.mentions}</i>` : ''}</button>`).join(''));
   const c = channels.find((x) => x.slug === channel);
   $('chatLay').classList.toggle('legacy', chatLegacy);
   if (!c) return;
-  setHtml($('chanHead'), `${ico(c.staff ? 'horn' : 'hash')}<b>${esc(chanName(c))}</b><span>${esc(tr(c.topic))}</span><button class="link" data-pins>${ico('pin')}${feed.pins.length || ''}<span class="sr">${tr('Mensajes fijados')}</span></button>`);
+  setHtml($('chanHead'), `${ico(c.role_id ? 'lock' : c.staff ? 'horn' : 'hash')}<b>${esc(chanName(c))}</b><span>${esc(tr(c.topic))}</span><button class="link" data-pins>${ico('pin')}${feed.pins.length || ''}<span class="sr">${tr('Mensajes fijados')}</span></button>${canMod() ? `<button class="link${showDel ? ' on' : ''}" data-bin title="${tr(showDel ? 'Ocultar borrados' : 'Ver borrados')}" aria-label="${tr(showDel ? 'Ocultar borrados' : 'Ver borrados')}" aria-pressed="${showDel}">${ico('trash')}</button>` : ''}`);
   const locked = c.staff && !canMod();
   $('chatInput').disabled = $('btnChatSend').disabled = $('btnEmoji').disabled = locked;
   $('chatInput').placeholder = locked ? tr('En este canal solo escribe el equipo') : trf('Escribe en #{c}', { c: chanName(c) });
@@ -110,6 +110,7 @@ async function loadOlder(b) {
 }
 $('chanList').addEventListener('click', (e) => { const b = e.target.closest('[data-ch]'); if (b && b.dataset.ch !== channel) openChannel(b.dataset.ch); });
 $('chanHead').addEventListener('click', (e) => {
+  if (e.target.closest('[data-bin]')) { showDel = !showDel; return drawChat(); }
   if (!e.target.closest('[data-pins]')) return;
   sheet({ title: tr('Mensajes fijados'), cls: 'narrow', body: feed.pins.map((m) => `<div class="pin"><div><b>${esc(m.username)}</b><small>${esc(fmtDate(m.created_at))}</small></div><p>${fmtMsg(m.body)}</p>${canMod() ? `<button class="link" data-s="${m.id}">${tr('Quitar de fijados')}</button>` : ''}</div>`).join('') || `<p class="muted">${tr('No hay mensajes fijados.')}</p>` }, async (id) => {
     try { await social('chat_pin', { p_id: Number(id), p_on: false }); closeSheet(); loadChat(); } catch (err) { toast(errMsg(err), 'err'); }
@@ -209,13 +210,14 @@ async function msgAct(kind, act, id, btn, extra) {
     if (act === 'rep') return reportPlayer(m.username, m.body);
     if (act === 'mute') return managePlayer(m.username);
     if (act === 'pin') await social('chat_pin', { p_id: Number(id), p_on: !m.pinned });
+    if (act === 'undel') { await social('mod_restore', { p_id: Number(id) }); older = older.map((o) => (o.id === m.id ? { ...o, deleted: false } : o)); toast(tr('Mensaje recuperado'), 'ok'); }
     if (act === 'del') {
       if (!await ask(m.mine || kind !== 'chat' ? tr('¿Borrar este mensaje?') : trf('¿Borrar este mensaje de {u}? Quedará apuntado en el registro.', { u: m.username }), { ok: tr('Borrar'), danger: true })) return;
       if (kind !== 'chat') await social('msg_delete', { p_kind: kind, p_id: Number(id) });
       else if (chatLegacy) await invoke('community_delete', { id: Number(id) });
       else await social('chat_delete', { p_id: Number(id) });
-      if (m.image) dropImage(m.image);
-      older = older.map((o) => (o.id === m.id && kind === 'chat' ? { ...o, deleted: true, body: '' } : o));
+      if (m.image && kind !== 'chat') dropImage(m.image); // en los canales se guarda para el registro
+      older = older.map((o) => (o.id === m.id && kind === 'chat' ? { ...o, deleted: true, by: me } : o));
       const c = compose[kind === 'chat' ? 'chat' : 'dm']; if (c && (c.edit === m.id || c.reply === m.id)) setCompose(kind === 'chat' ? 'chat' : 'dm', null);
     }
     reload();
@@ -253,7 +255,7 @@ async function openCard(name, at) {
   if (!p || p.missing) { el.classList.add('hidden'); return toast(tr('No se encuentra a ese jugador.'), 'err'); }
   const b = (a, i, t, c = '') => `<button class="btn ${c || 'ghost'} sm" data-u="${a}">${ico(i)}${tr(t)}</button>`, isMe = p.relation === 'me', inChat = viewOpen('community') && comTab === 'chat' && !isMe;
   el.innerHTML = `<div class="uc-bn${p.banner ? ' bn-' + token(p.banner) : ''}">${efxHtml(p.effect)}</div><span class="uc-av ${p.visible ? stateCls(p) : 'st-off'}">${avatarHtml(p, 'lg')}</span>
-    <div class="uc-b">${colorSpan('uc-n', p.username, p.color)}${p.title ? `<span class="ttl">${esc(titleText(p.title))}</span>` : ''}
+    <div class="uc-b">${colorSpan('uc-n', p.username, p.color)}${p.title ? `<span class="ttl">${esc(titleText(p.title))}</span>` : ''}${roleChips(p.username)}
       <p class="uc-s">${p.visible ? esc(stateText(p)) : tr('Perfil privado')}</p>${p.status_text ? `<p class="uc-q">${esc(p.status_text)}</p>` : ''}${p.visible ? `<p class="muted sm">${trf('Nivel {n}', { n: levelOf(p).n })} · ${fmtPlaytime(p.total_seconds)} · ${trf('{n} logros', { n: (p.achievements || []).length })}</p>` : ''}
       <div class="uc-a">${b('prof', 'eye', 'Ver perfil', 'gold')}${p.relation === 'friend' ? b('chat', 'chat', 'Mensaje') + b('gift', 'gift', 'Regalar') : p.relation === 'none' && !p.blocked ? b('add', 'plus', 'Añadir amigo') : ''}${inChat ? b('at', 'reply', 'Mencionar') : ''}${canMod() && !isMe ? b('mod', 'lock', 'Moderar') : ''}</div></div>`;
   place();
@@ -269,8 +271,15 @@ document.addEventListener('click', (e) => { const b = e.target.closest('[data-ca
 // ======================= PESTAÑAS DE COMUNIDAD =======================
 async function loadPeople() {
   try { online = await social('online_players') || []; } catch { online = []; }
-  const known = online.filter((p) => p.name), hidden = online.length - known.length;
-  setHtml($('chatPeople'), `<h4>${tr('Personas en línea')} · ${online.length}</h4>` + known.map((p) => { const x = { ...p, username: p.name, online: true }; return `<button class="pp ${stateCls(x)}" data-card="${esc(p.name)}">${avatarHtml(x, 'sm')}<span>${colorSpan('', p.name, p.color)}<small>${esc(p.playing || !p.status_text ? stateText(x) : p.status_text)}</small></span></button>`; }).join('') + (hidden > 0 ? `<p class="muted sm">+${hidden} ${tr('Jugador anónimo')}</p>` : ''));
+  renderPeople();
+}
+/** Gente en línea, con un grupo por cada rol que se muestra aparte. */
+function renderPeople() {
+  const known = online.filter((p) => p.name), hidden = online.length - known.length, group = (p) => rolesOf(p.name).find((r) => r.hoist);
+  const one = (p) => { const x = { ...p, username: p.name, online: true }; return `<button class="pp ${stateCls(x)}" data-card="${esc(p.name)}">${avatarHtml(x, 'sm')}<span>${colorSpan('', p.name, p.color)}<small>${esc(p.playing || !p.status_text ? stateText(x) : p.status_text)}</small></span></button>`; };
+  const rest = known.filter((p) => !group(p));
+  setHtml($('chatPeople'), `<h4>${tr('Personas en línea')} · ${online.length}</h4>` + roles.map((r) => { const l = known.filter((p) => group(p) === r); return l.length ? `<h4 class="pp-g" style="color:${hexOk(r.color)}">${esc(tr(r.name))} · ${l.length}</h4>${l.map(one).join('')}` : ''; }).join('')
+    + (rest.length && rest.length < known.length ? `<h4 class="pp-g">${tr('Jugadores')} · ${rest.length}</h4>` : '') + rest.map(one).join('') + (hidden > 0 ? `<p class="muted sm">+${hidden} ${tr('Jugador anónimo')}</p>` : ''));
 }
 async function enterChat() {
   comTick = 0; markDivider();

@@ -262,7 +262,7 @@
 
     <!-- TIENDA -->
     <section class="view hidden" data-view="shop">
-      <div class="view-head"><h2 data-i18n="Tienda">Tienda</h2><span class="sh-r"><button class="btn ghost sm" id="btnRedeem" data-i18n="Canjear código">Canjear código</button><span data-coins></span></span></div>
+      <div class="view-head"><h2 data-i18n="Tienda">Tienda</h2><span class="sh-r"><button class="btn ghost sm hidden" id="btnPowers"><i class="ceo"></i><span data-i18n="Poderes de fundador">Poderes de fundador</span></button><button class="btn ghost sm" id="btnRedeem" data-i18n="Canjear código">Canjear código</button><span data-coins></span></span></div>
       <div class="tabs wide">
         <button class="tab" data-sec="home" data-i18n="Destacado">Destacado</button><button class="tab tab-pass" data-sec="pass"><svg class="ico" viewBox="0 0 24 24"><path d="M12 4l2.400 5.100 5.600.7-4.100 3.800 1.100 5.500-5-2.800-5 2.800 1.100-5.500L4 9.800l5.600-.7z"/></svg><span data-i18n="Pase de batalla">Pase de batalla</span><i class="tab-n hidden" id="passTabN"></i></button>
         <button class="tab" data-sec="sets" data-i18n="Colecciones">Colecciones</button><button class="tab" data-sec="banner" data-i18n="Fondos">Fondos</button><button class="tab" data-sec="avatar_frame" data-i18n="Decoraciones">Decoraciones</button><button class="tab" data-sec="effect" data-i18n="Efectos">Efectos</button><button class="tab" data-sec="plate" data-i18n="Placas">Placas</button><button class="tab" data-sec="name_color" data-i18n="Colores">Colores</button><button class="tab" data-sec="title" data-i18n="Títulos">Títulos</button>
@@ -329,7 +329,7 @@
       </div>
 
       <div id="adminTools" class="split hidden">
-        <nav class="sec-nav" id="adminNav"><button data-sec="overview"><span data-i18n="Resumen">Resumen</span></button><span class="sn-g" data-i18n="Juegos">Juegos</span><button data-sec="publish"><span data-i18n="Publicar versión">Publicar versión</span></button><button data-sec="gameach"><span data-i18n="Logros de juego">Logros de juego</span></button><span class="sn-g" data-i18n="Personas">Personas</span><button data-sec="players"><span data-i18n="Jugadores">Jugadores</span></button><button data-sec="moderation"><span data-i18n="Moderación">Moderación</span></button><button data-sec="chatcfg"><span data-i18n="Canales y palabras">Canales y palabras</span></button><button data-sec="audit"><span data-i18n="Registro">Registro</span></button><button data-sec="team"><span data-i18n="Equipo">Equipo</span></button><button data-sec="economy"><span data-i18n="Economía">Economía</span></button></nav>
+        <nav class="sec-nav" id="adminNav"><button data-sec="overview"><span data-i18n="Resumen">Resumen</span></button><span class="sn-g" data-i18n="Juegos">Juegos</span><button data-sec="publish"><span data-i18n="Publicar versión">Publicar versión</span></button><button data-sec="gameach"><span data-i18n="Logros de juego">Logros de juego</span></button><span class="sn-g" data-i18n="Personas">Personas</span><button data-sec="players"><span data-i18n="Jugadores">Jugadores</span></button><button data-sec="moderation"><span data-i18n="Moderación">Moderación</span></button><button data-sec="deleted"><span data-i18n="Mensajes borrados">Mensajes borrados</span></button><button data-sec="chatcfg"><span data-i18n="Canales y palabras">Canales y palabras</span></button><button data-sec="audit"><span data-i18n="Registro">Registro</span></button><button data-sec="team"><span data-i18n="Roles y permisos">Roles y permisos</span></button><button data-sec="economy"><span data-i18n="Economía">Economía</span></button></nav>
         <div class="sec-body">
           <div data-secpane="overview" id="ovBox"></div>
           <div data-secpane="publish">
@@ -395,7 +395,8 @@
           <div data-secpane="moderation" id="modBox"></div>
           <div data-secpane="chatcfg" id="chCfg"></div>
           <div data-secpane="audit"><p class="muted" data-i18n="Todo lo que hace el equipo queda apuntado aquí.">Todo lo que hace el equipo queda apuntado aquí.</p><div class="bar"><div class="seg" id="auKind"><button data-k="" data-i18n="Todo">Todo</button><button data-k="chat" data-i18n="Moderación y chat">Moderación y chat</button><button data-k="team" data-i18n="Equipo">Equipo</button><button data-k="money" data-i18n="Monedas y pase">Monedas y pase</button><button data-k="content" data-i18n="Contenido">Contenido</button></div><input id="auSearch" class="in" maxlength="40" placeholder="Buscar por persona o texto…" data-i18n-ph="Buscar por persona o texto…" spellcheck="false" autocomplete="off"></div><div id="auList"></div></div>
-          <div data-secpane="team"><p class="muted" data-i18n="Añade a alguien por su nombre y elige qué puede hacer. Publicar versiones siempre es solo tuyo.">Añade a alguien por su nombre y elige qué puede hacer. Publicar versiones siempre es solo tuyo.</p>
+          <div data-secpane="deleted"><p class="muted" data-i18n="Lo que se borra o se edita en los canales desaparece para los jugadores, pero aquí queda guardado.">Lo que se borra o se edita en los canales desaparece para los jugadores, pero aquí queda guardado.</p><div class="bar"><div class="seg" id="dlKind"><button data-k="deleted" data-i18n="Borrados">Borrados</button><button data-k="edited" data-i18n="Editados">Editados</button></div><input id="dlSearch" class="in" maxlength="40" placeholder="Buscar por persona o texto…" data-i18n-ph="Buscar por persona o texto…" autocomplete="off" spellcheck="false"></div><div id="dlList"></div></div>
+          <div data-secpane="team"><div id="rolesBox"></div><h3 data-i18n="Permisos sueltos">Permisos sueltos</h3><p class="muted" data-i18n="Añade a alguien por su nombre y elige qué puede hacer. Publicar versiones siempre es solo tuyo.">Añade a alguien por su nombre y elige qué puede hacer. Publicar versiones siempre es solo tuyo.</p>
             <form class="bar" id="teamForm"><input id="teamUser" class="in" maxlength="20" placeholder="Nombre de usuario" data-i18n-ph="Nombre de usuario" autocomplete="off"><button class="btn gold sm" data-i18n="Añadir al equipo">Añadir al equipo</button></form><div id="teamList"></div></div>
           <div data-secpane="economy">
             <div class="card"><h3 data-i18n="Temporada del pase">Temporada del pase</h3><p class="muted" id="ssInfo"></p>
@@ -590,6 +591,7 @@
   <div class="emo hidden" id="emoMenu"></div>
   <div class="modal quick-bg hidden" id="quick"><div class="qk" role="dialog" aria-modal="true" aria-label="Buscar" data-i18n-aria="Buscar"><input id="qkInput" class="in" placeholder="Buscar juegos, amigos, canales…" data-i18n-ph="Buscar juegos, amigos, canales…" spellcheck="false" autocomplete="off" maxlength="40"><div id="qkList"></div></div></div>
   <section class="room hidden" id="passRoom" tabindex="-1" aria-label="Pase de batalla" data-i18n-aria="Pase de batalla"></section>
+  <div class="asbar hidden" id="asBar"><span data-i18n="Estás viendo el launcher como un jugador">Estás viendo el launcher como un jugador</span><button class="btn gold sm" id="btnAsOut" data-i18n="Volver a mi cuenta">Volver a mi cuenta</button></div>
   <!-- Ventanas y preguntas -->
   <div class="modal hidden" id="sheet"></div>
   <div class="modal top hidden" id="ask"><div class="modal-box ask" role="alertdialog" aria-modal="true" aria-labelledby="askText"><p id="askText"></p><div class="action-row end"><button class="btn ghost" id="askNo" data-i18n="Cancelar">Cancelar</button><button class="btn gold" id="askOk"></button></div></div></div>
@@ -626,6 +628,7 @@
 <script src="economy.js"></script>
 <script src="admin.js"></script>
 <script src="hub.js"></script>
+<script src="roles.js"></script>
 <script src="games.js"></script>
 </body>
 </html>

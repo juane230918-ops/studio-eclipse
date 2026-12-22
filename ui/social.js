@@ -317,6 +317,8 @@ $('dmForm').addEventListener('submit', async (e) => {
 /** Pinta una conversación agrupando los mensajes seguidos de la misma persona. */
 function drawMessages(box, rows, { global = false, tools = false, kind = 'dm', empty = '', jump = false, before = '', newFrom = 0 } = {}) {
   const atBottom = jump || box.scrollHeight - box.scrollTop - box.clientHeight < 70, mod = tools && canMod(), sql = kind !== 'chat' || !chatLegacy;
+  const bin = mod && kind === 'chat' && showDel;
+  rows = rows.filter((m) => !m.deleted || bin); // un mensaje borrado desaparece; el equipo puede pedir verlos
   let prev = null, day = '', cut = !newFrom;
   const act = (a, m, i, t) => `<button data-act="${a}" data-id="${m.id}" title="${tr(t)}" aria-label="${tr(t)}">${ico(i)}</button>`;
   const last = rows.filter((m) => m.mine).pop();
@@ -328,9 +330,9 @@ function drawMessages(box, rows, { global = false, tools = false, kind = 'dm', e
     day = dKey || day; prev = { who, d };
     const time = ok ? d.toLocaleTimeString(dLocale(), { hour: '2-digit', minute: '2-digit' }) : '';
     const inv = !m.deleted && m.invite && gameOf(m.invite), here = inv && catOf(m.invite).installed;
-    const body = m.deleted ? `<i>${tr('mensaje borrado')}</i>` : inv ? `<span class="inv"><span class="pop-cover">${artOf(inv, 'cover')}</span><span><small>${tr(m.mine ? 'Has invitado a jugar' : 'Te invita a jugar')}</small><b>${esc(inv.title)}</b>${m.mine ? '' : `<button class="btn gold sm" data-inv="${esc(m.invite)}">${tr(here ? 'JUGAR' : 'Ver juego')}</button>`}</span></span>` : `${m.image && okImg(m.image) ? `<button class="ci" data-img="${esc(m.image)}" aria-label="${tr('Ver en grande')}"><img src="${esc(m.image)}" alt="${tr('Imagen')}" loading="lazy"></button>` : ''}${fmtMsg(m.body)}${m.edited_at ? ` <small class="ed">(${tr('editado')})</small>` : ''}`;
+    const body = m.deleted ? `<span class="was">${okImg(m.image) ? `${ico('image')} ` : ''}${esc(m.body || '')}</span> <small class="ed">${m.by ? trf('Lo borró {u}', { u: esc(m.by) }) : tr('mensaje borrado')}</small>` : inv ? `<span class="inv"><span class="pop-cover">${artOf(inv, 'cover')}</span><span><small>${tr(m.mine ? 'Has invitado a jugar' : 'Te invita a jugar')}</small><b>${esc(inv.title)}</b>${m.mine ? '' : `<button class="btn gold sm" data-inv="${esc(m.invite)}">${tr(here ? 'JUGAR' : 'Ver juego')}</button>`}</span></span>` : `${m.image && okImg(m.image) ? `<button class="ci" data-img="${esc(m.image)}" aria-label="${tr('Ver en grande')}"><img src="${esc(m.image)}" alt="${tr('Imagen')}" loading="lazy"></button>` : ''}${fmtMsg(m.body)}${m.edited_at ? ` <small class="ed">(${tr('editado')})</small>` : ''}`;
     const groupBoss = kind === 'group' && (groups.find((g) => 'g' + g.id === chatWith) || {}).mine;
-    const t = m.deleted ? '' : (tools && sql ? act('react', m, 'smile', 'Reaccionar') + act('reply', m, 'reply', 'Responder') : '') + (m.mine && sql && !inv && m.body && 'deleted' in m ? act('edit', m, 'pen', 'Editar') : '')
+    const t = m.deleted ? (bin ? act('undel', m, 'reply', 'Recuperar') : '') : (tools && sql ? act('react', m, 'smile', 'Reaccionar') + act('reply', m, 'reply', 'Responder') : '') + (m.mine && sql && !inv && m.body && 'deleted' in m ? act('edit', m, 'pen', 'Editar') : '')
       + (mod && sql ? act('pin', m, 'pin', m.pinned ? 'Quitar de fijados' : 'Fijar') : '') + (tools && !m.mine ? act('rep', m, 'flag', 'Reportar') : '') + (mod && !m.mine ? act('mute', m, 'lock', 'Moderar') : '')
       + ((m.mine && sql && 'deleted' in m) || mod || groupBoss ? act('del', m, 'trash', 'Borrar') : '');
     const btns = t ? `<span class="m-act">${t}</span>` : '';
@@ -338,7 +340,7 @@ function drawMessages(box, rows, { global = false, tools = false, kind = 'dm', e
     const reacts = !m.deleted && m.reacts ? `<div class="rx">${m.reacts.map((r) => `<button class="${r.me ? 'on' : ''}" data-act="emo" data-id="${m.id}" data-x="${esc(r.e)}">${esc(r.e)} <b>${r.n}</b></button>`).join('')}</div>` : '';
     const quote = m.reply ? `<button class="qt" data-jump="${m.reply.id}">${ico('reply')}<b>${esc(m.reply.username)}</b> ${m.reply.body ? esc(plain(m.reply.body)) : `<i>${tr('mensaje no disponible')}</i>`}</button>` : '';
     const main = `<div class="g-b${m.deleted ? ' muted' : ''}${!m.deleted && jumbo(m.body) ? ' jumbo' : ''}">${m.pinned && !m.deleted ? `<span class="pd" title="${tr('Fijados')}">${ico('pin')}</span>` : ''}${body}</div>${reacts}`;
-    return `${head}<div class="g${first ? ' first' : ''}${m.ping && !m.deleted ? ' ping' : ''}" data-mid="${m.id}" title="${first ? '' : time}">${first ? `<button class="g-av" data-card="${esc(m.username)}">${avatarHtml(m)}</button>` : ''}<div class="g-c">${quote}${first ? `<button class="g-who" data-card="${esc(m.username)}">${colorSpan('', m.username || tr('Jugador'), m.color)}</button>${m.role ? `<i class="tag2">${m.role === 'owner' ? 'Owner' : tr('Equipo')}</i>` : ''}${m.title ? `<span class="ttl">${esc(titleText(m.title))}</span>` : ''}<time>${time}</time>` : ''}${main}</div>${btns}</div>`;
+    return `${head}<div class="g${first ? ' first' : ''}${m.ping && !m.deleted ? ' ping' : ''}" data-mid="${m.id}" title="${first ? '' : time}">${first ? `<button class="g-av" data-card="${esc(m.username)}">${avatarHtml(m)}</button>` : ''}<div class="g-c">${quote}${first ? `<button class="g-who" data-card="${esc(m.username)}">${colorSpan('', m.username || tr('Jugador'), m.color)}</button>${topRole(m.username) ? roleChip(topRole(m.username)) : m.role ? `<i class="tag2">${m.role === 'owner' ? 'Owner' : tr('Equipo')}</i>` : ''}${m.title ? `<span class="ttl">${esc(titleText(m.title))}</span>` : ''}<time>${time}</time>` : ''}${main}</div>${btns}</div>`;
   }).join('') || `<div class="m-empty">${esc(empty)}</div>`;
   setHtml(box, before + html);
   if (atBottom) box.scrollTop = box.scrollHeight;
@@ -388,6 +390,7 @@ function renderPlayer() {
   const top = `${p.effect ? `<div class="pl-fx">${efxHtml(p.effect)}</div>` : ''}<div class="pl-hero"><div class="hero-art${p.banner ? ' bn-' + token(p.banner) : ''}">${art && !p.banner ? artOf(art, 'hero') : ''}</div>
     <div class="pl-top"><div class="pl-av ${p.visible ? stateCls(p) : 'st-off'}">${avatarHtml(p, 'xl')}</div>
       <div class="pl-id"><h2>${colorSpan('', p.username, p.color)}</h2>${p.title ? `<span class="ttl">${esc(titleText(p.title))}</span>` : ''}
+        ${roleChips(p.username)}
         ${p.visible ? `<div class="pl-state ${stateCls(p)}">${esc(stateText(p))}</div>` : ''}
         ${p.status_text ? `<p class="uc-q">${esc(p.status_text)}</p>` : ''}${p.bio ? `<p class="pl-bio">${esc(p.bio)}</p>` : ''}</div>
       ${p.visible ? `<div class="pl-lv"><span>${trf('Nivel {n}', { n: `<b>${lv.n}</b>` })}</span><div class="pbar"><div class="pfill" style="width:${lv.pct}%"></div></div></div>` : ''}
