@@ -230,7 +230,7 @@ function groupOptions(g) {
 function invite(to) {
   const live = games.filter((g) => g.status === 'live'), group = to[0] === 'g' ? Number(to.slice(1)) : null;
   const send = async (slug) => {
-    try { await social('send_invite', { p_to: group ? null : to, p_group: group, p_game: slug }); closeSheet(); toast(tr('Invitación enviada'), 'ok'); if (chatWith === to) loadDm(true); }
+    try { await social('send_invite', { p_to: group ? null : to, p_group: group, p_game: slug }); closeSheet(); toast(tr('Invitación enviada'), 'ok'); if (chatWith === to) { const b = $('btnChatInvite'); b.classList.add('ct-sent'); setTimeout(() => b.classList.remove('ct-sent'), 1600); loadDm(true); } }
     catch (err) { toast(errMsg(err), 'err'); }
   };
   if (!live.length) return toast(tr('No hay ningún juego disponible.'), 'err');
@@ -272,7 +272,9 @@ function renderChatTabs() {
   }).join(''));
   const f = friends.find((x) => x.other_id === chatWith), g = groups.find((x) => 'g' + x.id === chatWith);
   $('chatState').textContent = g ? trf('{n} personas', { n: g.members.length }) + ' · ' + trf('{n} en línea', { n: g.members.filter((m) => m.online).length }) : f ? stateText(f) : '';
-  $('btnChatProfile').textContent = tr(g ? 'Opciones' : 'Ver perfil');
+  $('chatState').title = $('chatState').textContent; $('chatProfT').textContent = tr(g ? 'Opciones' : 'Ver perfil');
+  $('chatInfo').className = 'ct-info ' + (g ? 'st-on' : f ? stateCls(f) : 'st-off'); setHtml($('chatPlate'), f && f.plate ? plateHtml(f.plate) : '');
+  $('btnChatGift').classList.toggle('hidden', !f || f.status !== 'accepted');
 }
 $('chatTabs').addEventListener('click', (e) => {
   const x = e.target.closest('[data-close]'), t = e.target.closest('[data-tab]');
@@ -281,6 +283,7 @@ $('chatTabs').addEventListener('click', (e) => {
 });
 $('btnChatClose').addEventListener('click', () => closeChat());
 $('btnChatInvite').addEventListener('click', () => { if (chatWith) invite(chatWith); });
+$('btnChatGift').addEventListener('click', () => { if (chatWith) giftTo(chatWith); });
 $('btnChatProfile').addEventListener('click', () => { const g = groups.find((x) => 'g' + x.id === chatWith); if (g) return groupOptions(g); const c = chats.find((k) => k.id === chatWith); if (c) openPlayer(c.name); });
 let dmRows = [], dmBusy = false;
 async function loadDm(jump) {
