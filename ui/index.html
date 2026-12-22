@@ -544,6 +544,13 @@
             <button class="ge-drop cover" id="geCover"></button>
             <div class="ge-lbl" data-i18n="FONDO (imagen 1920×1080 o vídeo corto)">FONDO (imagen 1920×1080 o vídeo corto)</div>
             <button class="ge-drop wide" id="geHero"></button>
+            <div class="ge-lbl" data-i18n="TÍTULO GRANDE">TÍTULO GRANDE</div>
+            <div class="ge-tt" id="geTitleBox"><div class="ge-pv"><h2 class="hero-title" id="geTitlePv"></h2></div>
+              <label><input type="checkbox" id="geGold"><span data-i18n="Color dorado de siempre">Color dorado de siempre</span></label>
+              <div class="ge-tr"><label><input type="color" id="geC1"><span data-i18n="Color">Color</span></label><label><input type="checkbox" id="geGrad"><span data-i18n="Degradado">Degradado</span></label><input type="color" id="geC2" aria-label="Degradado" data-i18n-aria="Degradado"></div>
+              <label class="ge-tr"><span data-i18n="Tamaño">Tamaño</span><input type="range" id="geSize" min="50" max="160" step="5"><b id="geSizeN"></b></label>
+              <label><input type="checkbox" id="geLine"><span data-i18n="En una sola línea">En una sola línea</span></label></div>
+            <button class="ge-drop logo" id="geLogo"></button><p class="muted sm" data-i18n="El logo sustituye al texto. Mejor un PNG con fondo transparente.">El logo sustituye al texto. Mejor un PNG con fondo transparente.</p>
           </div>
           <div class="ge-form">
             <label class="field"><span data-i18n="NOMBRE DEL JUEGO">NOMBRE DEL JUEGO</span><input id="geTitle" maxlength="60"></label>
@@ -635,6 +642,7 @@
 <script src="hub.js"></script>
 <script src="roles.js"></script>
 <script src="eclipse.js"></script>
+<script src="extras.js"></script>
 <script src="games.js"></script>
 </body>
 </html>

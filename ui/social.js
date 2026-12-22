@@ -191,10 +191,10 @@ $('frList').addEventListener('contextmenu', (e) => {
   const row = e.target.closest('[data-fr]'); if (!row) return;
   const f = friends.find((x) => String(x.friendship_id) === row.dataset.fr); if (!f || f.status !== 'accepted') return;
   const m = $('frMenu');
-  m.innerHTML = `<button data-a="chat">${tr('Enviar mensaje')}</button><button data-a="inv">${tr('Invitar a jugar')}</button><button data-a="gift">${tr('Hacer un regalo')}</button><button data-a="prof">${tr('Ver perfil')}</button><button class="danger" data-a="del">${tr('Quitar amigo')}</button><button class="danger" data-a="blk">${tr('Bloquear')}</button>`;
+  m.innerHTML = `<button data-a="chat">${tr('Enviar mensaje')}</button><button data-a="inv">${tr('Invitar a jugar')}</button><button data-a="grp">${tr('Invitar a un grupo')}</button><button data-a="gift">${tr('Hacer un regalo')}</button><button data-a="prof">${tr('Ver perfil')}</button><button class="danger" data-a="del">${tr('Quitar amigo')}</button><button class="danger" data-a="blk">${tr('Bloquear')}</button>`;
   m.classList.remove('hidden');
-  m.style.left = Math.min(e.clientX, innerWidth - 200) + 'px'; m.style.top = Math.min(e.clientY, innerHeight - 220) + 'px';
-  m.onclick = (ev) => { const a = ev.target.dataset.a; m.classList.add('hidden'); if (a === 'chat') openDm(f.other_id, f.username); if (a === 'inv') invite(f.other_id); if (a === 'prof') openPlayer(f.username); if (a === 'del') removeFriend(f); if (a === 'gift') giftTo(f.other_id, f.username); if (a === 'blk') blockUser(f.username, true); };
+  m.style.left = Math.min(e.clientX, innerWidth - 200) + 'px'; m.style.top = Math.min(e.clientY, innerHeight - 250) + 'px';
+  m.onclick = (ev) => { const a = ev.target.dataset.a; m.classList.add('hidden'); if (a === 'chat') openDm(f.other_id, f.username); if (a === 'inv') invite(f.other_id); if (a === 'grp') inviteToGroup(f.other_id, f.username); if (a === 'prof') openPlayer(f.username); if (a === 'del') removeFriend(f); if (a === 'gift') giftTo(f.other_id, f.username); if (a === 'blk') blockUser(f.username, true); };
 });
 document.addEventListener('click', (e) => { if (!e.target.closest('#frMenu')) $('frMenu').classList.add('hidden'); });
 
@@ -385,7 +385,7 @@ function renderPlayer() {
   const art = gameOf(p.fav_game) || gameOf(favs[0]) || gameOf('eclipse') || games[0];
   const b = (a, t, c) => `<button class="btn ${c}" data-p="${a}">${tr(t)}</button>`;
   const btns = isMe ? b('edit', 'Editar perfil', 'gold') + b('ach', 'Logros', 'ghost')
-    : { friend: b('chat', 'Enviar mensaje', 'gold') + b('inv', 'Invitar a jugar', 'ghost') + b('gift', 'Regalar', 'ghost'), in: b('yes', 'Aceptar solicitud', 'gold') + b('no', 'Rechazar', 'ghost'), out: b('no', 'Cancelar solicitud', 'ghost'), none: p.blocked ? b('unblk', 'Desbloquear', 'ghost') : b('add', 'Añadir amigo', 'gold') }[p.relation] || '';
+    : { friend: b('chat', 'Enviar mensaje', 'gold') + b('inv', 'Invitar a jugar', 'ghost') + b('grp', 'Invitar a un grupo', 'ghost') + b('gift', 'Regalar', 'ghost'), in: b('yes', 'Aceptar solicitud', 'gold') + b('no', 'Rechazar', 'ghost'), out: b('no', 'Cancelar solicitud', 'ghost'), none: p.blocked ? b('unblk', 'Desbloquear', 'ghost') : b('add', 'Añadir amigo', 'gold') }[p.relation] || '';
   const lv = levelOf(p), have = new Set(p.achievements || []);
   const top = `${p.effect ? `<div class="pl-fx">${efxHtml(p.effect)}</div>` : ''}<div class="pl-hero"><div class="hero-art${p.banner ? ' bn-' + token(p.banner) : ''}">${art && !p.banner ? artOf(art, 'hero') : ''}</div>
     <div class="pl-top"><div class="pl-av ${p.visible ? stateCls(p) : 'st-off'}">${avatarHtml(p, 'xl')}</div>
@@ -402,7 +402,7 @@ function renderPlayer() {
   }).join('') || `<p class="muted">${tr('Todavía no ha jugado a nada.')}</p>`;
   const achHtml = ACHS.map((a) => `<span class="pl-ach${have.has(a.code) ? ' on' : ''}" title="${esc(tr(a.t))}: ${esc(tr(a.d))}">${ico(a.icon)}</span>`).join('');
   const frHtml = (p.friends || []).map((f) => `<button data-prof="${esc(f.username)}">${avatarHtml(f)}<span>${esc(f.username)}</span></button>`).join('') || `<p class="muted">${tr('Todavía no hay amigos que mostrar.')}</p>`;
-  const mod = isMe ? '' : `<div class="pl-more">${p.relation === 'friend' ? `<button class="link danger" data-p="del">${tr('Quitar amigo')}</button>` : ''}<button class="link" data-p="rep">${tr('Reportar')}</button>${p.blocked ? '' : `<button class="link" data-p="blk">${tr('Bloquear')}</button>`}${canMod() || canStats() ? `<button class="link" data-p="mod">${tr('Moderar')}</button>` : ''}</div>`;
+  const mod = isMe ? '' : `<div class="pl-more">${p.relation === 'friend' ? `<button class="link danger" data-p="del">${tr('Quitar amigo')}</button>` : ''}<button class="link" data-p="rep">${tr('Reportar')}</button>${p.blocked ? '' : `<button class="link" data-p="blk">${tr('Bloquear')}</button>`}${canMod() ? `<button class="link" data-p="mode">${tr('Editar perfil')}</button>` : ''}${canMod() || canStats() ? `<button class="link" data-p="mod">${tr('Moderar')}</button>` : ''}</div>`;
   const typing = document.activeElement && document.activeElement.id === 'wallText';
   setHtml($('playerView'), top + (local ? `<div class="update-note pl-note"><span class="un-text">${tr('Tu foto solo se ve en este equipo.')}</span><button class="un-btn" data-p="pub">${tr('Mostrarla a los demás')}</button></div>` : '')
     + `<div class="pl-cols"><div class="pl-main">${showcaseHtml(p)}<h3>${tr('Actividad')}</h3>${gamesHtml}${profileShots(p)}${wallHtml(p)}</div>
@@ -424,6 +424,8 @@ $('playerView').addEventListener('click', async (e) => {
     case 'show': return editShowcase();
     case 'chat': return openDm(p.id, p.username);
     case 'inv': return invite(p.id);
+    case 'grp': return inviteToGroup(p.id, p.username);
+    case 'mode': return editPlayer(p.username);
     case 'rep': return reportPlayer(p.username);
     case 'ach': return switchView('achievements');
     case 'add': return addFriend(p.username);

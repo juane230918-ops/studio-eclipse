@@ -108,8 +108,11 @@ function applyCosmetics() {
   n.style.color = color.charAt(0) === '#' ? color : '';
   n.className = 'pname' + (color && color.charAt(0) !== '#' ? ' nc-' + token(color) : '');
   a.className = a.className.replace(/ ?frame-\w+/g, '') + (frame ? ' frame-' + token(frame) : '');
-  const pl = $('profileBtn').querySelector('.plate'); if (pl) pl.remove();
+  const pl = $('profileBtn').querySelector('.plate:not(.pf-bn)'); if (pl) pl.remove();
   $('profileBtn').insertAdjacentHTML('afterbegin', plateHtml(valueOf('plate')));
+  // Con placa manda la placa; si no, se ve el fondo de tu perfil.
+  const bn = $('profileBtn').querySelector('.pf-bn'); if (bn) bn.remove();
+  if (!valueOf('plate') && valueOf('banner')) $('profileBtn').insertAdjacentHTML('afterbegin', `<span class="plate pf-bn bn-${token(valueOf('banner'))}" aria-hidden="true"></span>`);
   renderMeCard();
 }
 
@@ -275,14 +278,7 @@ document.querySelector('[data-view="shop"].view').addEventListener('click', (e) 
   if (i) openItem(i.dataset.item); else if (st) openSet(st.dataset.set); else if (g) switchView('shop', g.dataset.go);
 });
 
-// ---------- Inventario (Editar perfil) ----------
-function renderInventory() {
-  setHtml($('invList'), Object.keys(KINDS).map((k) => {
-    const mineK = progress.cosmetics.map((c) => COSMETICS[c]).filter((c) => c && c.kind === k);
-    return mineK.length ? `<h4>${tr(KINDS[k])}</h4><div class="sp-grid">${mineK.map((c) => itemCard(c)).join('')}</div>` : '';
-  }).join('') || `<p class="muted">${tr('Todavía no tienes nada. Pásate por la tienda.')}</p><button class="btn gold sm" data-shop>${tr('Ir a la tienda')}</button>`);
-}
-$('invList').addEventListener('click', (e) => { const i = e.target.closest('[data-item]'); if (i) openItem(i.dataset.item); if (e.target.closest('[data-shop]')) switchView('shop'); });
+// El inventario está en extras.js.
 function renderMeCard() { if ($('meCard')) setHtml($('meCard'), playerCard({ ...meLook(), bio: (mine && mine.bio) || '' })); }
 
 // ======================= PASE DE BATALLA =======================

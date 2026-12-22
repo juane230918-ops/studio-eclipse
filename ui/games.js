@@ -195,9 +195,10 @@ function renderLibrary() {
     setHtml($('feat').querySelector('.hero-art'), artOf(f, 'hero'));
     const p = plays[f.slug];
     setHtml($('feat').querySelector('.feat-in'), `<span class="tag">${p && p.last_played && catOf(f.slug).installed ? tr('Seguir jugando') : tr('Destacado')}</span>
-      <h2 class="hero-title">${esc(f.title)}</h2><p class="hero-desc">${esc(tr(f.tagline))}</p>
+      ${titleHtml(f)}<p class="hero-desc">${esc(tr(f.tagline))}</p>
       <div class="action-row">${actionBtn(f.slug, 'gold big')}<button class="btn ghost feat-more" data-open="${esc(f.slug)}">${tr('VER FICHA')}</button></div>`);
   }
+  fitTitles();
   const q = $('libSearch').value.trim().toLowerCase();
   const list = games.filter((g) => (libFilter !== 'inst' || catOf(g.slug).installed) && (libFilter !== 'fav' || favs.includes(g.slug)) && (!q || (g.title + ' ' + g.genre).toLowerCase().includes(q)));
   const pl = (g) => plays[g.slug] || {}, by = { name: (a, b) => a.title.localeCompare(b.title), recent: (a, b) => (pl(b).last_played || 0) - (pl(a).last_played || 0), time: (a, b) => (pl(b).seconds || 0) - (pl(a).seconds || 0) }[libSort];
@@ -254,7 +255,7 @@ function renderGame() {
   if (!g) { if (games.length && !document.querySelector('[data-view="game"].view').classList.contains('hidden')) switchView('library'); return; }
   const c = catOf(cur), inst = c.installed, s = stateOf(cur);
   setHtml($('gpArt'), artOf(g, 'hero'));
-  $('gpTitle').textContent = g.title;
+  paintTitle($('gpTitle'), g);
   $('gpGenre').textContent = tr(g.genre || 'STUDIO ECLIPSE');
   $('gpTagline').textContent = tr(g.tagline || '');
   const [label, on] = actionOf(cur);
@@ -485,6 +486,7 @@ const slugify = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowe
 const geFolder = () => { const s = editing ? editing.slug : slugify($('geSlug').value); return s.length >= 2 ? s : 'juegos'; };
 const geCover = mediaBox($('geCover'), geFolder, false, 'Elegir archivo…');
 const geHero = mediaBox($('geHero'), geFolder, true, 'Elegir archivo…');
+const geLogo = mediaBox($('geLogo'), geFolder, false, 'Logo (opcional)');
 const FIELDS = { geTitle: 'title', geGenre: 'genre', geStatus: 'status', geTagline: 'tagline', geTrailer: 'trailer', geDesc: 'description' };
 
 function openEditor(g) {
@@ -496,12 +498,12 @@ function openEditor(g) {
   $('geSort').value = g ? g.sort || 0 : Math.max(0, ...games.map((x) => x.sort || 0)) + 10;
   geCover.set(g && g.cover); geHero.set(g && g.hero);
   geShots = g && Array.isArray(g.shots) ? [...g.shots] : [];
-  drawShots();
+  drawShots(); fillTitle(g);
   setStatus($('geStatusLine'), '', '');
   $('btnGeDelete').classList.toggle('hidden', !g || g.slug === 'eclipse');
   $('gameEditor').classList.remove('hidden');
   $('gameEditor').querySelector('.modal-body').scrollTop = 0;
-  geBefore = JSON.stringify(readEditor());
+  geBefore = JSON.stringify([readEditor(), readTitle()]);
   $('geTitle').focus();
 }
 function readEditor() {
@@ -525,7 +527,7 @@ $('geShots').addEventListener('click', async (e) => {
 $('geTitle').addEventListener('input', () => { if (!editing && $('geSlug').dataset.auto) $('geSlug').value = slugify($('geTitle').value); });
 $('geSlug').addEventListener('input', () => { $('geSlug').dataset.auto = ''; });
 $('btnGeClose').addEventListener('click', async () => {
-  if (JSON.stringify(readEditor()) !== geBefore && !await ask(tr('Hay cambios sin guardar. ¿Cerrar igualmente?'))) return;
+  if (JSON.stringify([readEditor(), readTitle()]) !== geBefore && !await ask(tr('Hay cambios sin guardar. ¿Cerrar igualmente?'))) return;
   $('gameEditor').classList.add('hidden');
 });
 $('btnGeSave').addEventListener('click', async () => {
@@ -539,6 +541,7 @@ $('btnGeSave').addEventListener('click', async () => {
   setStatus($('geStatusLine'), 'busy', tr('Guardando…'));
   try {
     await invoke('game_save', { game: g });
+    await saveTitle(g, JSON.parse(geBefore)[1]);
     $('gameEditor').classList.add('hidden');
     toast(tr('Juego guardado'), 'ok');
     await refreshGames('admin');
