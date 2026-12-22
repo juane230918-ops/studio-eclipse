@@ -211,6 +211,7 @@ pub async fn install(app: &AppHandle, base: &Path, force: bool) -> Res<Installed
     let part = download(base, &state, &v, &fresh, step).await?;
     let (b, a2) = (base.to_path_buf(), app.clone());
     tauri::async_runtime::spawn_blocking(move || {
+        partidas::auto(&b, "version");
         place(&b, &part, &v, force, &|phase, done, total| { let _ = a2.emit("progress", games::Progress { phase, done, total, speed: 0.0, message: None }); })
     })
     .await
@@ -347,7 +348,7 @@ pub fn eclipse_rollback(app: AppHandle, state: State<'_, AppState>) -> Res<Insta
     require_user(&state)?;
     games::not_playing(&state, MAIN_GAME)?;
     if state.running.swap(true, Ordering::SeqCst) { return Err(AppError::new("BUSY", "Ya hay una operación en curso.")); }
-    let r = base_dir(&app).and_then(|b| swap(&b));
+    let r = base_dir(&app).and_then(|b| { partidas::auto(&b, "version"); swap(&b) });
     state.running.store(false, Ordering::SeqCst);
     r
 }

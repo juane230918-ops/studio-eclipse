@@ -949,12 +949,15 @@ pub fn play_game(app: AppHandle, state: State<'_, AppState>, game: String) -> Re
         let _ = fs::remove_file(&link);
     });
     // Estadísticas: cuenta la partida al lanzar y suma el tiempo jugado al cerrar el juego.
+    let (copies, main) = (base.clone(), game == MAIN_GAME);
     tauri::async_runtime::spawn(async move {
         let _ = supabase_rpc("inc_play", serde_json::json!({ "p_name": user })).await;
         let (secs, fine) = tauri::async_runtime::spawn_blocking(move || {
             let start = Instant::now();
             let fine = child.wait().is_ok_and(|s| s.success());
-            (start.elapsed().as_secs(), fine)
+            let secs = start.elapsed().as_secs();
+            if main { partidas::auto(&copies, "partida"); }
+            (secs, fine)
         })
         .await
         .unwrap_or((0, true));

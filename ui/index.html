@@ -436,6 +436,7 @@
           </div>
           <div data-secpane="inventory" id="invList"></div>
           <div data-secpane="stats">
+      <div class="card rc-row"><span><h3 data-i18n="Tu aventura">Tu aventura</h3><p class="muted" data-i18n="Una imagen con tus horas, tu nivel y tus logros.">Una imagen con tus horas, tu nivel y tus logros.</p></span><button class="btn gold sm" id="btnRecap" data-i18n="Ver mi resumen">Ver mi resumen</button></div>
       <div class="card">
         <h3 data-i18n="Estadísticas">Estadísticas</h3>
         <div class="stats-grid">
@@ -523,7 +524,10 @@
         <label class="toggle-row hidden" id="rowEclTest"><span><b data-i18n="Recibir versiones de prueba">Recibir versiones de prueba</b><small data-i18n="Solo tu cuenta las ve.">Solo tu cuenta las ve.</small></span><input type="checkbox" id="setEclTest" class="switch"></label>
         <label class="toggle-row"><span><b data-i18n="Límite de descarga">Límite de descarga</b><small data-i18n="Para que las descargas no dejen sin internet al resto de la casa.">Para que las descargas no dejen sin internet al resto de la casa.</small></span><select id="setLimit" class="in lib-sort"><option value="0" data-i18n="Sin límite">Sin límite</option><option value="512">0,5 MB/s</option><option value="1024">1 MB/s</option><option value="2048">2 MB/s</option><option value="5120">5 MB/s</option><option value="10240">10 MB/s</option></select></label>
         <label class="toggle-row"><span><b data-i18n="Pausar descargas al jugar">Pausar descargas al jugar</b><small data-i18n="Siguen solas cuando cierras el juego.">Siguen solas cuando cierras el juego.</small></span><input type="checkbox" id="setPauseDl" class="switch"></label></div>
-        <div class="card"><h3 data-i18n="En este equipo">En este equipo</h3><div id="storageList" class="storage"></div></div></div>
+        <div class="card"><h3 data-i18n="En este equipo">En este equipo</h3><div id="storageList" class="storage"></div></div>
+        <div class="card"><h3 data-i18n="Copias de tus partidas">Copias de tus partidas</h3><p class="muted" data-i18n="Se guarda una copia al terminar de jugar y antes de cada cambio de versión. El launcher nunca toca tus partidas originales.">Se guarda una copia al terminar de jugar y antes de cada cambio de versión. El launcher nunca toca tus partidas originales.</p><div id="savesList"></div>
+          <div class="action-row"><button class="btn gold sm" id="btnSavesNow" data-i18n="Hacer una copia ahora">Hacer una copia ahora</button><button class="btn ghost sm" id="btnSavesOpen" data-i18n="Abrir las copias">Abrir las copias</button><button class="btn ghost sm" id="btnSavesOrig" data-i18n="Abrir mis partidas">Abrir mis partidas</button></div>
+          <details class="sv-how"><summary data-i18n="Cómo recuperar una copia">Cómo recuperar una copia</summary><p class="muted" data-i18n="Cierra ECLIPSE. Abre las copias, entra en la que quieras y copia su contenido en la carpeta de tus partidas.">Cierra ECLIPSE. Abre las copias, entra en la que quieras y copia su contenido en la carpeta de tus partidas.</p></details></div></div>
           <div class="card rows" data-secpane="about">
             <div class="toggle-row"><span><b data-i18n="Versión del launcher">Versión del launcher</b><small data-i18n="Se actualiza solo al abrirlo.">Se actualiza solo al abrirlo.</small></span><span class="ab-v"><button class="link" id="btnWhats" data-i18n="Ver novedades">Ver novedades</button><b id="abVersion">—</b></span></div>
             <div class="toggle-row" id="abAdmin"><span><b data-i18n="Acceso de administrador">Acceso de administrador</b><small data-i18n="Entrar con la contraseña de administrador.">Entrar con la contraseña de administrador.</small></span><button class="btn ghost sm" id="btnAbAdmin" data-i18n="Abrir">Abrir</button></div>
@@ -643,6 +647,7 @@
 <script src="roles.js"></script>
 <script src="eclipse.js"></script>
 <script src="extras.js"></script>
+<script src="more.js"></script>
 <script src="games.js"></script>
 </body>
 </html>

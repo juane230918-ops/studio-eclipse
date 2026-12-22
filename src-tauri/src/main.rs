@@ -5,6 +5,7 @@
 
 mod eclipse;
 mod games;
+mod partidas;
 use games::{Catalog, NewsItem, Progress};
 
 use aes_gcm::aead::{Aead, KeyInit};
@@ -1283,6 +1284,9 @@ fn main() {
             eclipse::eclipse_rollback,
             eclipse::eclipse_versions,
             eclipse::eclipse_version_set,
+            partidas::saves_list,
+            partidas::saves_copy,
+            partidas::saves_open,
             boot,
             register,
             login,

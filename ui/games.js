@@ -339,10 +339,11 @@ async function runQueue() {
   if (installing || !queue.length) return;
   const slug = queue.shift(), force = queueForce.delete(slug), title = gameTitle(slug);
   installing = slug; prog = null;
+  const before = catOf(slug).installed; let done = false;
   line(slug, 'busy', tr('Preparando la descarga…'));
   renderAll();
   try {
-    await invoke('install_game', { game: slug, force });
+    await invoke('install_game', { game: slug, force }); done = true;
     line(slug, 'ok', trf('{g} está instalado y listo para jugar.', { g: title }));
     popup({ icon: `<span class="pop-cover">${artOf(gameOf(slug), 'cover')}</span>`, title, text: tr('Instalado y listo para jugar'), sound: 'done', go: () => openGame(slug) });
     if (slug === 'eclipse') award('ach_install');
@@ -353,6 +354,7 @@ async function runQueue() {
   }
   installing = null; prog = null;
   await refreshCats();
+  if (done && slug === 'eclipse') eclipseNews(before);
   loadStorage();
   runQueue();
 }
@@ -427,6 +429,7 @@ async function listenGames() {
 // ======================= AJUSTES Y PERFIL =======================
 const rowHtml = (g, right) => `<div class="st-row"><div class="st-ico">${artOf(g, 'cover')}</div><b>${esc(g.title)}</b><span class="muted">${right}</span><button class="btn ghost sm" data-open="${esc(g.slug)}">${tr('Ver')}</button></div>`;
 async function loadStorage() {
+  loadSaves();
   const inst = games.filter((g) => catOf(g.slug).installed);
   let size = {};
   try { size = await invoke('disk_usage', { games: inst.map((g) => g.slug) }) || {}; } catch { /* sin tamaño */ }
