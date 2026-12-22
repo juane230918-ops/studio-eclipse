@@ -277,9 +277,9 @@ function renderGame() {
 
   const p = plays[cur] || {};
   const cells = [[tr('Tiempo jugado'), p.seconds ? fmtPlaytime(p.seconds) : tr('Sin jugar')], [tr('Última partida'), fmtAgo(p.last_played)]];
-  if (inst) cells.push([tr('Versión instalada'), 'v' + inst.version + (cur === 'eclipse' && isOwner() && inst.build ? ' · build ' + inst.build : '')]);
+  if (inst) cells.push([tr('Versión instalada'), 'v' + inst.version + (cur === 'eclipse' && canTest() && inst.build ? ' · build ' + inst.build : '')]);
   else if (c.version) cells.push([tr('Última versión'), 'v' + c.version]);
-  const chan = cur === 'eclipse' && isOwner() ? eclChannel(c) : '';
+  const chan = cur === 'eclipse' && canTest() ? eclChannel(c) : '';
   if (chan) cells.push([tr('Canal'), chan]);
   if (c.size) cells.push([tr('Descarga'), fmtBytes(c.size)]);
   if (c.released) cells.push([tr('Publicada'), fmtDate(c.released)]);
@@ -424,6 +424,7 @@ async function uninstall(slug) {
 async function listenGames() {
   await T.event.listen('game-exit', ({ payload }) => { running = running.filter((s) => s !== payload); setTimeout(resumeDownloads, 800); loadPlays(); pingPresence(); loadStats(); loadPass(); social('set_activity', { p_text: '' }).catch(() => {}); setTimeout(() => flushAchs().then(showSessionAchs), 1500); });
   await T.event.listen('eclipse-failed', () => backEclipse(true));
+  await T.event.listen('eclipse-crash', eclipseCrashed);
   await T.event.listen('game-link', ({ payload }) => onGameLink(payload));
   await T.event.listen('check', ({ payload: [d, t] }) => { if (checking) line(checking, 'busy', trf('Revisando los archivos… {p} %', { p: t ? Math.floor(d / t * 100) : 0 })); });
 }
@@ -446,17 +447,15 @@ function renderMyGames() {
 
 // Selectores de juego (publicar versión y feedback)
 function fillGameSelects() {
-  const fill = (id, list) => {
-    const el = $(id), keep = el.value;
-    setHtml(el, list.map((g) => `<option value="${esc(g.slug)}">${esc(g.title)}</option>`).join(''));
-    if (list.some((g) => g.slug === keep)) el.value = keep;
+  const fill = (id, list, extra = '') => {
+    const el = $(id), keep = el.options.length ? el.value : null;
+    setHtml(el, list.map((g) => `<option value="${esc(g.slug)}">${esc(g.title)}</option>`).join('') + extra);
+    if ([...el.options].some((o) => o.value === keep)) el.value = keep;
   };
   fill('pkGame', games.filter((g) => g.slug !== 'eclipse')); // ECLIPSE se publica desde GitHub Actions
   const pub = games.filter((g) => g.status === 'live');
-  fill('fbGame', pub);
-  $('fbGameRow').classList.toggle('hidden', pub.length < 2);
+  fill('fbGame', pub, `<option value="">${tr('El launcher')}</option>`);
 }
-const feedbackPrefix = () => ($('fbGameRow').classList.contains('hidden') ? '' : `[${gameTitle($('fbGame').value)}] `);
 // Cada Release necesita una etiqueta única: la de ECLIPSE sigue como siempre.
 const releaseTag = (slug, version) => (slug === 'eclipse' ? '' : slug + '-') + 'v' + version;
 

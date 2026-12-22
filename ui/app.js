@@ -339,9 +339,10 @@ function relocalizeDynamic() {
   renderAll(); renderNews();
   if (typeof fbKind === 'string') setFbKind(fbKind);
   setOnline(onlineState);
-  if (appVersion) { $('sbVersion').textContent = 'v' + appVersion; $('fbVer').textContent = trf('Versión detectada: v{v}', { v: appVersion }); }
+  if (appVersion) { $('sbVersion').textContent = 'v' + appVersion; }
   const active = document.querySelector('.content .view:not(.hidden)');
   const v = active && active.dataset.view;
+  if (v === 'feedback') { fillGameSelects(); loadFbInfo(); if (ideas) renderIdeas(); }
   if (v === 'profile') loadProfile();
   if (v === 'settings') loadStorage();
   if (v === 'community') {
@@ -430,7 +431,7 @@ function enterShell() {
   loadAvatar();
   startPresence();
   startSocial();
-  refreshAdminStatus().then(() => { if (isOwner()) refreshGames('admin'); }).then(loadAnnouncements).then(loadNotifications);
+  refreshAdminStatus().then(() => { tellTester(); if (isOwner()) refreshGames('admin'); }).then(loadAnnouncements).then(loadNotifications);
   $('bellBtn').classList.remove('hidden'); $('qkBtn').classList.remove('hidden');
   loadProgress(); loadPass(); loadStats(); flushAchs(); startHub(); startRoles();
   syncTray();
@@ -524,7 +525,7 @@ function switchView(view, sec) {
   if (view === 'shop' && entering) loadShop();
   if (view === 'achievements') { loadStats(); loadPass(); loadAchievements(); }
   if (view === 'library' || view === 'game') renderAll();
-  if (view === 'feedback') fillGameSelects();
+  if (view === 'feedback') { fillGameSelects(); loadFbInfo(); if (!$('ideasBox').classList.contains('hidden')) loadIdeas(); }
   if (view === 'events') loadEvents();
   if (view === 'game' && !same_(from, cur)) loadHub();
   closeRoom();
@@ -811,7 +812,7 @@ $('btnFbSend').addEventListener('click', async () => {
   $('btnFbSend').disabled = true;
   setStatus($('fbStatus'), 'busy', tr('Enviando…'));
   try {
-    await invoke('send_feedback', { kind: fbKind, message: feedbackPrefix() + message, screenshot: fbShot });
+    await invoke('send_feedback', { kind: fbKind, message, screenshot: fbShot, ...fbData() });
     setStatus($('fbStatus'), 'ok', tr('¡Gracias! Tu mensaje se ha enviado al estudio.'));
     toast(tr('Mensaje enviado. ¡Gracias!'), 'ok');
     $('fbMessage').value = '';
@@ -827,7 +828,7 @@ $('btnFbSend').addEventListener('click', async () => {
 // Enlace "Dar feedback" dentro de cada noticia
 $('newsList').addEventListener('click', (e) => {
   const b = e.target.closest('[data-fb]');
-  if (b) { openFeedback(b.dataset.fb); $('fbGame').value = b.dataset.game; }
+  if (b) { fbTab('msg'); openFeedback(b.dataset.fb); $('fbGame').value = b.dataset.game; loadFbInfo(); }
 });
 
 // ======================= PERFIL =======================
@@ -961,7 +962,6 @@ async function boot() {
     if (info.app_version) {
       appVersion = info.app_version;
       $('sbVersion').textContent = 'v' + info.app_version;
-      $('fbVer').textContent = trf('Versión detectada: v{v}', { v: info.app_version });
     }
     feedbackEnabled = !!info.feedback_enabled;
     if (!feedbackEnabled) setStatus($('fbStatus'), '', tr('El envío de feedback se activará en la próxima versión.'));

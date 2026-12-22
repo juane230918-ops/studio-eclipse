@@ -294,14 +294,14 @@
 
     <!-- FEEDBACK -->
     <section class="view hidden" data-view="feedback">
-      <div class="view-head"><h2 data-i18n="Feedback">Feedback</h2></div>
-      <div class="card">
+      <div class="view-head"><h2 data-i18n="Feedback">Feedback</h2><div class="seg" id="fbTabs"><button class="on" data-t="msg" data-i18n="Enviar un mensaje">Enviar un mensaje</button><button data-t="ideas" data-i18n="Ideas">Ideas</button></div></div>
+      <div class="card" id="fbCard">
         <p class="muted" data-i18n="¿Encontraste un fallo o tienes una idea? Cuéntanoslo: tu mensaje llega directamente al estudio.">¿Encontraste un fallo o tienes una idea? Cuéntanoslo: tu mensaje llega directamente al estudio.</p>
         <div class="fb-kinds">
           <button type="button" class="fb-kind on" data-kind="bug"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="13" rx="5" ry="6"/><path d="M8.5 8.5a3.5 3.5 0 0 1 7 0M12 7V4M7 11H3M21 11h-4M7.2 16.5l-3 1.8M16.8 16.5l3 1.8M7 7 5 5M17 7l2-2"/></svg> <span data-i18n="Reportar un fallo">Reportar un fallo</span></button>
           <button type="button" class="fb-kind" data-kind="idea"><svg viewBox="0 0 24 24"><path d="M9.5 18h5M10.5 21h3"/><path d="M12 3a6 6 0 0 0-3.8 10.6c.8.7 1.3 1.5 1.3 2.4h5c0-.9.5-1.7 1.3-2.4A6 6 0 0 0 12 3z"/></svg> <span data-i18n="Sugerir una mejora">Sugerir una mejora</span></button>
         </div>
-        <label class="field hidden" id="fbGameRow"><span data-i18n="JUEGO">JUEGO</span><select id="fbGame" class="in"></select></label>
+        <label class="field" id="fbGameRow"><span data-i18n="JUEGO">JUEGO</span><select id="fbGame" class="in"></select></label>
         <label class="field"><span id="fbLabel" data-i18n="DESCRIBE EL FALLO">DESCRIBE EL FALLO</span>
           <textarea id="fbMessage" class="in" rows="5" maxlength="1800" placeholder="Cuéntanos con el mayor detalle posible: qué pasó, qué esperabas, y cómo reproducirlo…" data-i18n-ph="Cuéntanos con el mayor detalle posible: qué pasó, qué esperabas, y cómo reproducirlo…"></textarea></label>
         <label class="field"><span data-i18n="CAPTURA (OPCIONAL)">CAPTURA (OPCIONAL)</span>
@@ -310,12 +310,14 @@
             <button type="button" class="btn ghost sm" id="btnFbShot" data-i18n="Adjuntar…">Adjuntar…</button>
             <button type="button" class="btn ghost sm hidden" id="btnFbShotClear" data-i18n="Quitar">Quitar</button>
           </div></label>
+        <label class="toggle-row hidden" id="fbLogRow"><span><b data-i18n="Adjuntar el registro del juego">Adjuntar el registro del juego</b><small data-i18n="Ayuda a encontrar el fallo. Es lo último que anotó ECLIPSE; se quita el nombre de tu carpeta personal.">Ayuda a encontrar el fallo. Es lo último que anotó ECLIPSE; se quita el nombre de tu carpeta personal.</small></span><input type="checkbox" id="fbLog" class="switch"></label>
         <div class="action-row end fb-foot">
           <span class="fb-ver" id="fbVer" data-i18n="Versión detectada: —">Versión detectada: —</span>
           <button type="button" class="btn gold" id="btnFbSend" data-i18n="ENVIAR">ENVIAR</button>
         </div>
         <div class="status" id="fbStatus"><span class="dot"></span><span class="text"></span></div>
       </div>
+      <div class="hidden" id="ideasBox"><div class="card rc-row"><p class="muted" data-i18n="Propón ideas y vota las de los demás. Las más votadas suben.">Propón ideas y vota las de los demás. Las más votadas suben.</p><button class="btn gold sm" id="btnIdea" data-i18n="Proponer una idea">Proponer una idea</button></div><div class="id-f" id="ideasFilter"></div><div id="ideasList"></div></div>
     </section>
 
     <!-- ADMINISTRACIÓN -->
@@ -521,7 +523,7 @@
           </div>
           <div data-secpane="games"><div class="card rows">
         <label class="toggle-row"><span><b data-i18n="Actualizar ECLIPSE automáticamente">Actualizar ECLIPSE automáticamente</b><small data-i18n="Descarga sola la versión nueva. Si estás jugando, espera a que cierres el juego.">Descarga sola la versión nueva. Si estás jugando, espera a que cierres el juego.</small></span><input type="checkbox" id="setEclAuto" class="switch"></label>
-        <label class="toggle-row hidden" id="rowEclTest"><span><b data-i18n="Recibir versiones de prueba">Recibir versiones de prueba</b><small data-i18n="Solo tu cuenta las ve.">Solo tu cuenta las ve.</small></span><input type="checkbox" id="setEclTest" class="switch"></label>
+        <label class="toggle-row hidden" id="rowEclTest"><span><b data-i18n="Recibir versiones de prueba">Recibir versiones de prueba</b><small data-i18n="Llegan antes que a nadie y pueden tener fallos.">Llegan antes que a nadie y pueden tener fallos.</small></span><input type="checkbox" id="setEclTest" class="switch"></label>
         <label class="toggle-row"><span><b data-i18n="Límite de descarga">Límite de descarga</b><small data-i18n="Para que las descargas no dejen sin internet al resto de la casa.">Para que las descargas no dejen sin internet al resto de la casa.</small></span><select id="setLimit" class="in lib-sort"><option value="0" data-i18n="Sin límite">Sin límite</option><option value="512">0,5 MB/s</option><option value="1024">1 MB/s</option><option value="2048">2 MB/s</option><option value="5120">5 MB/s</option><option value="10240">10 MB/s</option></select></label>
         <label class="toggle-row"><span><b data-i18n="Pausar descargas al jugar">Pausar descargas al jugar</b><small data-i18n="Siguen solas cuando cierras el juego.">Siguen solas cuando cierras el juego.</small></span><input type="checkbox" id="setPauseDl" class="switch"></label></div>
         <div class="card"><h3 data-i18n="En este equipo">En este equipo</h3><div id="storageList" class="storage"></div></div>
@@ -648,6 +650,7 @@
 <script src="eclipse.js"></script>
 <script src="extras.js"></script>
 <script src="more.js"></script>
+<script src="ideas.js"></script>
 <script src="games.js"></script>
 </body>
 </html>

@@ -5,6 +5,7 @@
 
 mod eclipse;
 mod games;
+mod informe;
 mod partidas;
 use games::{Catalog, NewsItem, Progress};
 
@@ -937,7 +938,7 @@ async fn supabase_rpc(name: &str, body: serde_json::Value) -> Res<serde_json::Va
 
 /// Funciones sociales que la interfaz puede llamar con el login del jugador.
 /// Lista cerrada: el permiso real lo decide cada función en la base de datos.
-const SOCIAL_RPC: [&str; 109] = [
+const SOCIAL_RPC: [&str; 114] = [
     "friends_list", "search_players", "player_profile", "save_profile", "mod_clear_profile", "sync_game_time", "online_players", "community_feed",
     "groups_list", "group_create", "group_add", "group_rename", "group_leave", "group_send", "group_feed", "dm_feed", "send_invite", "inbox",
     "set_activity", "game_achs", "game_ach_save", "game_ach_delete", "game_ach_unlock", "ach_rarity", "shop_state", "buy_set",
@@ -954,6 +955,7 @@ const SOCIAL_RPC: [&str; 109] = [
     "promo_save", "promo_delete", "promo_redeem", "founders", "showcase_save",
     "roles_state", "role_save", "role_delete", "role_order", "role_set", "deleted_list", "message_wipe", "owner_grant",
     "game_title_save", "profile_edit",
+    "ideas_list", "idea_add", "idea_vote", "idea_state", "idea_delete",
 ];
 #[tauri::command]
 async fn social(app: AppHandle, state: State<'_, AppState>, name: String, args: serde_json::Value) -> Res<serde_json::Value> {
@@ -1158,7 +1160,7 @@ fn autostart_set(app: AppHandle, on: bool) -> Res<()> {
 // ---------- Feedback de los jugadores (Discord) ----------
 /// Envía un fallo o una sugerencia al servidor, con captura opcional. Él lo pasa a Discord.
 #[tauri::command]
-async fn send_feedback(app: AppHandle, state: State<'_, AppState>, kind: String, message: String, screenshot: Option<String>) -> Res<()> {
+async fn send_feedback(app: AppHandle, state: State<'_, AppState>, kind: String, message: String, screenshot: Option<String>, game: String, title: String, log: bool) -> Res<()> {
     let msg = message.trim().to_string();
     if msg.is_empty() {
         return Err(AppError::new("BAD_INPUT", "Escribe tu mensaje antes de enviar."));
@@ -1172,6 +1174,9 @@ async fn send_feedback(app: AppHandle, state: State<'_, AppState>, kind: String,
         let name = Path::new(path).file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "captura.png".into());
         form = form.part("captura", reqwest::multipart::Part::bytes(bytes).file_name(name));
     }
+    if !game.is_empty() { games::check_slug(&game)?; }
+    let base = base_dir(&app)?;
+    let form = tauri::async_runtime::spawn_blocking(move || informe::attach(form, &base, &game, &title, log)).await.map_err(|_| AppError::new("IO_ERROR", "No se pudo preparar el mensaje."))?;
     let access = user_access(&app, &state).await?;
     eclipse::feedback(&access, form).await
 }
@@ -1296,6 +1301,7 @@ fn main() {
             admin_lock,
             admin_package,
             send_feedback,
+            informe::feedback_info,
             get_profile,
             change_password,
             reset_password,

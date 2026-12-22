@@ -1159,3 +1159,10 @@ select.lib-sort { width: auto; min-width: 132px; height: 34px; padding: 0 32px 0
 .sv-how { margin-top: 14px; font-size: 13px; } .sv-how summary { color: var(--gold-lt); cursor: pointer; } .sv-how p { margin: 8px 0 0; } #savesList { margin-bottom: 14px; } #savesList + .action-row { flex-wrap: wrap; }
 .up-v { font-size: 16px; } .up-n { padding: 12px 14px; border-radius: 8px; background: rgba(255,255,255,.04); white-space: pre-wrap; overflow-wrap: anywhere; }
 #savesList { margin-top: 12px; } .up-v { margin: 0 0 12px; }
+
+/* ===== v2.4.0: ideas y feedback ===== */
+#fbLogRow { padding: 4px 0 14px; } .row-t small.bad { color: #ffb3a5; }
+.id-f { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; } .idea { display: flex; align-items: flex-start; gap: 16px; padding: 14px 16px; margin-bottom: 9px; border: 1px solid var(--line-soft); border-radius: 9px; background: rgba(21,19,15,.9); }
+.id-v { display: grid; justify-items: center; gap: 3px; flex: none; width: 54px; padding: 9px 0; border: 1px solid var(--line); border-radius: 8px; background: none; color: #cfc5b1; font: 14px var(--sans); cursor: pointer; } .id-v .ico { width: 19px; height: 19px; } .id-v:not(:disabled):hover { border-color: var(--gold-dk); } .id-v.on { border-color: var(--gold); background: rgba(var(--g2),.16); color: var(--gold-lt); } .id-v:disabled { opacity: .55; cursor: default; }
+.id-t { flex: 1; min-width: 0; overflow-wrap: anywhere; } .id-t b { font-size: 15px; } .id-t p { margin: 5px 0 0; color: #cfc5b1; font-size: 13.5px; white-space: pre-wrap; } .id-t small { display: block; margin-top: 7px; color: var(--muted); } .id-r { display: flex; align-items: center; gap: 8px; } .id-r .in { width: auto; } .st-hecha { background: rgba(80,170,110,.2); color: #a5dfb8; }
+#ideasFilter, #ideasList { margin-left: 34px; margin-right: 34px; }

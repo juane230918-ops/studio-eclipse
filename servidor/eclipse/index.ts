@@ -85,10 +85,15 @@ async function feedback(req: Request) {
   if (!webhook) throw new Fallo(503, "El envío de feedback no está activado todavía.");
   const { usuario } = await rpc("feedback_permiso", {}, cab);
   const tipo = f.get("tipo") === "bug" ? "🐞 Reporte de fallo" : "💡 Sugerencia de mejora";
-  const version = String(f.get("version") ?? "").replace(/[^\w.-]/g, "").slice(0, 20);
+  const corto = (k: string, n = 60) => String(f.get(k) ?? "").replace(/[^\p{L}\p{N} .,:()_-]/gu, "").trim().slice(0, n);
+  // La versión que importa es la del juego; la del launcher solo se enseña si el mensaje trata de él.
+  const juego = corto("juego"), del = corto("version_juego", 30), sistema = corto("sistema"), launcher = corto("version", 20);
+  const datos = [`**De:** ${usuario ?? "?"}`, juego ? `**Juego:** ${juego} ${del || "(sin instalar)"}` : `**Launcher:** v${launcher}`, ...(sistema ? [`**Sistema:** ${sistema}`] : [])];
+  const registro = f.get("registro");
   const sale = new FormData();
-  sale.set("payload_json", JSON.stringify({ content: `${tipo}\n**De:** ${usuario ?? "?"} · **Versión:** v${version}\n\n${texto}`, allowed_mentions: { parse: [] } }));
+  sale.set("payload_json", JSON.stringify({ content: `${tipo}\n${datos.join(" · ")}\n\n${texto}`, allowed_mentions: { parse: [] } }));
   if (foto instanceof File) sale.set("files[0]", foto, foto.name);
+  if (registro instanceof File && registro.size <= 64 * 1024) sale.set("files[1]", registro, "registro-del-juego.txt");
   const r = await fetch(webhook, { method: "POST", body: sale });
   await r.body?.cancel();
   if (!r.ok) { console.error("Discord", r.status); throw new Fallo(502, "No se pudo enviar. Inténtalo más tarde."); }

@@ -10,7 +10,7 @@ Object.assign(EN, {
   'Actualizar ECLIPSE automáticamente': 'Update ECLIPSE automatically', 'Descarga sola la versión nueva. Si estás jugando, espera a que cierres el juego.': 'Downloads the new version by itself. If you are playing, it waits until you close the game.',
   'Recibir versiones de prueba': 'Get test versions', 'Solo tu cuenta las ve.': 'Only your account can see them.',
   'Versiones de ECLIPSE': 'ECLIPSE versions', 'Se publican desde GitHub Actions. Aquí decides quién las recibe.': 'They are published from GitHub Actions. Here you decide who gets them.',
-  'solo tú': 'only you', 'todos': 'everyone', 'Pasar a estable': 'Move to stable', 'Pasar a pruebas': 'Move to testing', 'Retirar': 'Withdraw', 'Activar': 'Activate', 'Pruebas': 'Testing', 'Estable': 'Stable', 'Retirada': 'Withdrawn',
+  'solo probadores': 'testers only', 'todos': 'everyone', 'Pasar a estable': 'Move to stable', 'Pasar a pruebas': 'Move to testing', 'Retirar': 'Withdraw', 'Activar': 'Activate', 'Pruebas': 'Testing', 'Estable': 'Stable', 'Retirada': 'Withdrawn',
   '¿Dar el build {b} a todos los jugadores?': 'Give build {b} to all players?', 'Todavía no hay versiones.': 'There are no versions yet.',
   'Clave de firma': 'Signing key', 'Clave de firma incorrecta.': 'Wrong signing key.',
   '🔒 Para <b>publicar y firmar</b> una versión necesitas tu clave de firma.': '🔒 To <b>publish and sign</b> a version you need your signing key.',
@@ -34,7 +34,7 @@ async function autoEclipse() {
 }
 function paintEclSet() {
   $('setEclAuto').checked = eclSet.auto; $('setEclTest').checked = eclSet.canal === 'pruebas';
-  $('rowEclTest').classList.toggle('hidden', !isOwner());
+  $('rowEclTest').classList.toggle('hidden', !canTest());
 }
 async function saveEclSet() {
   eclSet = { ...eclSet, auto: $('setEclAuto').checked, canal: $('setEclTest').checked ? 'pruebas' : 'estable' };
@@ -62,7 +62,7 @@ async function repairEclipse() {
 // Canal de la versión instalada (o de la que se instalaría). Si hay otra más nueva, el de la instalada no se sabe.
 function eclChannel(c) {
   if (c.installed && c.installed.build !== c.build) return '';
-  return c.channel === 'pruebas' ? tr('Pruebas') + ' · ' + tr('solo tú') : c.channel === 'estable' ? tr('Estable') + ' · ' + tr('todos') : '';
+  return c.channel === 'pruebas' ? tr('Pruebas') + ' · ' + tr('solo probadores') : c.channel === 'estable' ? tr('Estable') + ' · ' + tr('todos') : '';
 }
 async function backEclipse(failed) {
   const v = catOf(ECL).previous; if (!v) return;
@@ -75,7 +75,7 @@ async function backEclipse(failed) {
 async function loadEclVersions() {
   let l; try { l = await invoke('eclipse_versions') || []; } catch (err) { return fail($('eclVers'), err); }
   $('eclVers')._list = l;
-  setHtml($('eclVers'), l.map((v) => `<div class="row"><span class="row-t"><b>v${esc(v.version)} · build ${v.build}</b><small>${fmtBytes(v.tamano)} · ${esc(fmtDate(v.creada))}</small></span><i class="tag2">${tr(!v.activa ? 'Retirada' : v.canal === 'estable' ? 'Estable' : 'Pruebas')}</i><button class="btn ghost sm" data-canal="${v.build}">${tr(v.canal === 'estable' ? 'Pasar a pruebas' : 'Pasar a estable')}</button><button class="btn ghost sm" data-activa="${v.build}">${tr(v.activa ? 'Retirar' : 'Activar')}</button></div>`).join('') || `<p class="muted">${tr('Todavía no hay versiones.')}</p>`);
+  setHtml($('eclVers'), l.map((v) => `<div class="row"><span class="row-t"><b>v${esc(v.version)} · build ${v.build}</b><small>${fmtBytes(v.tamano)} · ${esc(fmtDate(v.creada))}</small><small class="${v.fallos ? 'bad' : ''}">${useText(v)}</small></span><i class="tag2">${tr(!v.activa ? 'Retirada' : v.canal === 'estable' ? 'Estable' : 'Pruebas')}</i><button class="btn ghost sm" data-canal="${v.build}">${tr(v.canal === 'estable' ? 'Pasar a pruebas' : 'Pasar a estable')}</button><button class="btn ghost sm" data-activa="${v.build}">${tr(v.activa ? 'Retirar' : 'Activar')}</button></div>`).join('') || `<p class="muted">${tr('Todavía no hay versiones.')}</p>`);
 }
 $('eclVers').addEventListener('click', async (e) => {
   const b = e.target.closest('button'); if (!b) return;

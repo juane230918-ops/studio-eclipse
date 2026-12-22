@@ -13,7 +13,7 @@ const SKIP: [&str; 4] = ["logs", "shader_cache", "vulkan", "pipeline_cache"];
 pub struct Copia { pub id: String, pub at: u64, pub motivo: String, pub bytes: u64 }
 
 /// Carpeta de partidas de ECLIPSE (la decide Godot).
-fn saves() -> Option<PathBuf> { std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join("Godot").join("app_userdata").join("ECLIPSE")) }
+pub fn saves() -> Option<PathBuf> { std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join("Godot").join("app_userdata").join("ECLIPSE")) }
 fn store(base: &Path) -> PathBuf { base.join("copias-partidas") }
 
 type Item = (PathBuf, u64, u64); // ruta relativa, tamaño y fecha

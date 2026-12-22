@@ -968,8 +968,16 @@ pub fn play_game(app: AppHandle, state: State<'_, AppState>, game: String) -> Re
             e.last_played = now();
         });
         let _ = app.emit("game-exit", &game);
-        if game == MAIN_GAME && eclipse::closed(&base, inst.build, fine, secs) {
-            let _ = app.emit("eclipse-failed", ());
+        if game == MAIN_GAME {
+            // Si la versión nueva ni siquiera arranca, se ofrece la anterior; si ya funcionaba, contar qué ha pasado.
+            if eclipse::closed(&base, inst.build, fine, secs) {
+                let _ = app.emit("eclipse-failed", ());
+            } else if !fine {
+                let _ = app.emit("eclipse-crash", ());
+            }
+            if inst.build > 0 {
+                informe::ended(&app, inst.build, fine).await;
+            }
         }
         if secs > 0 {
             let _ = supabase_rpc("add_playtime", serde_json::json!({ "p_name": user, "secs": secs })).await;

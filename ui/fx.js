@@ -219,7 +219,7 @@ function play(name) {
 
 // ======================= AVISOS CON IMAGEN =======================
 /** Aviso grande abajo a la derecha. `icon` es HTML ya seguro; `go` se ejecuta al pulsarlo. */
-function popup({ icon, title, text, cls = '', sound, go }) {
+function popup({ icon, title, text, cls = '', sound, go, ms = 5500 }) {
   if (myMode === 'dnd') return; // no molestar: queda en la campana
   const el = document.createElement('button');
   el.className = 'pop ' + cls;
@@ -229,7 +229,7 @@ function popup({ icon, title, text, cls = '', sound, go }) {
   $('pops').appendChild(el);
   while ($('pops').children.length > 3) $('pops').firstChild.remove();
   requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('in')));
-  setTimeout(close, 5500);
+  setTimeout(close, ms);
   if (sound) play(sound);
 }
 

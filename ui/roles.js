@@ -28,10 +28,10 @@ function tellNewRoles() {
 }
 
 // ---------- Administrar roles ----------
-const ROLE_PERMS = [['moderate', 'Moderar', 'Borrar mensajes, silenciar, ver reportes y mensajes borrados.'], ['news', 'Publicar noticias', 'Noticias, eventos, encuestas e imágenes.'], ['stats', 'Ver estadísticas', 'Horas, partidas y lista de jugadores.']];
+const ROLE_PERMS = [['moderate', 'Moderar', 'Borrar mensajes, silenciar, ver reportes y mensajes borrados.'], ['news', 'Publicar noticias', 'Noticias, eventos, encuestas e imágenes.'], ['stats', 'Ver estadísticas', 'Horas, partidas y lista de jugadores.'], ['test', 'Probar versiones', 'Recibe las versiones de prueba de ECLIPSE antes que nadie.']];
 const ROLE_ICONS = ['star', 'crown', 'gem', 'flame', 'heart', 'medal', 'trophy', 'lock', 'flag', 'eye', 'pen', 'pad', 'image', 'horn', 'gift', 'clock', 'users', 'chat'];
 const ROLE_COLORS = ['#e8c879', '#ff8a5c', '#e5484d', '#f27bb0', '#a27be2', '#6c8cff', '#4fb3e8', '#3fbf9b', '#7cc65a', '#b8c0cc'];
-const PRESETS = [['VIP', '#f27bb0', 'gem', {}], ['Moderador', '#4fb3e8', 'flag', { perms: ['moderate'] }], ['Creador', '#a27be2', 'pen', { perms: ['news'] }], ['Probador', '#7cc65a', 'pad', {}], ['Streamer', '#e5484d', 'horn', {}], ['Veterano', '#ff8a5c', 'flame', { auto_hours: 50 }]];
+const PRESETS = [['VIP', '#f27bb0', 'gem', {}], ['Moderador', '#4fb3e8', 'flag', { perms: ['moderate'] }], ['Creador', '#a27be2', 'pen', { perms: ['news'] }], ['Probador', '#7cc65a', 'pad', { perms: ['test'] }], ['Streamer', '#e5484d', 'horn', {}], ['Veterano', '#ff8a5c', 'flame', { auto_hours: 50 }]];
 async function loadRolesAdmin() {
   loadTeam();
   let s; try { s = await social('roles_state'); } catch (err) { return fail($('rolesBox'), err); }
