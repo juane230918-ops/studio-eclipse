@@ -143,7 +143,7 @@ async function managePlayer(username) {
 async function mute(username, minutes) { await invoke('chat_ban', { username, minutes }); toast(minutes ? trf('{u} silenciado', { u: username }) : tr('Silencio quitado'), 'ok'); }
 async function giveCoins(username, amount) {
   if (!Number.isInteger(amount) || !amount || Math.abs(amount) > 100000) throw { message: tr('Escribe una cantidad entre -100000 y 100000.') };
-  const r = await invoke('admin_grant_coins', { username, amount });
+  const r = await invoke('admin_grant_coins', { username, amount, note: $('mpNote') ? $('mpNote').value.trim() : '' });
   if (!r || !r.ok) throw { message: tr('No existe ese usuario.') };
   toast(trf('Hecho. Saldo actual: {n} monedas.', { n: r.coins }), 'ok'); loadProgress();
 }

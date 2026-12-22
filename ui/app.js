@@ -979,6 +979,7 @@ function renderBell() {
   if (notif.friendReqs > 0) rows.push(`<button class="bell-item" data-go="friends">${ico('users')}${trf('{n} solicitud(es) de amistad', { n: notif.friendReqs })}</button>`);
   (notif.dms || []).forEach((s) => rows.push(`<button class="bell-item" data-dm="${esc(s.group ? 'g' + s.id : s.id)}" data-dmname="${esc(s.username)}">${ico(s.invite ? 'pad' : 'chat')}${s.invite ? trf('{u} te invita a jugar', { u: esc(s.username) }) : trf('{n} mensaje(s) de {u}', { n: s.n, u: esc(s.username) })}</button>`));
   (notif.mentions || []).forEach((m) => rows.push(`<button class="bell-item" data-chan="${esc(m.channel)}">${ico('chat')}${trf('{u} te ha mencionado en #{c}', { u: esc(m.by), c: esc(tr(m.name)) })}</button>`));
+  if (gifts.length) rows.unshift(`<button class="bell-item" data-go="gift">${ico('gift')}${trf('{n} regalo(s) sin abrir', { n: gifts.length })}</button>`);
   if (notif.wall > 0) rows.push(`<button class="bell-item" data-go="wall">${ico('pen')}${trf('{n} comentario(s) nuevo(s) en tu perfil', { n: notif.wall })}</button>`);
   if (notif.news > 0) rows.push(`<button class="bell-item" data-go="news">${ico('news')}${trf('{n} noticia(s) nueva(s)', { n: notif.news })}</button>`);
   list.innerHTML = rows.join('') || `<div class="bell-empty">${tr('No tienes avisos.')}</div>`;
@@ -998,6 +999,7 @@ $('bellList').addEventListener('click', (e) => {
   if (!go && !dm && !ch) return;
   closeBell();
   if (ch) return goChannel(ch.dataset.chan);
+  if (go && go.dataset.go === 'gift') return gifts.length && openGift(gifts[0]);
   if (go && go.dataset.go === 'wall') return openPlayer(me);
   if (go) { if (go.dataset.go === 'news') switchView('news'); else openFriends(true); return; }
   if (dm) openDm(dm.dataset.dm, dm.dataset.dmname);

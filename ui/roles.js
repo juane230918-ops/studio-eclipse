@@ -95,15 +95,15 @@ function roleMembers(id) {
 }
 /** Roles y regalos dentro de la ficha de administración de un jugador (solo owner). */
 const playerPowers = (p) => (isOwner() ? `${roles.length ? `<h4>${tr('Roles')}</h4><div class="ro-pick">${roles.map((r) => `<button data-s="r${r.id}" class="${rolesOf(p.username).includes(r) ? 'on' : ''}" aria-pressed="${rolesOf(p.username).includes(r)}">${roleChip(r)}</button>`).join('')}</div>` : ''}
-  <h4>${tr('Regalar sin gastar monedas')}</h4><div class="field-row"><select id="mpItem" class="in">${Object.values(COSMETICS).map((c) => `<option value="${c.code}">${esc(tr(c.name))} · ${tr(KINDS[c.kind])}</option>`).join('')}</select><button class="btn ghost sm" data-s="gitem">${tr('Dar')}</button></div><div class="quick sm"><button data-s="gprem">${ico('star')}${tr('Dar pase premium')}</button></div>` : '');
+  <h4>${tr('Regalar sin gastar monedas')}</h4><div class="field-row"><select id="mpItem" class="in">${Object.values(COSMETICS).map((c) => `<option value="${c.code}">${esc(tr(c.name))} · ${tr(KINDS[c.kind])}</option>`).join('')}</select><button class="btn ghost sm" data-s="gitem">${tr('Dar')}</button></div><div class="quick sm"><button data-s="gprem">${ico('star')}${tr('Dar pase premium')}</button></div><label class="field mp-note"><span>${tr('Mensaje para el regalo (opcional)')}</span><input id="mpNote" maxlength="120"></label>` : '');
 async function playerPower(a, p, b) {
   if (/^r\d/.test(a)) { const on = !b.classList.contains('on'); await giveRole(p.username, Number(a.slice(1)), on); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); toast(tr(on ? 'Rol dado' : 'Rol quitado'), 'ok'); return true; }
-  if (a === 'gitem' || a === 'gprem') { const r = await grant(a === 'gitem' ? 'item' : 'premium', p.username, a === 'gitem' ? $('mpItem').value : ''); toast(tr(r.n ? 'Hecho. Lo verá al volver a entrar en la tienda.' : 'Ya lo tenía.'), 'ok'); return true; }
+  if (a === 'gitem' || a === 'gprem') { const r = await grant(a === 'gitem' ? 'item' : 'premium', p.username, a === 'gitem' ? $('mpItem').value : '', $('mpNote').value.trim()); toast(tr(r.n ? same(p.username, me) ? 'Hecho' : 'Enviado. Le llegará una caja para abrir.' : 'Ya lo tenía.'), 'ok'); return true; }
   return false;
 }
 
 // ======================= PODERES DE FUNDADOR =======================
-const grant = (action, user = '', code = '') => social('owner_grant', { p_action: action, p_user: user, p_code: code });
+const grant = (action, user = '', code = '', note = '') => social('owner_grant', { p_action: action, p_user: user, p_code: code, ...(note ? { p_note: note } : {}) });
 const freeBtn = (cls = 'ghost') => `<button class="btn ${cls}" data-s="free"><i class="ceo"></i>${tr('Desbloquear gratis')}</button>`;
 /** Desbloquea varios artículos para la cuenta del owner. */
 async function unlockFree(codes) { for (const c of codes) await grant('item', '', c); await loadProgress(); play('done'); toast(tr('Desbloqueado'), 'ok'); renderEconomy(); }
@@ -119,7 +119,9 @@ function openPowers() {
     <h4>${tr('Probar como si empezaras de cero')}</h4><div class="mds">
     ${line('reset_pass', 'clock', 'Reiniciar mi pase', tr('Vuelves al nivel 0. Los premios que ya recogiste se quedan.'), !pass)}
     ${line('reset_items', 'trash', 'Quitar lo desbloqueado gratis', tr('Lo que compraste con monedas no se toca.'))}
+    ${line('demo', 'gift', 'Ver cómo llega un regalo', tr('Una prueba solo para ti: no regala nada a nadie.'))}
     ${line('as', 'eye', 'Ver el launcher como un jugador', tr('Oculta la administración hasta que salgas.'))}</div>` }, async (a, b) => {
+    if (a === 'demo') { closeSheet(); return demoGift(); }
     if (a === 'as') { closeSheet(); return viewAsPlayer(true); }
     if (a.startsWith('reset') && !await ask(tr(a === 'reset_pass' ? '¿Volver a empezar tu pase desde el nivel 0?' : '¿Quitar todo lo que desbloqueaste gratis?'), { danger: true, ok: tr('Sí, hazlo') })) return;
     b.disabled = true;

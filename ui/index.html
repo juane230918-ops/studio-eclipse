@@ -19,6 +19,7 @@
   <div class="tb-left" data-tauri-drag-region><button class="back off" id="btnBack"><svg viewBox="0 0 16 16"><path d="M10 3L5 8l5 5"/></svg><span data-i18n="Volver">Volver</span></button></div>
   <div class="tb-actions">
     <button id="qkBtn" class="qk-btn hidden"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4"/><path d="M10 10l3.500 3.500"/></svg><span data-i18n="Buscar">Buscar</span><kbd>Ctrl K</kbd></button>
+    <button id="giftBtn" class="bell-btn gift-btn hidden" aria-label="Regalos sin abrir" title="Regalos sin abrir" data-i18n-title="Regalos sin abrir" data-i18n-aria="Regalos sin abrir"><span id="giftIco"></span><span class="bell-badge" id="giftN"></span></button>
     <button id="bellBtn" class="bell-btn hidden" aria-label="Avisos" title="Avisos" data-i18n-title="Avisos">
       <svg viewBox="0 0 16 16"><path d="M8 2a3.5 3.5 0 0 0-3.5 3.5c0 3-1.2 4-1.7 4.6-.2.2 0 .6.3.6h9.8c.3 0 .5-.4.3-.6-.5-.6-1.7-1.6-1.7-4.6A3.5 3.5 0 0 0 8 2z"/><path d="M6.5 12.5a1.5 1.5 0 0 0 3 0"/></svg>
       <span class="bell-badge hidden" id="bellBadge"></span>
@@ -258,7 +259,7 @@
 
     <!-- TIENDA -->
     <section class="view hidden" data-view="shop">
-      <div class="view-head"><h2 data-i18n="Tienda">Tienda</h2><span class="sh-r"><button class="btn ghost sm hidden" id="btnPowers"><i class="ceo"></i><span data-i18n="Poderes de fundador">Poderes de fundador</span></button><button class="btn ghost sm" id="btnRedeem" data-i18n="Canjear código">Canjear código</button><span data-coins></span></span></div>
+      <div class="view-head"><h2 data-i18n="Tienda">Tienda</h2><span class="sh-r"><button class="btn ghost sm hidden" id="btnPowers"><i class="ceo"></i><span data-i18n="Poderes de fundador">Poderes de fundador</span></button><button class="btn ghost sm" id="btnGift" data-i18n="Regalar a un amigo">Regalar a un amigo</button><button class="btn ghost sm" id="btnRedeem" data-i18n="Canjear código">Canjear código</button><span data-coins></span></span></div>
       <div class="tabs wide">
         <button class="tab" data-sec="home" data-i18n="Destacado">Destacado</button><button class="tab tab-pass" data-sec="pass"><svg class="ico" viewBox="0 0 24 24"><path d="M12 4l2.400 5.100 5.600.7-4.100 3.800 1.100 5.500-5-2.800-5 2.800 1.100-5.500L4 9.800l5.600-.7z"/></svg><span data-i18n="Pase de batalla">Pase de batalla</span><i class="tab-n hidden" id="passTabN"></i></button>
         <button class="tab" data-sec="sets" data-i18n="Colecciones">Colecciones</button><button class="tab" data-sec="banner" data-i18n="Fondos">Fondos</button><button class="tab" data-sec="avatar_frame" data-i18n="Decoraciones">Decoraciones</button><button class="tab" data-sec="effect" data-i18n="Efectos">Efectos</button><button class="tab" data-sec="plate" data-i18n="Placas">Placas</button><button class="tab" data-sec="name_color" data-i18n="Colores">Colores</button><button class="tab" data-sec="title" data-i18n="Títulos">Títulos</button>
@@ -649,6 +650,7 @@
 <script src="ideas.js"></script>
 <script src="pruebas.js"></script>
 <script src="retos.js"></script>
+<script src="regalos.js"></script>
 <script src="games.js"></script>
 </body>
 </html>

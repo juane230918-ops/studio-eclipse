@@ -205,7 +205,7 @@ document.addEventListener('mousemove', (e) => {
 // ======================= SONIDO =======================
 let audio = null; // se crea con el primer clic: antes, el navegador no deja sonar nada
 document.addEventListener('pointerdown', () => { try { audio = new AudioContext(); } catch { /* sin salida de audio */ } }, { once: true });
-const TUNES = { msg: [[660, 0], [880, 0.08]], friend: [[523, 0], [784, 0.1]], ach: [[523, 0], [659, 0.1], [784, 0.2], [1047, 0.32]], done: [[587, 0], [880, 0.14]] };
+const TUNES = { msg: [[660, 0], [880, 0.08]], friend: [[523, 0], [784, 0.1]], ach: [[523, 0], [659, 0.1], [784, 0.2], [1047, 0.32]], done: [[587, 0], [880, 0.14]], gift: [[784, 0], [988, 0.09], [1175, 0.18], [988, 0.3]], coins: [[1568, 0], [2093, 0.06], [1760, 0.15], [2349, 0.22]] };
 function play(name) {
   if (!audio || !soundOn() || running.length) return; // nunca suena encima de un juego
   try {

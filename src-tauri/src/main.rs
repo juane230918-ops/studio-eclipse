@@ -725,9 +725,13 @@ async fn unread_dms(app: AppHandle, state: State<'_, AppState>) -> Res<serde_jso
 
 // Monedas de prueba (solo owner): se añaden a ti mismo o a un usuario por nombre.
 #[tauri::command]
-async fn admin_grant_coins(app: AppHandle, state: State<'_, AppState>, username: String, amount: i64) -> Res<serde_json::Value> {
+async fn admin_grant_coins(app: AppHandle, state: State<'_, AppState>, username: String, amount: i64, note: Option<String>) -> Res<serde_json::Value> {
     let access = user_access(&app, &state).await?;
-    supabase_rpc_user(&access, "grant_coins", serde_json::json!({ "p_username": username.trim(), "p_amount": amount })).await
+    let mut args = serde_json::json!({ "p_username": username.trim(), "p_amount": amount });
+    if let Some(n) = note.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
+        args["p_note"] = n.into();
+    }
+    supabase_rpc_user(&access, "grant_coins", args).await
 }
 
 // ---------- Bandeja del sistema ----------
@@ -935,7 +939,7 @@ async fn supabase_rpc(name: &str, body: serde_json::Value) -> Res<serde_json::Va
 
 /// Funciones sociales que la interfaz puede llamar con el login del jugador.
 /// Lista cerrada: el permiso real lo decide cada función en la base de datos.
-const SOCIAL_RPC: [&str; 117] = [
+const SOCIAL_RPC: [&str; 121] = [
     "friends_list", "search_players", "player_profile", "save_profile", "mod_clear_profile", "sync_game_time", "online_players", "community_feed",
     "groups_list", "group_create", "group_add", "group_rename", "group_leave", "group_send", "group_feed", "dm_feed", "send_invite", "inbox",
     "set_activity", "game_achs", "game_ach_save", "game_ach_delete", "game_ach_unlock", "ach_rarity", "shop_state", "buy_set",
@@ -953,6 +957,7 @@ const SOCIAL_RPC: [&str; 117] = [
     "roles_state", "role_save", "role_delete", "role_order", "role_set", "deleted_list", "message_wipe", "owner_grant",
     "game_title_save", "profile_edit",
     "ideas_list", "idea_add", "idea_vote", "idea_state", "idea_delete", "version_opinar", "reto_semana", "reto_cobrar",
+    "regalar", "regalo_abrir", "regalo_gracias", "gracias_vistas",
 ];
 #[tauri::command]
 async fn social(app: AppHandle, state: State<'_, AppState>, name: String, args: serde_json::Value) -> Res<serde_json::Value> {

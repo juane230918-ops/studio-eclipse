@@ -257,16 +257,18 @@ async function openCard(name, at) {
   el.innerHTML = `<div class="uc-bn${p.banner ? ' bn-' + token(p.banner) : ''}">${efxHtml(p.effect)}</div><span class="uc-av ${p.visible ? stateCls(p) : 'st-off'}">${avatarHtml(p, 'lg')}</span>
     <div class="uc-b">${colorSpan('uc-n', p.username, p.color)}${p.title ? `<span class="ttl">${esc(titleText(p.title))}</span>` : ''}${roleChips(p.username)}
       <p class="uc-s">${p.visible ? esc(stateText(p)) : tr('Perfil privado')}</p>${p.status_text ? `<p class="uc-q">${esc(p.status_text)}</p>` : ''}${p.visible ? `<p class="muted sm">${trf('Nivel {n}', { n: levelOf(p).n })} · ${fmtPlaytime(p.total_seconds)} · ${trf('{n} logros', { n: (p.achievements || []).length })}</p>` : ''}
-      <div class="uc-a">${b('prof', 'eye', 'Ver perfil', 'gold')}${p.relation === 'friend' ? b('chat', 'chat', 'Mensaje') + b('gift', 'gift', 'Regalar') : p.relation === 'none' && !p.blocked ? b('add', 'plus', 'Añadir amigo') : ''}${inChat ? b('at', 'reply', 'Mencionar') : ''}${canMod() && !isMe ? b('mod', 'lock', 'Moderar') : ''}</div></div>`;
+      <div class="uc-a">${b('prof', 'eye', 'Ver perfil', 'gold')}${p.relation === 'friend' ? b('chat', 'chat', 'Mensaje') + b('gift', 'gift', 'Regalar') : p.relation === 'none' && !p.blocked ? b('add', 'plus', 'Añadir amigo') : p.relation === 'in' ? b('yes', 'check', 'Aceptar solicitud') : p.relation === 'out' ? `<span class="tag2">${tr('Solicitud enviada')}</span>` : ''}${inChat ? b('at', 'reply', 'Mencionar') : ''}${canMod() && !isMe ? b('mod', 'lock', 'Moderar') : ''}</div></div>`;
   place();
   el.onclick = (e) => {
     const a = (e.target.closest('[data-u]') || {}).dataset; if (!a) return;
     el.classList.add('hidden');
     if (a.u === 'prof') openPlayer(p.username); if (a.u === 'chat') openDm(p.id, p.username); if (a.u === 'gift') giftTo(p.id, p.username);
-    if (a.u === 'add') addFriend(p.username); if (a.u === 'at') mention(p.username); if (a.u === 'mod') managePlayer(p.username);
+    if (a.u === 'add') addFriend(p.username); if (a.u === 'yes') respond(p.friendship_id, true); if (a.u === 'at') mention(p.username); if (a.u === 'mod') managePlayer(p.username);
   };
 }
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-card]'); if (b && !e.target.closest('#chatBox, #dmBox')) openCard(b.dataset.card, b); });
+// Clic derecho sobre cualquier jugador: la misma ficha.
+document.addEventListener('contextmenu', (e) => { const b = e.target.closest('[data-card]'); if (b) openCard(b.dataset.card, b); });
 
 // ======================= PESTAÑAS DE COMUNIDAD =======================
 async function loadPeople() {
@@ -364,12 +366,13 @@ function readInbox(r) {
   mentionTop = Math.max(mentionTop || 0, top);
   notif.mentions = list; notif.wall = Number(r.wall) || 0;
   const n = list.reduce((a, m) => a + Number(m.n), 0); $('comBadge').textContent = n || ''; $('comBadge').classList.toggle('hidden', !n);
-  if ((r.gifts || []).length) { social('gifts_seen').catch(() => {}); r.gifts.forEach((g) => { if (COSMETICS[g.code]) pendingSheets.push(() => showGift(g)); }); loadProgress(); }
+  if (r.regalos) readGifts(r);
+  else if ((r.gifts || []).length) { social('gifts_seen').catch(() => {}); r.gifts.forEach((g) => { if (COSMETICS[g.code]) pendingSheets.push(() => showGift(g)); }); loadProgress(); }
   (r.notices || []).filter((x) => x.id > lastNotice).forEach((x) => { lastNotice = x.id; pendingSheets.push(() => showNotice(x)); });
   readReleases(r.released);
   nextInQueue();
 }
-function nextInQueue() { if (pendingSheets.length && $('sheet').classList.contains('hidden') && !$('ask')._done) pendingSheets.shift()(); }
+function nextInQueue() { if (pendingSheets.length && $('sheet').classList.contains('hidden') && !$('ask')._done && !giftOpen) pendingSheets.shift()(); }
 setInterval(nextInQueue, 1500); // lo que llegue con otra ventana abierta espera su turno
 function showGift(g) {
   const c = COSMETICS[g.code], look = meLook(); look[LOOK[c.kind]] = c.value;
@@ -388,7 +391,7 @@ function goChannel(slug) { comTab = 'chat'; if (slug && slug !== channel) { chan
 
 // ======================= REGALAR =======================
 let giftFor = null;
-function giftTo(id, username) { giftFor = id; switchView('shop'); toast(tr('Abre un artículo de la tienda y pulsa Regalar.')); }
+function giftTo(id) { giftFor = id || null; giftMenu(); }
 function giftItem(c) {
   const list = accepted(), short = c.now - progress.coins;
   sheet({ title: trf('Regalar {a}', { a: tr(c.name) }), cls: 'narrow', body: `<h4>${tr('¿Para quién?')}</h4>${list.length ? `<div class="picks">${list.map((f) => `<label>${avatarHtml(f, 'sm')}<span>${esc(f.username)}</span><input type="radio" name="gf" value="${esc(f.other_id)}" ${f.other_id === giftFor ? 'checked' : ''}></label>`).join('')}</div>` : `<p class="muted">${tr('Añade primero a algún amigo.')}</p>`}<label class="field"><span>${tr('Una nota (opcional)')}</span><input id="gfNote" maxlength="120"></label>`,

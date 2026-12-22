@@ -491,10 +491,9 @@ async function loadOnlineList() {
   $('comCount').textContent = (items || []).length;
   setHtml(box, (items || []).map((p) => {
     const x = { ...p, username: p.name || tr('Jugador anónimo'), online: true };
-    return `<button class="on-card ${stateCls(x)}"${p.name ? ` data-prof="${esc(p.name)}"` : ' disabled'}>${plateHtml(p.plate)}${avatarHtml(p.name ? x : { username: '?' })}<span class="fr-t">${colorSpan('fr-name', x.username, p.color)}<span class="fr-sub">${esc(p.status_text && !p.playing ? p.status_text : stateText(x))}${p.hidden && p.name ? ' · ' + tr('oculto') : ''}</span></span></button>`;
+    return `<button class="on-card ${stateCls(x)}"${p.name ? ` data-card="${esc(p.name)}"` : ' disabled'}>${plateHtml(p.plate)}${avatarHtml(p.name ? x : { username: '?' })}<span class="fr-t">${colorSpan('fr-name', x.username, p.color)}<span class="fr-sub">${esc(p.status_text && !p.playing ? p.status_text : stateText(x))}${p.hidden && p.name ? ' · ' + tr('oculto') : ''}</span></span></button>`;
   }).join('') || `<span class="muted">${tr('No hay nadie conectado ahora mismo.')}</span>`);
 }
-$('onlineList').addEventListener('click', (e) => { const b = e.target.closest('[data-prof]'); if (b) openCard(b.dataset.prof, b); });
 
 // ======================= ARRANQUE Y CIERRE =======================
 function startSocial() {
@@ -505,7 +504,7 @@ function startSocial() {
 }
 function stopSocial() {
   clearInterval(friendsTimer); closeChat();
-  channels = []; feed = { rows: [], pins: [], typing: [] }; older = []; online = []; compose.chat = compose.dm = null; mentionTop = null; pendingSheets = []; lastNotice = 0; wall = null; wallDraft = ''; giftFor = null; myMode = 'on'; myText = ''; notif.mentions = []; notif.wall = 0; $('chatInput').value = '';
+  channels = []; feed = { rows: [], pins: [], typing: [] }; older = []; online = []; compose.chat = compose.dm = null; mentionTop = null; pendingSheets = []; resetGifts(); lastNotice = 0; wall = null; wallDraft = ''; giftFor = null; myMode = 'on'; myText = ''; notif.mentions = []; notif.wall = 0; $('chatInput').value = '';
   friends = []; groups = []; friendsReady = false; unread = {}; player = null; mine = null; found = [];
   $('pops').innerHTML = ''; setHtml($('frList'), '');
 }
