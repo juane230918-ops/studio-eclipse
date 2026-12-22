@@ -5,7 +5,7 @@ Object.assign(EN, {
   'Hacer una copia ahora': 'Make a copy now', 'Abrir las copias': 'Open the copies', 'Abrir mis partidas': 'Open my saves', 'Todavía no hay copias.': 'There are no copies yet.', 'Copia guardada': 'Copy saved', 'No hay nada nuevo que copiar.': 'There is nothing new to copy.',
   'Al terminar de jugar': 'After playing', 'Antes de cambiar de versión': 'Before changing version', 'Hecha por ti': 'Made by you', 'Cómo recuperar una copia': 'How to restore a copy',
   'Cierra ECLIPSE. Abre las copias, entra en la que quieras y copia su contenido en la carpeta de tus partidas.': 'Close ECLIPSE. Open the copies, go into the one you want and copy its contents into your saves folder.',
-  'ECLIPSE se ha actualizado': 'ECLIPSE has been updated', 'Ya tienes la versión {v}': 'You now have version {v}', 'Ahora no': 'Not now',
+  'ECLIPSE se ha actualizado': 'ECLIPSE has been updated', 'Ya tienes la versión {v}': 'You now have version {v}', 'Ahora no': 'Not now', 'Versión {v}. Pulsa para ver las novedades': 'Version {v}. Click to see what is new',
   'Tu aventura': 'Your adventure', 'Una imagen con tus horas, tu nivel y tus logros.': 'An image with your hours, level and achievements.', 'Ver mi resumen': 'See my summary', 'Compartir en el chat': 'Share in chat', 'Copiar imagen': 'Copy image', 'Imagen copiada': 'Image copied', 'No se ha podido copiar la imagen.': 'The image could not be copied.',
   'Títulos de los juegos': 'Game titles', 'Cada juego puede tener su color, su tamaño o su propio logo.': 'Each game can have its own colour, size or logo.', 'Inventario nuevo': 'New inventory', 'Mira cómo te queda todo y cámbialo con un clic.': 'See how everything looks on you and change it with one click.',
   'Grupos para jugar': 'Groups to play', 'Invita a un amigo a un grupo y después al grupo a jugar.': 'Invite a friend to a group, then invite the group to play.', 'Tus partidas, a salvo': 'Your saves, safe', 'El launcher guarda copias de tus partidas de ECLIPSE.': 'The launcher keeps copies of your ECLIPSE saves.', 'Tus horas, nivel y logros en una imagen para compartir.': 'Your hours, level and achievements in an image to share.', 'ECLIPSE al día': 'ECLIPSE up to date', 'Se actualiza solo y puedes volver a la versión anterior.': 'It updates itself and you can go back to the previous version.',
@@ -27,12 +27,14 @@ $('btnSavesNow').addEventListener('click', async () => {
 [['btnSavesOpen', false], ['btnSavesOrig', true]].forEach(([id, original]) => $(id).addEventListener('click', () => invoke('saves_open', { original }).catch((err) => toast(errMsg(err), 'err'))));
 
 // ======================= NOVEDADES AL ACTUALIZAR ECLIPSE =======================
-/** Se enseña una vez, cuando ECLIPSE pasa de una versión a otra más nueva. */
-function eclipseNews(before) {
-  const c = catOf('eclipse'), i = c.installed; if (!before || !i || i.build <= (before.build || 0)) return;
+/** ¿ECLIPSE ha pasado a una versión más nueva? */
+const eclipseNewer = (before) => { const i = catOf('eclipse').installed; return !!(before && i && i.build > (before.build || 0)); };
+/** Se abre solo si se pulsa el aviso de la esquina. */
+function eclipseNews() {
+  const c = catOf('eclipse'), i = c.installed; if (!i) return;
   const news = (c.build === i.build && c.news) || [];
-  pendingSheets.push(() => sheet({ title: tr('ECLIPSE se ha actualizado'), cls: 'narrow', body: `<p class="up-v">${esc(trf('Ya tienes la versión {v}', { v: 'v' + i.version }))}</p>${news.map((n) => (n.body ? `<div class="up-n">${esc(n.body)}</div>` : '')).join('')}`,
-    foot: `<button class="btn ghost" data-s="no">${tr('Ahora no')}</button><span class="grow"></span><button class="btn gold" data-s="play">${tr('JUGAR')}</button>` }, (a) => { closeSheet(); if (a === 'play') playGame('eclipse'); }));
+  sheet({ title: tr('ECLIPSE se ha actualizado'), cls: 'narrow', body: `<p class="up-v">${esc(trf('Ya tienes la versión {v}', { v: 'v' + i.version }))}</p>${news.map((n) => (n.body ? `<div class="up-n">${esc(n.body)}</div>` : '')).join('')}`,
+    foot: `<button class="btn ghost" data-s="no">${tr('Ahora no')}</button><span class="grow"></span><button class="btn gold" data-s="play">${tr('JUGAR')}</button>` }, (a) => { closeSheet(); if (a === 'play') playGame('eclipse'); });
 }
 
 // ======================= TU AVENTURA =======================

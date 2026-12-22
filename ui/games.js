@@ -345,7 +345,6 @@ async function runQueue() {
   try {
     await invoke('install_game', { game: slug, force }); done = true;
     line(slug, 'ok', trf('{g} está instalado y listo para jugar.', { g: title }));
-    popup({ icon: `<span class="pop-cover">${artOf(gameOf(slug), 'cover')}</span>`, title, text: tr('Instalado y listo para jugar'), sound: 'done', go: () => openGame(slug) });
     if (slug === 'eclipse') award('ach_install');
   } catch (err) {
     if (err && err.code === 'PAUSED') { paused.add(slug); line(slug, '', tr('Descarga en pausa. Pulsa REANUDAR cuando quieras.')); }
@@ -354,7 +353,10 @@ async function runQueue() {
   }
   installing = null; prog = null;
   await refreshCats();
-  if (done && slug === 'eclipse') eclipseNews(before);
+  if (done) {
+    const newer = slug === 'eclipse' && eclipseNewer(before);
+    popup({ icon: `<span class="pop-cover">${artOf(gameOf(slug), 'cover')}</span>`, title: newer ? tr('ECLIPSE se ha actualizado') : title, text: newer ? trf('Versión {v}. Pulsa para ver las novedades', { v: catOf(slug).installed.version }) : tr('Instalado y listo para jugar'), sound: 'done', go: () => (newer ? eclipseNews() : openGame(slug)) });
+  }
   loadStorage();
   runQueue();
 }
