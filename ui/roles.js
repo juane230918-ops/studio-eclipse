@@ -21,7 +21,8 @@ async function loadRoles() {
 }
 /** Avisa al jugador cuando recibe un rol nuevo. */
 function tellNewRoles() {
-  const k = 'rolesTold:' + me, had = localStorage.getItem(k), mineNow = rolesOf(me); localStorage.setItem(k, JSON.stringify(mineNow.map((r) => r.id)));
+  const k = 'rolesTold:' + me, had = localStorage.getItem(k), mineNow = rolesOf(me); if (had !== null && had !== JSON.stringify(mineNow.map((r) => r.id))) powersChanged();
+  localStorage.setItem(k, JSON.stringify(mineNow.map((r) => r.id)));
   if (had === null) return;
   let old = []; try { old = JSON.parse(had); } catch { /* dato dañado */ }
   mineNow.filter((r) => !old.includes(r.id)).forEach((r) => popup({ icon: `<span class="rl-pop" style="--c:${hexOk(r.color)}">${ico(ICONS[r.icon] ? r.icon : 'star')}</span>`, title: trf('Ahora tienes el rol {r}', { r: tr(r.name) }), text: tr('Se ve en el chat y en tu perfil.'), sound: 'ach', cls: 'ach-pop', go: () => openPlayer(me) }));

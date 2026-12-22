@@ -60,10 +60,10 @@ async function repairEclipse() {
   if (v.err && v.err.code !== 'NOT_INSTALLED') return line(ECL, 'err', errMsg(v.err));
   toast(tr('ECLIPSE está dañado. Se está descargando de nuevo…')); enqueue(ECL, true);
 }
-// Canal de la versión instalada (o de la que se instalaría). Si hay otra más nueva, el de la instalada no se sabe.
+// Canal de la versión instalada (o de la que se instalaría).
 function eclChannel(c) {
-  if (c.installed && c.installed.build !== c.build) return '';
-  return c.channel === 'pruebas' ? tr('Pruebas') + ' · ' + tr('solo probadores') : c.channel === 'estable' ? tr('Estable') + ' · ' + tr('todos') : '';
+  const ch = c.installed && c.installed.build !== c.build ? chans()[c.installed.build] : c.channel;
+  return ch === 'pruebas' ? tr('Pruebas') + ' · ' + tr('solo probadores') : ch === 'estable' ? tr('Estable') + ' · ' + tr('todos') : '';
 }
 async function backEclipse(failed) {
   const v = catOf(ECL).previous; if (!v) return;
@@ -92,7 +92,7 @@ setInterval(watchBuilds, 3 * 60000);
 async function loadEclVersions() {
   let l; try { l = await invoke('eclipse_versions') || []; } catch (err) { return fail($('eclVers'), err); }
   $('eclVers')._list = l; const seen = seenBuild(); buildsSeen(l);
-  setHtml($('eclVers'), l.map((v) => `<div class="row"><span class="row-t"><b>v${esc(v.version)} · build ${v.build}${v.build > seen ? ` <i class="tag2">${tr('Nueva')}</i>` : ''}</b><small>${fmtBytes(v.tamano)} · ${esc(fmtDate(v.creada))}</small><small class="${v.fallos ? 'bad' : ''}">${useText(v)}</small></span><i class="tag2">${tr(!v.activa ? 'Retirada' : v.canal === 'estable' ? 'Estable' : 'Pruebas')}</i><button class="btn ghost sm" data-canal="${v.build}">${tr(v.canal === 'estable' ? 'Pasar a pruebas' : 'Pasar a estable')}</button><button class="btn ghost sm" data-activa="${v.build}">${tr(v.activa ? 'Retirar' : 'Activar')}</button></div>`).join('') || `<p class="muted">${tr('Todavía no hay versiones.')}</p>`);
+  setHtml($('eclVers'), l.map((v) => `<div class="row"><span class="row-t"><b>v${esc(v.version)} · build ${v.build}${v.build > seen ? ` <i class="tag2">${tr('Nueva')}</i>` : ''}</b><small>${fmtBytes(v.tamano)} · ${esc(fmtDate(v.creada))}</small><small class="${v.fallos ? 'bad' : ''}">${useText(v)}</small>${opinText(v)}</span><i class="tag2">${tr(!v.activa ? 'Retirada' : v.canal === 'estable' ? 'Estable' : 'Pruebas')}</i><button class="btn ghost sm" data-canal="${v.build}">${tr(v.canal === 'estable' ? 'Pasar a pruebas' : 'Pasar a estable')}</button><button class="btn ghost sm" data-activa="${v.build}">${tr(v.activa ? 'Retirar' : 'Activar')}</button></div>`).join('') || `<p class="muted">${tr('Todavía no hay versiones.')}</p>`);
 }
 $('eclVers').addEventListener('click', async (e) => {
   const b = e.target.closest('button'); if (!b) return;

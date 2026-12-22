@@ -41,7 +41,7 @@ function tellTester() {
   const k = 'testerTold:' + me; if (isOwner() || !perms.can_test) return localStorage.removeItem(k);
   if (localStorage.getItem(k)) return; localStorage.setItem(k, '1');
   if (eclSet && eclSet.canal === 'pruebas') return;
-  popup({ icon: ico('pad'), title: tr('Ya eres probador de ECLIPSE'), text: tr('Pulsa para activar las versiones de prueba'), ms: 12000, go: () => switchView('settings', 'games') });
+  popup({ icon: ico('pad'), title: tr('Ya eres probador de ECLIPSE'), text: tr('Pulsa para activar las versiones de prueba'), ms: 15000, go: joinTests });
 }
 const useText = (v) => (v.partidas ? trf('{n} jugadores · {p} partidas · {f} con error', { n: v.jugadores, p: v.partidas, f: v.fallos }) : tr('Aún no la ha jugado nadie'));
 

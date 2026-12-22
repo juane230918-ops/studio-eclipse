@@ -1166,3 +1166,16 @@ select.lib-sort { width: auto; min-width: 132px; height: 34px; padding: 0 32px 0
 .id-v { display: grid; justify-items: center; gap: 3px; flex: none; width: 54px; padding: 9px 0; border: 1px solid var(--line); border-radius: 8px; background: none; color: #cfc5b1; font: 14px var(--sans); cursor: pointer; } .id-v .ico { width: 19px; height: 19px; } .id-v:not(:disabled):hover { border-color: var(--gold-dk); } .id-v.on { border-color: var(--gold); background: rgba(var(--g2),.16); color: var(--gold-lt); } .id-v:disabled { opacity: .55; cursor: default; }
 .id-t { flex: 1; min-width: 0; overflow-wrap: anywhere; } .id-t b { font-size: 15px; } .id-t p { margin: 5px 0 0; color: #cfc5b1; font-size: 13.5px; white-space: pre-wrap; } .id-t small { display: block; margin-top: 7px; color: var(--muted); } .id-r { display: flex; align-items: center; gap: 8px; } .id-r .in { width: auto; } .st-hecha { background: rgba(80,170,110,.2); color: #a5dfb8; }
 #ideasFilter, #ideasList { margin-left: 34px; margin-right: 34px; }
+
+/* ===== v2.4.1: versión en pruebas y eclipse total ===== */
+.vtag { display: inline-flex; align-items: center; gap: 9px; padding: 7px 12px; border: 1px solid; border-radius: 8px; font: 600 12.5px/1.25 var(--sans); background: rgba(14,12,9,.72); } .vtag .ico { width: 16px; height: 16px; flex: none; } .vtag small { display: block; font-weight: 500; font-size: 11.5px; opacity: .8; }
+.vtag.test { color: #ffc98a; border-color: rgba(255,170,80,.5); } .vtag.est { color: var(--ok); border-color: rgba(183,216,160,.35); } #gpTest:empty { display: none; }
+.gc .chip.test { color: #ffc98a; }
+.gp-ask { display: flex; align-items: center; gap: 10px; margin: 16px 34px 0; padding: 12px 16px; border: 1px solid rgba(255,170,80,.3); border-radius: 9px; background: rgba(21,19,15,.8); } .gp-ask .row-t { flex: 1; } .gp-ask .btn.on { border-color: var(--gold); color: var(--gold-lt); }
+.total { position: fixed; inset: 0; z-index: 9999; pointer-events: none; display: grid; place-items: center; overflow: hidden; background: #040305; animation: ttBg 8s ease both; } .total > * { grid-area: 1 / 1; }
+.tt-sun, .tt-moon { width: 210px; height: 210px; border-radius: 50%; } .tt-sun { background: #ffe9b8; animation: ttSun 8s ease both; }
+.tt-moon { background: #040305; animation: ttMoon 8s cubic-bezier(.3,.1,.3,1) both; } .total b { margin-top: 380px; font: 500 26px var(--serif, serif); letter-spacing: .4em; text-indent: .4em; color: var(--gold-lt); animation: ttTxt 8s ease both; }
+@keyframes ttBg { 0%, 100% { opacity: 0; } 12%, 86% { opacity: 1; } }
+@keyframes ttMoon { 0%, 8% { transform: translate(270px, -90px); } 46%, 72% { transform: none; } 100% { transform: translate(-270px, 90px); } }
+@keyframes ttSun { 0%, 40% { box-shadow: 0 0 60px 12px rgba(255,214,130,.55); } 48% { box-shadow: 0 0 90px 34px rgba(255,238,200,.95); } 56%, 72% { box-shadow: 0 0 130px 26px rgba(255,214,140,.6), 0 0 12px 3px #fff3d6; } 100% { box-shadow: 0 0 60px 12px rgba(255,214,130,.55); } }
+@keyframes ttTxt { 0%, 48% { opacity: 0; } 58%, 76% { opacity: 1; } 88%, 100% { opacity: 0; } }

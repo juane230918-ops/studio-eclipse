@@ -196,7 +196,7 @@ function renderLibrary() {
     const p = plays[f.slug];
     setHtml($('feat').querySelector('.feat-in'), `<span class="tag">${p && p.last_played && catOf(f.slug).installed ? tr('Seguir jugando') : tr('Destacado')}</span>
       ${titleHtml(f)}<p class="hero-desc">${esc(tr(f.tagline))}</p>
-      <div class="action-row">${actionBtn(f.slug, 'gold big')}<button class="btn ghost feat-more" data-open="${esc(f.slug)}">${tr('VER FICHA')}</button></div>`);
+      <div class="action-row">${actionBtn(f.slug, 'gold big')}<button class="btn ghost feat-more" data-open="${esc(f.slug)}">${tr('VER FICHA')}</button>${testTag(f.slug)}</div>`);
   }
   fitTitles();
   const q = $('libSearch').value.trim().toLowerCase();
@@ -205,7 +205,7 @@ function renderLibrary() {
   if (by) list.sort(by);
   list.sort((a, b) => favs.includes(b.slug) - favs.includes(a.slug)); // los favoritos, siempre delante
   const cards = list.map((g) => {
-    const s = stateOf(g.slug), chip = g.status === 'hidden' ? ['Oculto', ''] : CHIP[s];
+    const s = stateOf(g.slug), t = testInfo(g.slug), chip = g.status === 'hidden' ? ['Oculto', ''] : s === 'play' && t && t.mine ? ['En pruebas', 'test'] : CHIP[s];
     const pct = s === 'installing' ? `<div class="pbar gc-bar"><div class="pfill" data-fill></div></div>` : '';
     return `<article class="gc" tabindex="0" role="button" data-open="${esc(g.slug)}" aria-label="${esc(g.title)}">
       <div class="gc-art">${artOf(g, 'cover')}${chip ? `<span class="chip ${chip[1]}">${tr(chip[0])}</span>` : ''}
@@ -269,7 +269,7 @@ function renderGame() {
   $('gpMore').classList.toggle('hidden', !inst && !isOwner());
 
   $('updateNote').classList.toggle('hidden', s !== 'update');
-  $('updateNoteText').textContent = trf('Nueva versión de {g} disponible (v{v}).', { g: g.title, v: c.version });
+  $('updateNoteText').textContent = trf('Nueva versión de {g} disponible (v{v}).', { g: g.title, v: c.version + (testInfo(cur) ? ' · build ' + c.build : '') });
   const l = lines[cur] || (c.error && s !== 'soon' ? (c.error.code === 'NO_BUILD' ? { kind: '', text: tr('Todavía no hay ninguna versión publicada.') }
     : { kind: inst ? '' : 'err', text: inst && c.error.code !== 'SERVER_DOWN' && c.error.code !== 'NEED_LOGIN' ? tr('Sin conexión. Puedes jugar a la versión instalada.') : errMsg(c.error) }) : { kind: '', text: '' });
   setStatus($('libStatus'), l.kind, l.text);
@@ -294,6 +294,7 @@ function renderGame() {
   $('changelog').classList.toggle('hidden', !news.length);
   $('changelogHead').textContent = trf('Novedades · v{v}', { v: c.version });
   setHtml($('changelogBody'), news.slice(0, 4).map((n) => `<div class="cl-item"><div class="cl-title">${esc(n.title)}</div>${n.body ? `<div class="cl-body">${esc(n.body)}</div>` : ''}</div>`).join(''));
+  paintTest();
   paintProgress();
 }
 $('btnAction').addEventListener('click', () => act(cur));

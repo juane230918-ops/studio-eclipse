@@ -155,6 +155,7 @@
               <div class="progress-meta"><span id="progSize">—</span><span id="progSpeed"></span></div>
             </div>
             <div class="action-row">
+              <span id="gpTest"></span>
               <button class="btn ghost hidden" id="btnTrailer" data-i18n="▶ TRÁILER">▶ TRÁILER</button>
               <button class="btn gold big" id="btnAction" disabled>…</button>
               <div class="gp-more" id="gpMore">
@@ -179,6 +180,7 @@
         <button class="un-btn" id="btnUpdateNow" data-i18n="Actualizar ahora">Actualizar ahora</button>
       </div>
       <div class="status inline" id="libStatus"><span class="dot"></span><span class="text"></span></div>
+      <div class="gp-ask hidden" id="gpAsk"></div>
       <div class="gp-stats" id="gpStats"></div>
       <div class="gp-block hidden" id="gpShotsBox"><h3 data-i18n="Capturas">Capturas</h3><div class="shots" id="gpShots"></div></div>
       <div class="gp-block hidden" id="gpAboutBox"><h3 data-i18n="Acerca del juego">Acerca del juego</h3><p id="gpAbout"></p></div>
@@ -338,6 +340,7 @@
           <div data-secpane="overview" id="ovBox"></div>
           <div data-secpane="publish">
         <div class="card"><h3 data-i18n="Versiones de ECLIPSE">Versiones de ECLIPSE</h3><p class="muted" data-i18n="Se publican desde GitHub Actions. Aquí decides quién las recibe.">Se publican desde GitHub Actions. Aquí decides quién las recibe.</p><div id="eclVers"></div></div>
+        <div class="card owner" id="testersBox"></div>
         <div class="card" id="cardPublish">
           <h3 data-i18n="Publicar una versión">Publicar una versión</h3>
           <p class="muted" data-i18n-html="Elige el juego y su <b>.exe</b> (o la carpeta exportada de Godot). STUDIO ECLIPSE lo comprime, lo <b>cifra</b> y genera el paquete y el catálogo listos para subir a GitHub.">Elige el juego y su <b>.exe</b> (o la carpeta exportada de Godot). STUDIO ECLIPSE lo comprime, lo <b>cifra</b> y genera el paquete y el catálogo listos para subir a GitHub.</p>
@@ -651,6 +654,7 @@
 <script src="extras.js"></script>
 <script src="more.js"></script>
 <script src="ideas.js"></script>
+<script src="pruebas.js"></script>
 <script src="games.js"></script>
 </body>
 </html>
