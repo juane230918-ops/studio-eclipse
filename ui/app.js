@@ -431,7 +431,7 @@ function enterShell() {
   loadAvatar();
   startPresence();
   startSocial();
-  refreshAdminStatus().then(() => { tellTester(); if (isOwner()) refreshGames('admin'); }).then(loadAnnouncements).then(loadNotifications);
+  refreshAdminStatus().then(() => { tellTester(); watchBuilds(); if (isOwner()) refreshGames('admin'); }).then(loadAnnouncements).then(loadNotifications);
   $('bellBtn').classList.remove('hidden'); $('qkBtn').classList.remove('hidden');
   loadProgress(); loadPass(); loadStats(); flushAchs(); startHub(); startRoles();
   syncTray();

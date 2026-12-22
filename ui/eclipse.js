@@ -1,6 +1,7 @@
 'use strict';
 // STUDIO ECLIPSE — ECLIPSE: actualización automática, verificar y reparar, vuelta atrás y versiones (owner).
 Object.assign(EN, {
+  'Nueva build de ECLIPSE: v{v} (build {b})': 'New ECLIPSE build: v{v} (build {b})', 'Ya la reciben todos. Pulsa para verla': 'Everyone gets it now. Click to see it', 'Está en pruebas. Pulsa para verla': 'It is in testing. Click to see it',
   'Verificar y reparar': 'Verify and repair', 'Volver a la versión anterior (v{v})': 'Go back to the previous version (v{v})',
   'Hay una versión nueva. Se instalará al cerrar ECLIPSE.': 'There is a new version. It will be installed when you close ECLIPSE.',
   'ECLIPSE está dañado. Se está descargando de nuevo…': 'ECLIPSE is damaged. Downloading it again…',
@@ -72,10 +73,26 @@ async function backEclipse(failed) {
 }
 
 // ---------- Versiones (owner) ----------
+// Aviso de build nueva: el loader del owner mira cada pocos minutos si se ha publicado otra.
+const buildKey = () => 'buildSeen:' + me, seenBuild = () => Number(localStorage.getItem(buildKey())) || 0;
+let buildTold = 0;
+function buildsSeen(l) { if (l.length) localStorage.setItem(buildKey(), Math.max(seenBuild(), l[0].build)); $('buildBadge').classList.add('hidden'); }
+async function watchBuilds() {
+  if (!me || !isOwner()) return $('buildBadge').classList.add('hidden');
+  let l; try { l = await invoke('eclipse_versions') || []; } catch { return; }
+  const v = l[0]; if (!v || !me) return;
+  if (localStorage.getItem(buildKey()) === null) return buildsSeen(l); // la primera vez no hay nada que comparar
+  const fresh = v.build > seenBuild(); $('buildBadge').classList.toggle('hidden', !fresh);
+  if (!fresh || buildTold === v.build) return;
+  buildTold = v.build;
+  popup({ icon: ico('download'), title: trf('Nueva build de ECLIPSE: v{v} (build {b})', { v: v.version, b: v.build }), text: tr(v.canal === 'estable' ? 'Ya la reciben todos. Pulsa para verla' : 'Está en pruebas. Pulsa para verla'), ms: 20000, sound: 'done', go: () => switchView('admin', 'publish') });
+  checkEclVersion();
+}
+setInterval(watchBuilds, 3 * 60000);
 async function loadEclVersions() {
   let l; try { l = await invoke('eclipse_versions') || []; } catch (err) { return fail($('eclVers'), err); }
-  $('eclVers')._list = l;
-  setHtml($('eclVers'), l.map((v) => `<div class="row"><span class="row-t"><b>v${esc(v.version)} · build ${v.build}</b><small>${fmtBytes(v.tamano)} · ${esc(fmtDate(v.creada))}</small><small class="${v.fallos ? 'bad' : ''}">${useText(v)}</small></span><i class="tag2">${tr(!v.activa ? 'Retirada' : v.canal === 'estable' ? 'Estable' : 'Pruebas')}</i><button class="btn ghost sm" data-canal="${v.build}">${tr(v.canal === 'estable' ? 'Pasar a pruebas' : 'Pasar a estable')}</button><button class="btn ghost sm" data-activa="${v.build}">${tr(v.activa ? 'Retirar' : 'Activar')}</button></div>`).join('') || `<p class="muted">${tr('Todavía no hay versiones.')}</p>`);
+  $('eclVers')._list = l; const seen = seenBuild(); buildsSeen(l);
+  setHtml($('eclVers'), l.map((v) => `<div class="row"><span class="row-t"><b>v${esc(v.version)} · build ${v.build}${v.build > seen ? ` <i class="tag2">${tr('Nueva')}</i>` : ''}</b><small>${fmtBytes(v.tamano)} · ${esc(fmtDate(v.creada))}</small><small class="${v.fallos ? 'bad' : ''}">${useText(v)}</small></span><i class="tag2">${tr(!v.activa ? 'Retirada' : v.canal === 'estable' ? 'Estable' : 'Pruebas')}</i><button class="btn ghost sm" data-canal="${v.build}">${tr(v.canal === 'estable' ? 'Pasar a pruebas' : 'Pasar a estable')}</button><button class="btn ghost sm" data-activa="${v.build}">${tr(v.activa ? 'Retirar' : 'Activar')}</button></div>`).join('') || `<p class="muted">${tr('Todavía no hay versiones.')}</p>`);
 }
 $('eclVers').addEventListener('click', async (e) => {
   const b = e.target.closest('button'); if (!b) return;

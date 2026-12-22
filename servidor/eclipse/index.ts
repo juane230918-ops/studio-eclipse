@@ -3,7 +3,8 @@
 //   POST /eclipse/feedback   formulario          → mensaje a Discord (exige sesión)
 //   POST /eclipse/registrar  ficha firmada       → alta de una versión (exige la firma del estudio)
 // El juego nunca pasa por aquí: solo se devuelve el enlace.
-// Secretos: GITHUB_DESCARGAS_TOKEN (solo lectura), DISCORD_FEEDBACK_WEBHOOK.
+// Secretos: GITHUB_DESCARGAS_TOKEN (solo lectura), DISCORD_FEEDBACK_WEBHOOK y, si se quiere otro canal
+// para los avisos de build nueva, DISCORD_BUILDS_WEBHOOK.
 
 const env = (k: string) => (Deno.env.get(k) ?? "").trim();
 const SB = env("SUPABASE_URL").replace(/\/$/, "");
@@ -118,7 +119,21 @@ async function registrar(req: Request) {
   if (!/^build-\d+\/[\w.-]+\.exe$/.test(v.archivo) || v.archivo.split("/")[0] !== `build-${v.build}`) throw new Fallo(400, "El campo archivo no es válido.");
   const a = await buscarArchivo(v.archivo);
   if (a.size !== v.tamano || (a.digest && a.digest !== `sha256:${v.sha256}`)) throw new Fallo(400, "El .exe subido a GitHub no coincide con la ficha.");
-  return json({ ok: true, build: await rpc("version_registrar", { p: v }, servicio()) });
+  const build = await rpc("version_registrar", { p: v }, servicio());
+  await avisarBuild(v);
+  return json({ ok: true, build });
+}
+/** Avisa en Discord. Si falla, la versión ya está registrada: no se deshace nada. */
+async function avisarBuild(v: { version: string; build: number; canal: string; activa: boolean; tamano: number; notas?: string }) {
+  const webhook = env("DISCORD_BUILDS_WEBHOOK") || env("DISCORD_FEEDBACK_WEBHOOK");
+  if (!webhook) return;
+  const quien = !v.activa ? "sin activar" : v.canal === "estable" ? "estable, para todos" : "pruebas, solo tú y los probadores";
+  const content = `🚀 **Nueva build de ECLIPSE: v${v.version} (build ${v.build})**\n**Canal:** ${quien} · **Tamaño:** ${Math.round(v.tamano / 1024 ** 2)} MB\n\n${String(v.notas ?? "").slice(0, 1500)}`;
+  try {
+    const r = await fetch(webhook, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ content, allowed_mentions: { parse: [] } }), signal: AbortSignal.timeout(8000) });
+    await r.body?.cancel();
+    if (!r.ok) console.error("Discord, build", r.status);
+  } catch (e) { console.error("Discord, build", e instanceof Error ? e.name : "error"); }
 }
 
 const rutas: Record<string, (r: Request) => Promise<Response>> = { descarga, feedback, registrar };
