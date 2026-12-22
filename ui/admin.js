@@ -86,11 +86,11 @@ $('gaList').addEventListener('click', (e) => { const b = e.target.closest('[data
 $('btnGaAdd').addEventListener('click', () => editAch(null));
 function editAch(a) {
   const f = (id, label, v, x = '') => `<label class="field"><span>${tr(label)}</span><input id="${id}" value="${esc(v)}" ${x}></label>`;
-  sheet({ title: tr(a ? 'Editar logro' : 'Nuevo logro'), cls: 'narrow', body: f('eaT', 'Nombre', a ? a.title : '', 'maxlength="60"') + f('eaD', 'Descripción', a ? a.descr : '', 'maxlength="160"') + f('eaC', 'Código (el que usa el juego)', a ? a.code : '', `maxlength="40" spellcheck="false" ${a ? 'disabled' : ''}`) + f('eaM', 'Monedas (0 a 500)', a ? a.coins : 50, 'type="number" min="0" max="500"') + `<label class="check"><input type="checkbox" id="eaS" ${a && a.secret ? 'checked' : ''}> ${tr('Secreto: no se ve hasta conseguirlo')}</label>`,
+  sheet({ title: tr(a ? 'Editar logro' : 'Nuevo logro'), cls: 'narrow', body: f('eaT', 'Nombre', a ? a.title : '', 'maxlength="60"') + f('eaD', 'Descripción', a ? a.descr : '', 'maxlength="160"') + f('eaC', 'Código (el que usa el juego)', a ? a.code : '', `maxlength="40" spellcheck="false" ${a ? 'disabled' : ''}`) + f('eaM', 'Monedas (0 a 500)', a ? a.coins : 50, 'type="number" min="0" max="500"') + f('eaX', 'XP para el pase (0 a 500)', a ? a.xp || 0 : 0, 'type="number" min="0" max="500"') + `<label class="check"><input type="checkbox" id="eaS" ${a && a.secret ? 'checked' : ''}> ${tr('Secreto: no se ve hasta conseguirlo')}</label>`,
     foot: `${a ? `<button class="link danger" data-s="del">${tr('Borrar')}</button>` : ''}<span class="grow"></span><button class="btn gold" data-s="save">${tr('Guardar')}</button>` }, async (act, b) => {
     try {
       if (act === 'del') { if (!await ask(trf('¿Borrar el logro {a}? Se quitará a quienes lo tengan.', { a: a.title }), { danger: true, ok: tr('Borrar') })) return; await social('game_ach_delete', { p_game: gaGame, p_code: a.code }); }
-      else { b.disabled = true; await social('game_ach_save', { p: { game: gaGame, code: $('eaC').value.trim(), title: $('eaT').value.trim(), descr: $('eaD').value.trim(), coins: Math.round(Number($('eaM').value)) || 0, secret: $('eaS').checked, sort: a ? a.sort : gameAchs.length } }); }
+      else { b.disabled = true; await social('game_ach_save', { p: { game: gaGame, code: $('eaC').value.trim(), title: $('eaT').value.trim(), descr: $('eaD').value.trim(), coins: Math.round(Number($('eaM').value)) || 0, xp: Math.round(Number($('eaX').value)) || 0, secret: $('eaS').checked, sort: a ? a.sort : gameAchs.length } }); }
       closeSheet(); loadGameAchs();
     } catch (err) { b.disabled = false; toast(errMsg(err), 'err'); }
   });

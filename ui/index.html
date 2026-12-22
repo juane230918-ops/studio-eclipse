@@ -113,9 +113,9 @@
         <svg viewBox="0 0 16 16"><circle cx="6" cy="6" r="2.1"/><path d="M1.5 13.5c0-2.3 2-3.8 4.5-3.8s4.5 1.5 4.5 3.8"/><path d="M11 4.3a2.1 2.1 0 0 1 0 4M12 10c1.8.2 3 1.6 3 3.5"/></svg>
         <span><b data-i18n="Amigos">Amigos</b><small id="frCount"></small></span><span class="fr-n hidden" id="frAlert"></span>
       </button>
-      <button class="profile" id="profileBtn">
+      <button class="profile" id="profileBtn" aria-haspopup="true" aria-expanded="false">
         <div class="avatar" id="avatar">E</div>
-        <div class="profile-info"><div class="pname" id="pName">—</div><div class="pstatus" id="pStatus" data-i18n="Mi perfil">Mi perfil</div></div>
+        <div class="profile-info"><div class="pname" id="pName">—</div><div class="pstatus" id="pStatus"></div></div>
       </button>
     </div>
   </aside>
@@ -430,15 +430,18 @@
       <div class="split">
         <nav class="sec-nav"><span class="sn-g" data-i18n="Tu perfil">Tu perfil</span><button data-sec="profile"><span data-i18n="Perfil">Perfil</span></button><button data-sec="inventory"><span data-i18n="Inventario">Inventario</span></button><button data-sec="stats"><span data-i18n="Estadísticas">Estadísticas</span></button><span class="sn-g" data-i18n="Tu cuenta">Tu cuenta</span><button data-sec="account"><span data-i18n="Cuenta">Cuenta</span></button></nav>
         <div class="sec-body">
-          <div data-secpane="profile"><div id="meCard"></div>
-            <div class="card"><h3 data-i18n="Foto de perfil">Foto de perfil</h3><p class="muted" data-i18n="Al cambiar la foto, la verán los demás jugadores.">Al cambiar la foto, la verán los demás jugadores.</p><div class="action-row"><button class="btn ghost sm" id="btnAvatar" data-i18n="Cambiar foto">Cambiar foto</button><button class="btn ghost sm hidden" id="btnAvatarRemove" data-i18n="Quitar foto">Quitar foto</button></div></div>
-      <div class="card">
-        <h3 data-i18n="Lo que ven los demás">Lo que ven los demás</h3>
-        <label class="field"><span data-i18n="DESCRIPCIÓN">DESCRIPCIÓN</span><textarea id="mpBio" rows="3" maxlength="300" placeholder="Cuenta algo sobre ti…" data-i18n-ph="Cuenta algo sobre ti…"></textarea></label>
-        <label class="field"><span data-i18n="JUEGO FAVORITO (fondo de tu perfil)">JUEGO FAVORITO (fondo de tu perfil)</span><select id="mpGame" class="in"></select></label>
-        <button class="btn gold sm" id="btnMpSave" data-i18n="Guardar perfil">Guardar perfil</button>
-        <div class="status" id="mpStatus"><span class="dot"></span><span class="text"></span></div>
-      </div>
+          <div data-secpane="profile"><div class="ed">
+            <aside class="ed-pv"><div id="meCard"></div><div class="action-row"><button class="btn ghost sm" id="btnAvatar" data-i18n="Cambiar foto">Cambiar foto</button><button class="btn ghost sm hidden" id="btnAvatarRemove" data-i18n="Quitar foto">Quitar foto</button></div></aside>
+            <div class="ed-f">
+              <h3 data-i18n="Tu estado">Tu estado</h3><div class="mm-st" id="epModes"></div>
+              <label class="field"><input id="mpText" maxlength="60" placeholder="¿En qué andas?" data-i18n-ph="¿En qué andas?" aria-label="¿En qué andas?" data-i18n-aria="¿En qué andas?"></label>
+              <h3 data-i18n="Sobre ti">Sobre ti</h3>
+              <label class="field"><span class="ep-c"><span data-i18n="DESCRIPCIÓN">DESCRIPCIÓN</span><small id="mpCount"></small></span><textarea id="mpBio" rows="3" maxlength="300" placeholder="Cuenta algo sobre ti…" data-i18n-ph="Cuenta algo sobre ti…"></textarea></label>
+              <label class="field"><span data-i18n="JUEGO FAVORITO (fondo de tu perfil)">JUEGO FAVORITO (fondo de tu perfil)</span><select id="mpGame" class="in"></select></label>
+              <h3 data-i18n="Tu aspecto">Tu aspecto</h3><p class="muted sm" data-i18n="Toca uno para cambiarlo.">Toca uno para cambiarlo.</p><div class="ep-ks" id="epLook"></div>
+              <div class="h-row"><h3 data-i18n="Vitrina">Vitrina</h3><button class="link" id="btnShow" data-i18n="Cambiar vitrina">Cambiar vitrina</button></div><div class="ep-as" id="epShow"></div>
+              <div class="ep-save hidden" id="epSave"><b data-i18n="Tienes cambios sin guardar">Tienes cambios sin guardar</b><span class="status" id="mpStatus"><span class="dot"></span><span class="text"></span></span><button class="btn ghost sm" id="btnMpUndo" data-i18n="Descartar">Descartar</button><button class="btn gold sm" id="btnMpSave" data-i18n="Guardar perfil">Guardar perfil</button></div>
+            </div></div>
           </div>
           <div data-secpane="inventory" id="invList"></div>
           <div data-secpane="stats">
@@ -591,6 +594,9 @@
   <!-- Captura a pantalla completa -->
   <div class="lightbox hidden" id="lightbox"></div>
 
+  <!-- Menú de tu perfil -->
+  <div class="memenu hidden" id="meMenu"></div>
+
   <!-- Panel de amigos -->
   <aside class="friends hidden" id="friendsPanel">
     <div class="fr-head"><b data-i18n="Amigos">Amigos</b><button class="un-close" id="frClose" aria-label="Cerrar" data-i18n-aria="Cerrar">×</button></div>
@@ -653,6 +659,7 @@
 <script src="roles.js"></script>
 <script src="eclipse.js"></script>
 <script src="extras.js"></script>
+<script src="perfil.js"></script>
 <script src="more.js"></script>
 <script src="ideas.js"></script>
 <script src="pruebas.js"></script>

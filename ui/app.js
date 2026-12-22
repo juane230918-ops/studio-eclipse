@@ -51,6 +51,7 @@ function toast(text, kind = '') {
 let myAvatar = ''; // mi foto en este equipo
 // ---------- Iconos (trazo, 24×24) ----------
 const ICONS = {
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3.500v3M12 17.500v3M3.500 12h3M17.500 12h3M6 6l2.100 2.100M15.900 15.900 18 18M18 6l-2.100 2.100M8.100 15.900 6 18"/>',
   up: '<path d="M4.500 11H8v9H4.500zM8 11l4-7.500c1.700 0 2.400 1.300 2 3L13.300 9.500H19a1.500 1.500 0 0 1 1.500 1.900l-1.800 7A2 2 0 0 1 16.800 20H8"/>', down: '<path d="M4.500 4H8v9H4.500zM8 13l4 7.500c1.700 0 2.400-1.300 2-3l-.7-3H19a1.500 1.500 0 0 0 1.500-1.900l-1.800-7A2 2 0 0 0 16.800 4H8"/>',
   cal: '<path d="M4.500 6h15v14h-15zM4.500 10.500h15M8.500 3.500V8M15.500 3.500V8M9 14.500h2M13.500 14.500h2"/>', bell: '<path d="M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 2h-15zM10 21h4"/>',
   hash: '<path d="M9.500 4 7.500 20M16.500 4l-2 16M4.500 9h16M3.500 15h16"/>', horn: '<path d="M4 10v4h3l8 4.500v-13L7 10zM18 9.500a3.500 3.500 0 0 1 0 5M8 14.500V19h2.500"/>', reply: '<path d="M10 6 4.500 11.500 10 17M5 11.500h8a6 6 0 0 1 6 6V19"/>', pin: '<path d="M9 4h6l-1 6 3.500 3.500h-11L10 10zM12 13.500V20"/>',
@@ -464,8 +465,10 @@ async function loadAvatar() {
 
 // ---------- Presencia (jugadores conectados) ----------
 function isPublicProfile() { return localStorage.getItem('publicProfile') !== '0'; } // público por defecto
+let sentPub = null; // si la última presencia fue con nombre
 async function pingPresence() {
-  try { await invoke('heartbeat', { sid: sessionId, public: isPublicProfile() }); } catch { /* ignore */ }
+  sentPub = showsOnline();
+  try { await invoke('heartbeat', { sid: sessionId, public: sentPub }); } catch { /* ignore */ }
   try {
     const n = await invoke('online_count');
     $('sbPlayersN').textContent = n;
@@ -489,7 +492,6 @@ function stopPresence() {
 }
 
 document.querySelectorAll('.nav-item').forEach((n) => n.addEventListener('click', () => switchView(n.dataset.view)));
-$('profileBtn').addEventListener('click', () => switchView('profile'));
 $('homeBtn').addEventListener('click', () => switchView('library'));
 
 // ---------- Navegación con historial ----------

@@ -11,6 +11,8 @@ let rarity = {};        // % de jugadores que tiene cada logro
 let achFilter = 'all';
 
 Object.assign(EN, {
+  'Historia': 'Story', 'Misiones secundarias': 'Side quests', 'Secundarias': 'Side quests', 'Misión por descubrir': 'Undiscovered quest', 'Avanza en la historia para verla.': 'Progress through the story to reveal it.', 'Misiones de ECLIPSE': 'ECLIPSE quests', 'Siguiente misión de la historia': 'Next story quest', 'Historia completada': 'Story completed', 'Ver todas': 'See all',
+  'Se completan solas al entregarlas en el juego. Cada una da su premio una vez.': 'They complete on their own when you turn them in. Each one pays out once.', 'Tu progreso en {g} ya cuenta aquí': 'Your {g} progress now counts here', 'Misiones: {n}': 'Quests: {n}', 'Logros: {n}': 'Achievements: {n}', 'Misión completada: {a}': 'Quest completed: {a}', 'XP para el pase (0 a 500)': 'Pass XP (0 to 500)', 'La historia y las secundarias dan experiencia para el pase.': 'Story and side quests give pass XP.', 'Logros del juego': 'Game achievements', 'Lo que consigas en ECLIPSE se guarda aquí y da monedas.': 'What you achieve in ECLIPSE is saved here and earns coins.',
   'Logros': 'Achievements', 'Jugar': 'Playing', 'Comunidad': 'Community', 'Perfil y colección': 'Profile and collection', 'Conseguidos': 'Unlocked', 'Pendientes': 'Locked',
   'Leyenda viva': 'Living legend', 'Juega 20 horas en total': 'Play 20 hours in total', 'En buena compañía': 'Good company', 'Ten 5 amigos': 'Have 5 friends', 'En manada': 'Pack hunter', 'Entra en un grupo': 'Join a group',
   'Coleccionista': 'Collector', 'Consigue 5 artículos de la tienda': 'Own 5 shop items', 'Constancia': 'Dedication', 'Llega al nivel 10 del pase': 'Reach pass level 10',
@@ -148,10 +150,23 @@ async function loadAchievements() {
   social('ach_rarity').then((r) => { rarity = r || {}; renderAchievements(); }).catch(() => {});
   try { gameAchs = await social('game_achs') || []; renderAchievements(); } catch { /* sin el SQL nuevo no hay logros de juego */ }
 }
-function achRow({ icon, title, desc, got, coins, pct, bar }) {
+function achRow({ icon, title, desc, got, coins, xp, pct, bar }) {
   return `<div class="ac${got ? ' on' : ''}"><span class="ac-ico">${ico(icon)}</span>
     <span class="ac-t"><b>${esc(title)}</b><span>${esc(desc)}</span>${bar ? `<span class="ac-bar"><span class="pbar"><span class="pfill" style="width:${bar.p}%"></span></span><small>${esc(bar.txt)}</small></span>` : ''}</span>
-    <span class="ac-r">${got ? ico('check') : coins ? coinHtml(coins) : ''}${pct != null ? `<small>${trf('{p} % de los jugadores', { p: pct })}</small>` : ''}</span></div>`;
+    <span class="ac-r">${got ? ico('check') : `${coins ? coinHtml(coins) : ''}${xp ? `<span class="ac-xp">+${xp} XP</span>` : ''}`}${pct != null ? `<small>${trf('{p} % de los jugadores', { p: pct })}</small>` : ''}</span></div>`;
+}
+// Los juegos pueden traer misiones además de logros; van en grupos plegables porque ECLIPSE tiene más de cien.
+const TIPOS = [['historia', 'Historia'], ['secundaria', 'Misiones secundarias'], ['logro', 'Logros']];
+const esMision = (a) => a.tipo === 'historia' || a.tipo === 'secundaria';
+const achOpen = new Set(['eclipse:historia']);
+$('achList').addEventListener('toggle', (e) => { const k = e.target.dataset.g; if (k) achOpen[e.target.open ? 'add' : 'delete'](k); }, true);
+/** Resumen de las misiones de ECLIPSE dentro del pase. */
+function storyHtml() {
+  const of = (t) => gameAchs.filter((a) => a.game === 'eclipse' && a.tipo === t), h = of('historia'), s = of('secundaria'); if (!h.length) return '';
+  const next = h.find((a) => !a.got), n = (l) => l.filter((a) => a.got).length;
+  const bar = (name, l) => `<span class="ec-b"><span>${tr(name)}</span><span class="pbar"><span class="pfill" style="width:${n(l) / Math.max(l.length, 1) * 100}%"></span></span><small>${n(l)} / ${l.length}</small></span>`;
+  return `<h3>${tr('Misiones de ECLIPSE')}</h3><div class="ec-m"><span class="ac-ico">${ico(next ? 'flag' : 'crown')}</span><span class="ec-t"><small>${tr(next ? 'Siguiente misión de la historia' : 'Historia completada')}</small><b>${esc(next ? next.title : 'ECLIPSE')}</b>${next ? `<span>${esc(next.descr)}</span>` : ''}</span>
+    <span class="ec-bs">${bar('Historia', h)}${bar('Secundarias', s)}</span>${next ? `<span class="ac-r">${coinHtml(next.coins)}<span class="ac-xp">+${next.xp} XP</span></span>` : ''}<button class="link" data-story>${tr('Ver todas')} →</button></div><p class="muted sm">${tr('Se completan solas al entregarlas en el juego. Cada una da su premio una vez.')}</p>`;
 }
 function renderAchievements() {
   const have = new Set(progress.achievements), won = ACHS.filter((a) => have.has(a.code));
@@ -160,13 +175,18 @@ function renderAchievements() {
     const got = have.has(a.code), at = a.goal ? Math.min(a.at(), a.goal) : 0;
     return achRow({ icon: a.icon, title: tr(a.t), desc: tr(a.d), got, coins: a.coins, pct: rarity[a.code], bar: a.goal > 1 && !got ? { p: at / a.goal * 100, txt: `${Math.floor(at * 10) / 10} / ${a.goal}` } : null });
   })]);
-  games.forEach((g) => blocks.push([g.title, gameAchs.filter((a) => a.game === g.slug && show(!!a.got)).map((a) => achRow({
-    icon: a.title ? 'medal' : 'lock', title: a.title || tr('Logro secreto'), desc: a.got ? [a.descr, trf('Conseguido el {d}', { d: fmtDate(a.got) })].filter(Boolean).join(' · ') : a.title ? a.descr : tr('Sigue jugando para descubrirlo.'), got: !!a.got, coins: a.coins, pct: a.pct }))]));
-  const total = ACHS.length + gameAchs.length, got = won.length + gameAchs.filter((a) => a.got).length;
+  const next = (g) => gameAchs.find((a) => a.game === g && a.tipo === 'historia' && !a.got);
+  const row = (a) => (a.tipo === 'historia' && !a.got && a !== next(a.game) ? achRow({ icon: 'lock', title: tr('Misión por descubrir'), desc: tr('Avanza en la historia para verla.'), coins: a.coins, xp: a.xp }) : achRow({
+    icon: !a.title ? 'lock' : esMision(a) ? 'flag' : 'medal', title: a.title || tr('Logro secreto'), desc: a.got ? [a.descr, trf('Conseguido el {d}', { d: fmtDate(a.got) })].filter(Boolean).join(' · ') : a.title ? a.descr : tr('Sigue jugando para descubrirlo.'), got: !!a.got, coins: a.coins, xp: a.xp, pct: a.pct }));
+  games.forEach((g) => TIPOS.forEach(([tipo, name]) => {
+    const all = gameAchs.filter((a) => a.game === g.slug && (a.tipo || 'logro') === tipo);
+    blocks.push([`${g.title} · ${tr(name)}`, all.filter((a) => show(!!a.got)).map(row), `${g.slug}:${tipo}`, `${all.filter((a) => a.got).length} / ${all.length}`]);
+  }));
+  const own = gameAchs.filter((a) => !esMision(a)), total = ACHS.length + own.length, got = won.length + own.filter((a) => a.got).length;
   const earned = won.reduce((s, a) => s + a.coins, 0) + gameAchs.reduce((s, a) => s + (a.got ? a.coins : 0), 0);
   setHtml($('achSummary'), `<span class="as-ico">${ico('trophy')}</span><span class="as-t"><b>${trf('{a} de {b} logros', { a: got, b: total })}</b><span class="pbar"><span class="pfill" style="width:${got / total * 100}%"></span></span><small>${trf('{n} monedas ganadas', { n: earned })}</small></span>`);
   document.querySelectorAll('#achFilter button').forEach((b) => b.classList.toggle('on', b.dataset.f === achFilter));
-  setHtml($('achList'), blocks.filter((b) => b[1].length).map(([t, rows]) => `<h3 class="ac-h">${esc(t)}</h3><div class="ac-grid">${rows.join('')}</div>`).join('') || `<p class="muted pad">${tr('Nada por aquí todavía.')}</p>`);
+  setHtml($('achList'), blocks.filter((b) => b[1].length).map(([t, rows, key, n]) => (key ? `<details class="ac-d" data-g="${esc(key)}" ${achOpen.has(key) ? 'open' : ''}><summary class="ac-h">${esc(t)}<small>${n}</small></summary><div class="ac-grid">${rows.join('')}</div></details>` : `<h3 class="ac-h">${esc(t)}</h3><div class="ac-grid">${rows.join('')}</div>`)).join('') || `<p class="muted pad">${tr('Nada por aquí todavía.')}</p>`);
 }
 $('achFilter').addEventListener('click', (e) => { if (e.target.dataset.f) { achFilter = e.target.dataset.f; renderAchievements(); } });
 
@@ -278,8 +298,7 @@ document.querySelector('[data-view="shop"].view').addEventListener('click', (e) 
   if (i) openItem(i.dataset.item); else if (st) openSet(st.dataset.set); else if (g) switchView('shop', g.dataset.go);
 });
 
-// El inventario está en extras.js.
-function renderMeCard() { if ($('meCard')) setHtml($('meCard'), playerCard({ ...meLook(), bio: (mine && mine.bio) || '' })); }
+// El inventario está en perfil.js.
 
 // ======================= PASE DE BATALLA =======================
 const MISSIONS = { d_long: 'Juega 1 hora', w_daily: 'Completa 10 misiones diarias', d_login: 'Entra en el launcher', d_play: 'Juega 30 minutos', d_talk: 'Habla con alguien', w_play: 'Juega 5 horas', w_days: 'Juega 4 días distintos' };
@@ -289,6 +308,7 @@ function daysLeft(iso) { const d = Math.floor((new Date(iso) - Date.now()) / 864
 let passErr = '';
 async function loadPass() {
   try { pass = await social('pass_state'); passErr = ''; } catch (err) { pass = null; passErr = errMsg(err); }
+  if (pass && !gameAchs.length) { try { gameAchs = await social('game_achs') || []; } catch { /* sin el SQL nuevo */ } }
   // Subir de nivel se celebra una vez.
   if (pass) {
     const k = `passLv:${me}:${pass.season}`, was = localStorage.getItem(k), lv = passLevel();
@@ -321,6 +341,7 @@ function renderPass() {
       <div class="pass-b"><button class="btn gold enter" data-room>${tr('Entrar al pase')}</button>${ready.size ? `<button class="btn ghost" data-claim>${tr('Recoger recompensas')} (${ready.size})</button>` : ''}${pass.premium ? `<span class="sp-st pass">${ico('star')}${tr('Pase premium activo')}</span>` : ''}</div></div>
       <div class="pz-w">${next && next !== last ? show('Siguiente premio', next) : ''}${last ? show('Gran premio', last, true) : ''}</div></div>
     <div class="ms-cols"><div><h3>${tr('Misiones de hoy')}</h3>${mis(false)}</div><div><h3>${tr('Misiones de la semana')}</h3>${mis(true)}</div></div><p class="muted sm pad-t">${tr('Además ganas 2 XP por cada minuto de juego, hasta 3 horas al día.')}</p>
+    ${storyHtml()}
     <div class="track-h"><h3>${tr('Tus próximos niveles')}</h3><button class="link" data-room>${tr('Ver todos los niveles')} →</button></div>
     <div class="peek">${peek.map((l) => { const p = pass.rewards.some((r) => r.level === l && r.premium); return `<div class="pk${l <= lv ? ' done' : ''}"><span>${trf('Nivel {n}', { n: l })}</span>${passCell(l, p, ready)}</div>`; }).join('')}</div>
     ${season.length ? `<h3>${tr('Colecciones de esta temporada')}</h3><div class="setg">${season.map(setCard).join('')}</div>` : ''}`);
@@ -367,6 +388,7 @@ const passClick = async (e) => {
   const d = b.dataset;
   if (d.scroll) return $('passRoom').querySelector('.track').scrollBy({ left: d.scroll * 500, behavior: 'smooth' });
   if ('power' in d) return openPowers();
+  if ('story' in d) { achOpen.add('eclipse:historia'); return switchView('achievements'); }
   if ('room' in d) return openRoom();
   if ('out' in d) return closeRoom();
   if (d.cell) { const [l, p] = d.cell.split(':').map(Number); if (!room) return openRoom(l, !!p); room = { l, prem: !!p }; return renderRoom(); }
@@ -405,13 +427,25 @@ async function flushAchs() {
   if (flushing || !me) return;
   flushing = true;
   try {
+    // Al cargar una partida el juego repite todo lo que ya estaba hecho: lo conocido no se vuelve a enviar.
+    if (achQueue().length && !gameAchs.length) gameAchs = await social('game_achs') || [];
+    const known = (x) => gameAchs.find((a) => a.game === x.game && a.code === x.code);
+    localStorage.setItem(queueKey(), JSON.stringify(achQueue().filter((x) => !(known(x) || {}).got)));
     for (let q = achQueue(); q.length; q = achQueue()) {
       const r = await social('game_ach_unlock', { p_game: q[0].game, p_code: q[0].code });
       localStorage.setItem(queueKey(), JSON.stringify(achQueue().filter((x) => x.game !== q[0].game || x.code !== q[0].code)));
-      if (r.granted) { progress.coins = r.coins; sessionAchs.push(r); renderCoins(); }
+      if (r.granted) { progress.coins = r.coins; sessionAchs.push({ ...r, game: q[0].game }); renderCoins(); if (known(q[0])) known(q[0]).got = new Date().toISOString(); }
     }
   } catch { /* se reintentará */ }
   flushing = false;
   if (!running.length) showSessionAchs();
 }
-function showSessionAchs() { sessionAchs.splice(0).forEach((r) => achPopup('medal', r.title, r.descr, r.awarded)); if (viewOpen('achievements')) loadAchievements(); }
+function showSessionAchs() {
+  const all = sessionAchs.splice(0), sum = (k) => all.reduce((s, r) => s + (r[k] || 0), 0), xpTxt = (n) => (n ? ` · +${n} XP` : '');
+  if (all.length > 3) { // una partida ya avanzada puede traer decenas de golpe: un solo aviso
+    const m = all.filter(esMision).length, l = all.length - m;
+    popup({ icon: ico('trophy'), title: trf('Tu progreso en {g} ya cuenta aquí', { g: gameTitle(all[0].game) }), text: [m ? trf('Misiones: {n}', { n: m }) : '', l ? trf('Logros: {n}', { n: l }) : '', sum('awarded') ? trf('+{n} monedas', { n: sum('awarded') }) : ''].filter(Boolean).join(' · ') + xpTxt(sum('xp')), cls: 'ach-pop', sound: 'ach', go: () => switchView('achievements') });
+  } else all.forEach((r) => (esMision(r) ? popup({ icon: ico('flag'), title: trf('Misión completada: {a}', { a: r.title }), text: (r.awarded ? trf('+{n} monedas', { n: r.awarded }) : r.descr) + xpTxt(r.xp), cls: 'ach-pop', sound: 'ach', go: () => switchView('shop', 'pass') }) : achPopup('medal', r.title, r.descr, r.awarded)));
+  if (sum('xp')) loadPass();
+  if (viewOpen('achievements')) loadAchievements();
+}

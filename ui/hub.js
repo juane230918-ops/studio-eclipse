@@ -321,11 +321,11 @@ function showcaseHtml(p) {
 const profileShots = (p) => { const l = (p.shots || []).filter((s) => okImg(s.image)); return l.length ? `<h3>${tr('Capturas')}</h3><div class="pl-shots">${l.map((s) => `<button data-pshot="${s.id}" aria-label="${esc(s.caption || tr('Captura'))}"><img src="${esc(s.image)}" alt="" loading="lazy"></button>`).join('')}</div>` : ''; };
 async function openPlayerShot(id) { try { openShot((await social('gallery_feed', { p_user: player.username }) || []).find((s) => String(s.id) === id)); } catch (err) { toast(errMsg(err), 'err'); } }
 function editShowcase() {
-  const have = ACHS.filter((a) => progress.achievements.includes(a.code)); let sel = [...(player.showcase || [])].filter((c) => have.some((a) => a.code === c));
+  const have = ACHS.filter((a) => progress.achievements.includes(a.code)); let sel = [...((mine && mine.showcase) || (player && player.showcase) || [])].filter((c) => have.some((a) => a.code === c));
   const paint = () => $('sheet').querySelectorAll('.vi').forEach((b) => { const i = sel.indexOf(b.dataset.s); b.classList.toggle('on', i >= 0); b.setAttribute('aria-pressed', i >= 0); });
   sheet({ title: tr('Tu vitrina'), body: have.length ? `<p class="muted">${tr('Elige hasta 6 logros para presumir aquí.')}</p><div class="vit">${have.map((a) => `<button class="vi" data-s="${a.code}">${ico(a.icon)}<b>${esc(tr(a.t))}</b></button>`).join('')}</div>` : `<p class="muted">${tr('Consigue tu primer logro para empezar tu vitrina.')}</p>`, foot: `<span class="grow"></span><button class="btn gold" data-s="save">${tr('Guardar')}</button>` }, async (a, b) => {
     if (a !== 'save') { if (sel.includes(a)) sel = sel.filter((x) => x !== a); else if (sel.length < 6) sel.push(a); else toast(tr('Ya hay 6. Quita uno primero.')); return paint(); }
-    b.disabled = true; try { await social('showcase_save', { p_codes: sel }); closeSheet(); toast(tr('Vitrina guardada'), 'ok'); refreshPlayer(); } catch (err) { b.disabled = false; toast(errMsg(err), 'err'); }
+    b.disabled = true; try { await social('showcase_save', { p_codes: sel }); if (mine) mine.showcase = sel; renderMeCard(); closeSheet(); toast(tr('Vitrina guardada'), 'ok'); refreshPlayer(); } catch (err) { b.disabled = false; toast(errMsg(err), 'err'); }
   });
   paint();
 }
@@ -360,15 +360,16 @@ function resumeDownloads() { if (heldDl && !running.length) { const s = heldDl; 
 
 // ======================= NOVEDADES DE LA VERSIÓN =======================
 const WHATS20 = [['gem', 'Pase de batalla nuevo', 'Entra al pase y mira cada premio en grande, puesto en tu perfil.'], ['image', 'Imágenes en los chats', 'Pega o elige una imagen en canales, privados y grupos.'], ['eye', 'Galería y reseñas', 'Sube capturas, da me gusta y cuenta qué te parecen los juegos.'], ['cal', 'Eventos y encuestas', 'Apúntate a eventos, aprovecha la XP doble y vota.'], ['gift', 'Códigos', 'Canjea códigos en la tienda para llevarte monedas y artículos.'], ['pen', 'A tu gusto', 'Siete colores, tamaño de la interfaz, favoritos y vitrina de logros.']];
+const WHATS26 = [['flag', 'Misiones de ECLIPSE', 'La historia y las secundarias dan experiencia para el pase.'], ['medal', 'Logros del juego', 'Lo que consigas en ECLIPSE se guarda aquí y da monedas.'], ['pen', 'Tu nuevo menú', 'Haz clic en tu nombre, abajo a la izquierda, para cambiar tu estado al momento.'], ['gem', 'Pruébate todo', 'Perfil e inventario con vista previa, y conjuntos que se ponen con un clic.']];
 const WHATS25 = [['trophy', 'Reto de la semana', 'Cada lunes, un reto nuevo con tus amigos. Complétalo y gana monedas.'], ['flag', '¿Estable o en pruebas?', 'Junto a JUGAR, los probadores ven qué versión de ECLIPSE tienen.'], ['chat', 'Reta a un amigo', 'Un clic y le llega tu desafío por el chat.']];
 const WHATS24 = [['star', 'Ideas', 'Propón ideas y vota las de los demás. Las más votadas suben.'], ['flag', 'Mejor feedback', 'Tus mensajes llevan la versión del juego y tu sistema, y puedes adjuntar el registro.'], ['pad', 'Probadores', 'Quien tenga el rol recibe las versiones de prueba de ECLIPSE antes que nadie.']];
 const WHATS23 = [['trophy', 'Títulos de los juegos', 'Cada juego puede tener su color, su tamaño o su propio logo.'], ['gem', 'Inventario nuevo', 'Mira cómo te queda todo y cámbialo con un clic.'], ['users', 'Grupos para jugar', 'Invita a un amigo a un grupo y después al grupo a jugar.'], ['lock', 'Tus partidas, a salvo', 'El launcher guarda copias de tus partidas de ECLIPSE.'], ['image', 'Tu aventura', 'Tus horas, nivel y logros en una imagen para compartir.'], ['download', 'ECLIPSE al día', 'Se actualiza solo y puedes volver a la versión anterior.']];
 const WHATS21 = [['users', 'Roles', 'VIP, Probador, Veterano… Tu rol da color a tu nombre y se ve en el chat y en tu perfil.'], ['clock', 'Roles por jugar', 'Algunos roles se consiguen solos al llegar a unas horas jugadas.'], ['lock', 'Canales privados', 'Hay canales que solo ven quienes tienen cierto rol.'], ['trash', 'Chat más limpio', 'Los mensajes borrados desaparecen del todo.']];
 function whatsNew(force) {
   const v = appVersion.split('.').slice(0, 2).join('.'), seen = localStorage.getItem('seenNew');
-  if (!force && (!['2.0', '2.1', '2.3', '2.4', '2.5'].includes(v) || seen === v)) return;
+  if (!force && (!['2.0', '2.1', '2.3', '2.4', '2.5', '2.6'].includes(v) || seen === v)) return;
   localStorage.setItem('seenNew', v);
-  const list = v === '2.5' ? [...WHATS25, ...(force || seen !== '2.4' ? WHATS24 : [])] : v === '2.4' ? [...WHATS24, ...(force || seen !== '2.3' ? WHATS23 : [])] : v === '2.3' ? WHATS23 : [...(v === '2.0' ? [] : WHATS21), ...(force || seen !== '2.0' ? WHATS20 : [])];
+  const list = v === '2.6' ? [...WHATS26, ...(force || seen !== '2.5' ? WHATS25 : [])] : v === '2.5' ? [...WHATS25, ...(force || seen !== '2.4' ? WHATS24 : [])] : v === '2.4' ? [...WHATS24, ...(force || seen !== '2.3' ? WHATS23 : [])] : v === '2.3' ? WHATS23 : [...(v === '2.0' ? [] : WHATS21), ...(force || seen !== '2.0' ? WHATS20 : [])];
   const open = () => sheet({ title: trf('Novedades de la versión {v}', { v }), body: `<div class="wn">${list.map(([i, t, d]) => `<div>${ico(i)}<span><b>${tr(t)}</b><small>${tr(d)}</small></span></div>`).join('')}</div>`, foot: `<span class="grow"></span><button class="btn gold" data-s="ok">${tr('Vamos allá')}</button>` }, closeSheet);
   if (force) open(); else pendingSheets.push(open);
 }

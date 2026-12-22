@@ -77,32 +77,6 @@ async function editPlayer(name) {
 }
 LOG.edit = ['pen', 'editó el perfil de {u}: {d}'];
 
-// ======================= INVENTARIO =======================
-let invKind = '';
-function renderInventory() {
-  const mineAll = progress.cosmetics.map((c) => COSMETICS[c]).filter(Boolean);
-  if (!mineAll.length) return setHtml($('invList'), `<div class="empty">${ico('gem')}<p>${tr('Todavía no tienes nada. Pásate por la tienda.')}</p><button class="btn gold sm" data-shop>${tr('Ir a la tienda')}</button></div>`);
-  const look = meLook(), kinds = Object.keys(KINDS), on = (k) => COSMETICS[progress[k]];
-  const slot = (k) => `<button class="iv-s${invKind === k ? ' on' : ''}" data-kind="${k}" aria-pressed="${invKind === k}"><small>${tr(KINDS[k])} · ${mineAll.filter((c) => c.kind === k).length}</small><b class="${on(k) ? '' : 'no'}">${on(k) ? esc(tr(on(k).name)) : tr('Nada puesto')}</b></button>`;
-  const tile = (c) => { const x = progress[c.kind] === c.code; return `<button class="iv-i k-${c.kind} r-${rarityOf(c)[0]}${x ? ' on' : ''}" data-item="${c.code}" aria-pressed="${x}"><span class="sp-pv">${preview(c)}</span><span class="iv-n"><b>${esc(tr(c.name))}</b>${x ? `<i>${ico('check')}${tr('Puesto')}</i>` : `<small class="rar">${tr(rarityOf(c)[1])}</small>`}</span></button>`; };
-  const group = (k) => { const l = mineAll.filter((c) => c.kind === k); return l.length || invKind ? `${invKind ? '' : `<h4>${tr(KINDS[k])}</h4>`}<div class="iv-g">${on(k) ? `<button class="iv-i none" data-off="${k}"><span class="sp-pv">×</span><span class="iv-n"><b>${tr('Sin nada')}</b></span></button>` : ''}${l.map(tile).join('')}</div>${l.length ? '' : `<p class="muted">${tr('Todavía no tienes nada. Pásate por la tienda.')}</p>`}` : ''; };
-  setHtml($('invList'), `<div class="iv-top"><div class="iv-me">${playerCard({ ...look, bio: '' })}${plateRow(look)}</div><div class="iv-on"><h4>${tr('Lo que llevas puesto')}</h4><div class="iv-ss">${kinds.map(slot).join('')}</div></div></div>
-    <div class="iv-bar"><button class="chip-b${invKind ? '' : ' on'}" data-kind="">${tr('Todo')} · ${mineAll.length}</button><span class="grow"></span>${kinds.some(on) ? `<button class="link" data-none>${tr('Quitar todo')}</button>` : ''}<button class="link" data-shop>${tr('Ir a la tienda')}</button></div>${(invKind ? [invKind] : kinds).map(group).join('')}`);
-}
-$('invList').addEventListener('click', async (e) => {
-  const b = e.target.closest('button'); if (!b || $('invList')._busy) return;
-  if ('shop' in b.dataset) return switchView('shop');
-  if ('kind' in b.dataset) { invKind = b.dataset.kind === invKind ? '' : b.dataset.kind; return renderInventory(); }
-  if ('none' in b.dataset && !await ask(tr('¿Quitarte todo lo que llevas puesto? Seguirá en tu inventario.'), { ok: tr('Quitar todo') })) return;
-  $('invList')._busy = true;
-  try {
-    if ('none' in b.dataset) { for (const k in KINDS) if (progress[k]) await equip(k, '', true); applyCosmetics(); renderEconomy(); }
-    else if (b.dataset.off) await equip(b.dataset.off, '');
-    else if (b.dataset.item) { const c = COSMETICS[b.dataset.item]; await equip(c.kind, progress[c.kind] === c.code ? '' : c.code); }
-  } catch (err) { toast(errMsg(err), 'err'); }
-  $('invList')._busy = false;
-});
-
 // ======================= INVITAR A UN GRUPO Y LUEGO A JUGAR =======================
 function inviteToGroup(id, name) {
   const free = groups.filter((g) => !g.members.some((m) => m.id === id));

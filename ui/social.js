@@ -470,17 +470,6 @@ async function loadMine() {
   if (mine.avatar && !hasAvatar) applyAvatar(mine.avatar);
   applyCosmetics();
 }
-function fillMyProfile() {
-  setHtml($('mpGame'), `<option value="">${tr('El más reciente')}</option>` + games.filter((g) => g.status !== 'hidden').map((g) => `<option value="${esc(g.slug)}">${esc(g.title)}</option>`).join(''));
-  $('mpBio').value = (mine && mine.bio) || ''; $('mpGame').value = (mine && mine.fav_game) || '';
-  renderMeCard();
-}
-$('btnMpSave').addEventListener('click', async () => {
-  setStatus($('mpStatus'), 'busy', tr('Guardando…'));
-  const p = { bio: $('mpBio').value.trim(), fav_game: $('mpGame').value };
-  try { await social('save_profile', { p }); mine = { ...(mine || {}), ...p }; setStatus($('mpStatus'), '', ''); toast(tr('Perfil guardado'), 'ok'); openPlayer(me); }
-  catch (err) { setStatus($('mpStatus'), 'err', errMsg(err)); }
-});
 /** Junta las horas de este equipo con las guardadas en la cuenta. */
 async function syncPlays() {
   if (!Object.keys(plays).length) return;

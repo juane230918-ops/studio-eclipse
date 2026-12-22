@@ -335,13 +335,13 @@ $('rankBox').addEventListener('click', async (e) => {
 
 // ======================= MI ESTADO =======================
 let myMode = 'on', myText = '';
-const MODES = { on: ['En línea', 'Tus amigos te ven conectado.'], away: ['Ausente', 'Tus amigos ven que no estás delante.'], dnd: ['No molestar', 'Sin avisos emergentes ni sonidos.'] };
+const MODES = { on: ['En línea', 'Tus amigos te ven conectado.'], away: ['Ausente', 'Tus amigos ven que no estás delante.'], dnd: ['No molestar', 'Sin avisos emergentes ni sonidos.'], off: ['Invisible', 'Te ven desconectado, pero puedes usarlo todo.'] };
 function renderMeRow() {
-  if (mine && mine.mode) { myMode = mine.mode; myText = mine.status_text || ''; }
-  const x = { ...meLook(), online: true, mode: myMode };
-  $('profileBtn').classList.remove('st-on', 'st-away', 'st-dnd'); $('profileBtn').classList.add(stateCls(x));
+  if (mine && mine.mode) { const was = showsOnline(); myMode = MODES[mine.mode] ? mine.mode : 'on'; myText = mine.status_text || ''; localStorage.setItem(modeKey(), myMode); if (sentPub !== null && sentPub !== was) pingPresence(); }
+  const x = { ...meLook(), online: myMode !== 'off', mode: myMode };
+  $('profileBtn').classList.remove('st-on', 'st-away', 'st-dnd', 'st-off'); $('profileBtn').classList.add(stateCls(x));
   setHtml($('meRow'), `${plateHtml(x.plate)}${avatarHtml(x)}<span class="fr-t">${colorSpan('fr-name', me || '', x.color)}<span class="fr-sub">${esc(myText || tr(MODES[myMode][0]))}</span></span>${ico('pen')}`);
-  $('meRow').className = 'fr me-row ' + stateCls(x);
+  $('meRow').className = 'fr me-row ' + stateCls(x); paintMode();
 }
 $('meRow').addEventListener('click', () => {
   let mode = myMode;
@@ -350,7 +350,7 @@ $('meRow').addEventListener('click', () => {
     if (MODES[a]) { mode = a; return paint(); }
     if (a === 'clear') { $('stText').value = ''; return $('stText').focus(); }
     b.disabled = true;
-    try { const text = $('stText').value.trim(); await social('set_status', { p_mode: mode, p_text: text }); myMode = mode; myText = text; if (mine) { mine.mode = mode; mine.status_text = text; } closeSheet(); toast(tr('Estado guardado'), 'ok'); renderMeRow(); refreshPlayer(); }
+    try { const text = $('stText').value.trim(); await saveStatus(mode, text); closeSheet(); toast(tr('Estado guardado'), 'ok'); }
     catch (err) { b.disabled = false; toast(errMsg(err), 'err'); }
   });
   paint();
