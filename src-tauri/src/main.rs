@@ -36,12 +36,9 @@ const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 const MAX_RETRIES: u32 = 4;
 
 // Claves públicas de firma (Ed25519): sirven para comprobar, no para firmar.
-/// Clave actual. Es aleatoria: no sale de ninguna contraseña. La privada solo la tiene el estudio.
-const SIGN_PUBKEY_HEX: &str = "da474584e71c92b58a212c024fadff7ebbc941525980e9d3f1421187e28e5cdf";
-/// Clave anterior, derivada de la contraseña de publicar. Se quitará cuando todos hayan cambiado.
-const OLD_SIGN_PUBKEY_HEX: &str = "d122e64af0a8788a29dbe36a48ab63cacd204a9a7b4bb7c0589176f194861fcb";
-const SIGN_KEYS: &[&str] = &[SIGN_PUBKEY_HEX, OLD_SIGN_PUBKEY_HEX];
-const SIGN_SALT: &[u8] = b"STUDIO-ECLIPSE-sign-v1";
+/// Es aleatoria: no sale de ninguna contraseña. La privada solo la tiene el estudio.
+/// (La antigua, derivada de la contraseña de publicar, se retiró en la 2.7.0.)
+const SIGN_KEYS: &[&str] = &["da474584e71c92b58a212c024fadff7ebbc941525980e9d3f1421187e28e5cdf"];
 const PAK_MAGIC: &[u8; 8] = b"ECLPAK01";
 
 // Clave AES-256 de los paquetes de los demás juegos. NO protege nada: va dentro de un programa público.
@@ -73,15 +70,9 @@ fn aes_key() -> [u8; 32] {
         .expect("ECLIPSE_PAK_KEY debe ser una clave hex de 64 caracteres")
 }
 
-/// Clave con la que firma el administrador: la nueva (64 caracteres hex) o, mientras dure el cambio,
-/// la contraseña antigua. Solo vale si corresponde a una de las claves públicas del launcher.
+/// Clave con la que firma el administrador (64 caracteres hex). Solo vale si es la del estudio.
 fn signing_key(secret: &str) -> Option<SigningKey> {
-    let secret = secret.trim();
-    let seed = hex::decode(secret).ok().and_then(|v| <[u8; 32]>::try_from(v).ok()).unwrap_or_else(|| {
-        let mut seed = [0u8; 32];
-        pbkdf2::pbkdf2_hmac::<Sha256>(secret.as_bytes(), SIGN_SALT, 200_000, &mut seed);
-        seed
-    });
+    let seed = <[u8; 32]>::try_from(hex::decode(secret.trim()).ok()?).ok()?;
     let k = SigningKey::from_bytes(&seed);
     SIGN_KEYS.contains(&hex::encode(k.verifying_key().to_bytes()).as_str()).then_some(k)
 }
@@ -137,6 +128,7 @@ struct AppState {
     running: AtomicBool,
     admin: Mutex<Option<[u8; 32]>>, // semilla de firma mientras el modo admin está activo
     user: Mutex<Option<String>>,
+    session: Mutex<Session>, // sesión abierta; solo se guarda en disco si se pidió recordarla
     admin_account: Mutex<bool>, // true si el SERVIDOR ha confirmado que la cuenta es la del estudio
     token: Mutex<Option<(String, u64)>>, // token de acceso cacheado (valor, caduca_en_epoch)
     playing: Arc<Mutex<Vec<String>>>, // juegos abiertos ahora ("jugando ahora")
@@ -148,13 +140,28 @@ struct AppState {
 // ---------- Cuentas online (Supabase) ----------
 // La sesión recordada se guarda localmente para entrar sin reescribir la contraseña
 // y para poder JUGAR sin conexión una vez dentro.
-#[derive(Serialize, Deserialize, Default)]
+#[derive(Serialize, Deserialize, Default, Clone)]
 struct Session {
     email: Option<String>,
     username: Option<String>,
     refresh_token: Option<String>,
     #[serde(default)]
     created_at: Option<String>,
+    #[serde(skip)]
+    keep: bool, // "Recordar sesión en este equipo"
+}
+impl Session {
+    /// Escribe la sesión en disco si hay que recordarla; si no, se asegura de que no quede nada.
+    fn store(&self, base: &Path) -> Res<()> {
+        let path = base.join("session.json");
+        if self.keep {
+            return write_json(&path, self);
+        }
+        match fs::remove_file(&path) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(io_err(e)),
+            _ => Ok(()),
+        }
+    }
 }
 
 fn now() -> u64 {
@@ -203,10 +210,12 @@ struct BootInfo {
 #[tauri::command]
 fn boot(app: AppHandle, state: State<'_, AppState>) -> Res<BootInfo> {
     let base = base_dir(&app)?;
-    let session: Session = read_json(&base.join("session.json")).unwrap_or_default();
+    let mut session: Session = read_json(&base.join("session.json")).unwrap_or_default();
+    session.keep = session.username.is_some();
     // Sesión recordada: se restaura tal cual para poder entrar y jugar sin conexión.
     let user = session.username.clone();
     *state.user.lock().unwrap() = user.clone();
+    *state.session.lock().unwrap() = session;
     eclipse::recover(&base);
     Ok(BootInfo { app_version: APP_VERSION, user, feedback_enabled: true })
 }
@@ -296,8 +305,7 @@ async fn register(app: AppHandle, state: State<'_, AppState>, email: String, use
     if refresh.is_none() {
         return Err(AppError::new("CONFIRM_EMAIL", "Cuenta creada. Revisa tu correo para confirmarla y luego inicia sesión."));
     }
-    let base = base_dir(&app)?;
-    finish_login(&base, &state, &email, &uname_final, refresh.as_deref(), extract_created(&val).as_deref(), remember)?;
+    finish_login(&base_dir(&app)?, &state, &email, &uname_final, &val, remember)?;
     Ok(uname_final)
 }
 
@@ -309,28 +317,34 @@ async fn login(app: AppHandle, state: State<'_, AppState>, email: String, passwo
     }
     let body = serde_json::json!({ "email": email, "password": password });
     let val = supabase_auth("token?grant_type=password", body).await?;
-    let refresh = val.get("refresh_token").and_then(|v| v.as_str()).map(String::from);
     let uname = extract_username(&val).unwrap_or_else(|| email.split('@').next().unwrap_or("jugador").to_string());
-    let base = base_dir(&app)?;
-    finish_login(&base, &state, &email, &uname, refresh.as_deref(), extract_created(&val).as_deref(), remember)?;
+    finish_login(&base_dir(&app)?, &state, &email, &uname, &val, remember)?;
     Ok(uname)
 }
 
-fn finish_login(base: &Path, state: &State<'_, AppState>, email: &str, username: &str, refresh: Option<&str>, created_at: Option<&str>, remember: bool) -> Res<()> {
+fn text(v: &serde_json::Value, key: &str) -> Option<String> {
+    v.get(key).and_then(|x| x.as_str()).map(String::from)
+}
+/// Guarda en memoria el token de acceso que acaba de dar el servidor.
+fn keep_access(state: &AppState, val: &serde_json::Value) {
+    let secs = val.get("expires_in").and_then(|v| v.as_u64()).unwrap_or(3600);
+    *state.token.lock().unwrap() = text(val, "access_token").map(|t| (t, now() + (secs * 3 / 4).max(30)));
+}
+fn finish_login(base: &Path, state: &AppState, email: &str, username: &str, val: &serde_json::Value, remember: bool) -> Res<()> {
+    let session = Session {
+        email: Some(email.to_string()),
+        username: Some(username.to_string()),
+        refresh_token: text(val, "refresh_token"),
+        created_at: extract_created(val),
+        keep: remember,
+    };
     *state.user.lock().unwrap() = Some(username.to_string());
     *state.admin_account.lock().unwrap() = false; // lo dirá el servidor (my_permissions)
-    *state.token.lock().unwrap() = None;
-    let session = if remember {
-        Session {
-            email: Some(email.to_string()),
-            username: Some(username.to_string()),
-            refresh_token: refresh.map(String::from),
-            created_at: created_at.map(String::from),
-        }
-    } else {
-        Session::default()
-    };
-    write_json(&base.join("session.json"), &session)
+    *state.admin.lock().unwrap() = None;
+    keep_access(state, val);
+    let stored = session.store(base);
+    *state.session.lock().unwrap() = session;
+    stored
 }
 
 #[tauri::command]
@@ -339,8 +353,8 @@ fn logout(app: AppHandle, state: State<'_, AppState>) -> Res<()> {
     *state.admin.lock().unwrap() = None;
     *state.admin_account.lock().unwrap() = false;
     *state.token.lock().unwrap() = None;
-    let _ = fs::remove_file(base_dir(&app)?.join("session.json"));
-    Ok(())
+    *state.session.lock().unwrap() = Session::default();
+    Session::default().store(&base_dir(&app)?)
 }
 
 fn require_user(state: &AppState) -> Res<()> {
@@ -476,10 +490,9 @@ struct Profile {
 }
 
 #[tauri::command]
-fn get_profile(app: AppHandle, state: State<'_, AppState>) -> Res<Profile> {
+fn get_profile(state: State<'_, AppState>) -> Res<Profile> {
     require_user(&state)?;
-    let base = base_dir(&app)?;
-    let s: Session = read_json(&base.join("session.json")).unwrap_or_default();
+    let s = state.session.lock().unwrap().clone();
     Ok(Profile {
         username: state.user.lock().unwrap().clone().unwrap_or_default(),
         email: s.email.unwrap_or_default(),
@@ -487,13 +500,7 @@ fn get_profile(app: AppHandle, state: State<'_, AppState>) -> Res<Profile> {
     })
 }
 
-async fn refresh_access(refresh: &str) -> Res<String> {
-    let val = supabase_auth("token?grant_type=refresh_token", serde_json::json!({ "refresh_token": refresh })).await?;
-    val.get("access_token").and_then(|v| v.as_str()).map(String::from)
-        .ok_or_else(|| AppError::new("AUTH_FAILED", "Vuelve a iniciar sesión para continuar."))
-}
-
-// Token de acceso (JWT) del usuario actual, con caché (~45 min) para no pedirlo en cada llamada.
+// Token de acceso (JWT) del usuario actual, con caché para no pedirlo en cada llamada.
 // Necesario para las funciones "seguras" (equipo, amigos, chat): la base de datos identifica
 // al usuario por su login real (auth.uid()), no por un dato que mande el cliente.
 async fn user_access(app: &AppHandle, state: &State<'_, AppState>) -> Res<String> {
@@ -504,12 +511,25 @@ async fn user_access(app: &AppHandle, state: &State<'_, AppState>) -> Res<String
             if now() < *exp { return Ok(t.clone()); }
         }
     }
+    let ended = || AppError::new("NEED_LOGIN", "Tu sesión ha caducado. Cierra sesión y vuelve a entrar.");
+    let refresh = state.session.lock().unwrap().refresh_token.clone().ok_or_else(ended)?;
+    let val = supabase_auth("token?grant_type=refresh_token", serde_json::json!({ "refresh_token": refresh })).await
+        .map_err(|e| if e.message.to_lowercase().contains("refresh token") { ended() } else { e })?;
+    let access = text(&val, "access_token").ok_or_else(ended)?;
     let base = base_dir(app)?;
-    let s: Session = read_json(&base.join("session.json")).unwrap_or_default();
-    let refresh = s.refresh_token.ok_or_else(|| AppError::new("NEED_LOGIN",
-        "Para amigos y chat, cierra sesión y vuelve a entrar marcando \"Recordar sesión\"."))?;
-    let access = refresh_access(&refresh).await?;
-    *state.token.lock().unwrap() = Some((access.clone(), now() + 2700));
+    let mut s = state.session.lock().unwrap();
+    // Si mientras tanto se cerró sesión o entró otra persona, esta respuesta ya no cuenta.
+    if s.refresh_token.as_deref() == Some(refresh.as_str()) {
+        if let Some(new) = text(&val, "refresh_token") {
+            s.refresh_token = Some(new);
+            let _ = s.store(&base);
+        }
+        keep_access(state, &val);
+    } else if s.refresh_token.is_none() {
+        return Err(AppError::new("NO_SESSION", "Inicia sesión para continuar."));
+    } else if let Some((t, _)) = state.token.lock().unwrap().as_ref() {
+        return Ok(t.clone());
+    }
     Ok(access)
 }
 
@@ -544,16 +564,6 @@ async fn fetch_permissions(app: &AppHandle, state: &State<'_, AppState>) -> Res<
 }
 fn perm_bool(v: &serde_json::Value, key: &str) -> bool {
     v.get(key).and_then(|b| b.as_bool()).unwrap_or(false)
-}
-
-// Autoriza ver estadísticas/usuarios: owner, o un desarrollador con permiso.
-async fn ensure_stats(app: &AppHandle, state: &State<'_, AppState>) -> Res<()> {
-    let perms = fetch_permissions(app, state).await?;
-    if perm_bool(&perms, "owner") || perm_bool(&perms, "can_stats") {
-        Ok(())
-    } else {
-        Err(AppError::new("UNAUTHORIZED", "No tienes permiso para ver esto."))
-    }
 }
 
 // ---------- Comandos: roles / equipo ----------
@@ -741,10 +751,7 @@ async fn change_password(app: AppHandle, state: State<'_, AppState>, new_passwor
     if new_password.chars().count() < 6 {
         return Err(AppError::new("BAD_PASSWORD", "La nueva contraseña debe tener al menos 6 caracteres."));
     }
-    let base = base_dir(&app)?;
-    let s: Session = read_json(&base.join("session.json")).unwrap_or_default();
-    let refresh = s.refresh_token.ok_or_else(|| AppError::new("NO_SESSION", "Para cambiar la contraseña, vuelve a iniciar sesión marcando \"Recordar sesión\"."))?;
-    let access = refresh_access(&refresh).await?;
+    let access = user_access(&app, &state).await?;
     let url = format!("{}/auth/v1/user", SUPABASE_URL.trim_end_matches('/'));
     let resp = client()?
         .put(&url)
@@ -771,11 +778,9 @@ fn set_local_name(app: &AppHandle, state: &State<'_, AppState>, uname: &str) -> 
     if let Some(old) = before.filter(|o| o != uname) {
         games::rename_play(&base, &old, uname);
     }
-    let mut s: Session = read_json(&base.join("session.json")).unwrap_or_default();
-    if s.username.is_some() {
-        s.username = Some(uname.to_string());
-        let _ = write_json(&base.join("session.json"), &s);
-    }
+    let mut s = state.session.lock().unwrap();
+    s.username = Some(uname.to_string());
+    let _ = s.store(&base);
     Ok(())
 }
 
@@ -833,29 +838,6 @@ async fn reset_password(email: String) -> Res<()> {
     Ok(())
 }
 
-// Recuento real de usuarios (requiere una función SQL pública `user_count` en Supabase).
-#[tauri::command]
-async fn admin_user_count(app: AppHandle, state: State<'_, AppState>) -> Res<u64> {
-    ensure_stats(&app, &state).await?;
-    let url = format!("{}/rest/v1/rpc/user_count", SUPABASE_URL.trim_end_matches('/'));
-    let resp = client()?
-        .post(&url)
-        .header("apikey", SUPABASE_KEY)
-        .header(reqwest::header::AUTHORIZATION, format!("Bearer {SUPABASE_KEY}"))
-        .header("Content-Type", "application/json")
-        .json(&serde_json::json!({}))
-        .timeout(Duration::from_secs(20))
-        .send()
-        .await
-        .map_err(net_err)?;
-    if resp.status().is_success() {
-        let v: serde_json::Value = resp.json().await.map_err(net_err)?;
-        Ok(v.as_u64().or_else(|| v.get(0).and_then(|x| x.as_u64())).unwrap_or(0))
-    } else {
-        Err(AppError::new("COUNT_UNAVAILABLE", "El contador aún no está configurado en Supabase."))
-    }
-}
-
 // ---------- Foto de perfil (local) ----------
 const AVATAR_EXTS: [&str; 6] = ["png", "jpg", "jpeg", "webp", "gif", "bmp"];
 fn avatar_mime(ext: &str) -> &'static str {
@@ -884,12 +866,27 @@ fn set_avatar(app: AppHandle, state: State<'_, AppState>, path: String) -> Res<S
     if bytes.len() > 4 * 1024 * 1024 {
         return Err(AppError::new("BAD_INPUT", "La imagen es demasiado grande (máximo 4 MB)."));
     }
-    let base = base_dir(&app)?;
+    store_avatar(&base_dir(&app)?, &ext, &bytes)?;
+    Ok(avatar_data_url(&ext, &bytes))
+}
+fn store_avatar(base: &Path, ext: &str, bytes: &[u8]) -> Res<()> {
     for e in AVATAR_EXTS {
         let _ = fs::remove_file(base.join(format!("avatar.{e}")));
     }
-    fs::write(base.join(format!("avatar.{ext}")), &bytes).map_err(io_err)?;
-    Ok(avatar_data_url(&ext, &bytes))
+    fs::write(base.join(format!("avatar.{ext}")), bytes).map_err(io_err)
+}
+/// Uno de los avatares que dibuja la propia interfaz (primer uso).
+#[tauri::command]
+fn set_avatar_data(app: AppHandle, state: State<'_, AppState>, data: String) -> Res<()> {
+    use base64::Engine;
+    require_user(&state)?;
+    let bad = || AppError::new("BAD_INPUT", "La imagen no es válida.");
+    let b64 = data.strip_prefix("data:image/png;base64,").ok_or_else(bad)?;
+    let bytes = base64::engine::general_purpose::STANDARD.decode(b64).map_err(|_| bad())?;
+    if bytes.len() > 1024 * 1024 || !bytes.starts_with(b"\x89PNG") {
+        return Err(bad());
+    }
+    store_avatar(&base_dir(&app)?, "png", &bytes)
 }
 
 #[tauri::command]
@@ -962,12 +959,8 @@ async fn social(app: AppHandle, state: State<'_, AppState>, name: String, args: 
     if !SOCIAL_RPC.contains(&name.as_str()) {
         return Err(AppError::new("BAD_INPUT", "Acción no válida."));
     }
-    match user_access(&app, &state).await {
-        Ok(access) => supabase_rpc_user(&access, &name, args).await,
-        // "Conectados" también se puede ver sin sesión recordada.
-        Err(_) if name == "online_players" => supabase_rpc(&name, args).await,
-        Err(e) => Err(e),
-    }
+    let access = user_access(&app, &state).await?;
+    supabase_rpc_user(&access, &name, args).await
 }
 
 /// Id del usuario dentro de su token de acceso.
@@ -1036,22 +1029,13 @@ async fn delete_shared(app: AppHandle, state: State<'_, AppState>, url: String) 
 }
 
 #[tauri::command]
-async fn heartbeat(state: State<'_, AppState>, sid: String, public: bool) -> Res<()> {
-    let user = match state.user.lock().unwrap().clone() {
-        Some(n) => n,
-        None => return Ok(()),
-    };
-    // Siempre se guarda el nombre real + si el perfil es público. Los jugadores ven
-    // "Jugador anónimo" para los no públicos; el staff ve el nombre real igualmente.
-    // "playing" indica si el jugador está dentro del juego ahora mismo.
+async fn heartbeat(app: AppHandle, state: State<'_, AppState>, sid: String, public: bool) -> Res<()> {
+    // Quién soy lo dice mi login, no el launcher: nadie puede aparecer con el nombre de otro.
+    // Los no públicos salen como "Jugador anónimo"; el equipo ve el nombre real igualmente.
+    let access = user_access(&app, &state).await?;
     let game = state.playing.lock().unwrap().last().cloned();
-    let mut args = serde_json::json!({ "sid": sid, "name": user, "is_public": public, "playing": game.is_some(), "game": game.unwrap_or_default() });
-    if supabase_rpc("heartbeat", args.clone()).await.is_err() {
-        // Base de datos sin el SQL de la v1.2.0: la función antigua no conoce el juego.
-        args.as_object_mut().unwrap().remove("game");
-        let _ = supabase_rpc("heartbeat", args).await;
-    }
-    Ok(())
+    let args = serde_json::json!({ "p_sid": sid, "p_public": public, "p_game": game.unwrap_or_default(), "p_version": APP_VERSION });
+    supabase_rpc_user(&access, "latido", args).await.map(|_| ())
 }
 
 #[tauri::command]
@@ -1062,8 +1046,9 @@ async fn online_count() -> Res<u64> {
 
 // Lista de conectados ahora mismo: [{ name, playing, color }].
 #[tauri::command]
-async fn online_list() -> Res<serde_json::Value> {
-    supabase_rpc("online_list", serde_json::json!({})).await
+async fn online_list(app: AppHandle, state: State<'_, AppState>) -> Res<serde_json::Value> {
+    let access = user_access(&app, &state).await?;
+    supabase_rpc_user(&access, "online_list", serde_json::json!({})).await
 }
 
 // Conectados con nombre real (solo staff): incluye a quienes ocultan su perfil.
@@ -1075,23 +1060,9 @@ async fn online_list_admin(app: AppHandle, state: State<'_, AppState>) -> Res<se
 
 // Estadísticas de juego del usuario actual.
 #[tauri::command]
-async fn get_stats(state: State<'_, AppState>) -> Res<serde_json::Value> {
-    let name = state.user.lock().unwrap().clone().ok_or_else(|| AppError::new("NO_SESSION", "Inicia sesión."))?;
-    supabase_rpc("get_stats", serde_json::json!({ "p_name": name })).await
-}
-
-// Estadísticas de TODOS los jugadores (solo admin): ranking por horas.
-#[tauri::command]
-async fn admin_all_stats(app: AppHandle, state: State<'_, AppState>) -> Res<serde_json::Value> {
-    ensure_stats(&app, &state).await?;
-    supabase_rpc("all_stats", serde_json::json!({})).await
-}
-
-// Estadísticas de un jugador concreto por nombre (solo admin).
-#[tauri::command]
-async fn admin_player_stats(app: AppHandle, state: State<'_, AppState>, name: String) -> Res<serde_json::Value> {
-    ensure_stats(&app, &state).await?;
-    supabase_rpc("get_stats", serde_json::json!({ "p_name": name })).await
+async fn get_stats(app: AppHandle, state: State<'_, AppState>) -> Res<serde_json::Value> {
+    let access = user_access(&app, &state).await?;
+    supabase_rpc_user(&access, "mis_horas", serde_json::json!({})).await
 }
 
 // Abre el Discord de la comunidad en el navegador.
@@ -1245,6 +1216,7 @@ fn main() {
             running: AtomicBool::new(false),
             admin: Mutex::new(None),
             user: Mutex::new(None),
+            session: Default::default(),
             admin_account: Mutex::new(false),
             token: Mutex::new(None),
             playing: Arc::new(Mutex::new(Vec::new())),
@@ -1305,18 +1277,16 @@ fn main() {
             get_profile,
             change_password,
             reset_password,
-            admin_user_count,
             autostart_get,
             autostart_set,
             set_avatar,
+            set_avatar_data,
             get_avatar,
             remove_avatar,
             heartbeat,
             online_count,
             online_list,
             get_stats,
-            admin_all_stats,
-            admin_player_stats,
             my_permissions,
             team_list,
             set_role,

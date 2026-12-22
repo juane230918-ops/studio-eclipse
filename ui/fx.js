@@ -10,7 +10,7 @@ const scene = (() => {
   const neb = $('skyNebula'), sky = $('skyStars'), g2 = sky.getContext('2d');
   const gl = neb.getContext('webgl', { antialias: false, powerPreference: 'low-power' });
   const tint = [0.78, 0.6, 0.27], want = [...tint], mouse = { x: 0, y: 0, tx: 0, ty: 0 };
-  let uni = null, stars = [], embers = [], meteor = null, W = 0, H = 0, raf = 0, last = 0, nextMeteor = 6;
+  let uni = null, stars = [], embers = [], meteor = null, W = 0, H = 0, raf = 0, last = 0, frame = 0, nextMeteor = 6;
 
   // Nebulosa: ruido suave en varias capas, calculado a baja resolución (pesa muy poco).
   function initGl() {
@@ -90,6 +90,7 @@ const scene = (() => {
   }
   function loop(ms) {
     raf = requestAnimationFrame(loop);
+    measureFrame(ms - frame); frame = ms;
     if (ms - last < 32) return; // ~30 imágenes por segundo bastan
     const dt = Math.min(0.1, (ms - last) / 1000); last = ms;
     draw(ms / 1000, dt); efx.tick(ms / 1000, dt);
@@ -98,7 +99,7 @@ const scene = (() => {
     const go = fxOn() && !document.hidden && document.hasFocus() && !running.length;
     document.documentElement.classList.toggle('fx-off', !fxOn());
     document.documentElement.classList.toggle('fx-idle', !go);
-    if (go && !raf) { last = performance.now(); raf = requestAnimationFrame(loop); }
+    if (go && !raf) { last = frame = performance.now(); raf = requestAnimationFrame(loop); }
     if (!go && raf) { cancelAnimationFrame(raf); raf = 0; }
     document.querySelectorAll('video.art-img').forEach((v) => (go ? v.play().catch(() => {}) : v.pause()));
   }

@@ -43,18 +43,8 @@
 </div>
 
 <!-- Bienvenida (primera vez) -->
-<div class="welcome-overlay hidden" id="welcomeOverlay">
-  <div class="welcome-box">
-    <div class="emblem" aria-hidden="true"></div>
-    <h2 class="welcome-title" data-i18n="¡Bienvenido a STUDIO ECLIPSE!">¡Bienvenido a STUDIO ECLIPSE!</h2>
-    <p class="welcome-sub" data-i18n="Gracias por unirte y apoyar el proyecto. Aquí tienes tu casa para jugar a nuestros juegos y estar al día.">Gracias por unirte y apoyar el proyecto. Aquí tienes tu casa para jugar a nuestros juegos y estar al día.</p>
-    <ul class="welcome-tips">
-      <li data-i18n="Instala y juega a todos nuestros juegos desde la Biblioteca.">Instala y juega a todos nuestros juegos desde la Biblioteca.</li>
-      <li data-i18n="Haz amigos y charla en la Comunidad.">Haz amigos y charla en la Comunidad.</li>
-      <li data-i18n="Gana logros y monedas, y gástalas en la Tienda.">Gana logros y monedas, y gástalas en la Tienda.</li>
-    </ul>
-    <button class="btn gold" id="btnWelcomeClose" data-i18n="¡Empezar!">¡Empezar!</button>
-  </div>
+<div class="welcome-overlay hidden" id="welcomeOverlay" role="dialog" aria-modal="true">
+  <div class="welcome-box"><button class="link wl-skip" id="wlSkip" data-i18n="Saltar">Saltar</button><div id="wlBox"></div></div>
 </div>
 
 <!-- ======================= PANTALLA DE CUENTA ======================= -->
@@ -90,10 +80,10 @@
     <button class="side-brand" id="homeBtn" title="Ir a la biblioteca" data-i18n-title="Ir a la biblioteca"><span class="emblem sm" aria-hidden="true"></span><span class="sb-t">STUDIO<br><b>ECLIPSE</b></span></button>
     <nav class="side-nav">
       <button class="nav-item on" data-view="library"><svg viewBox="0 0 16 16"><path d="M2 3h12v10H2z"/><path d="M2 6h12"/></svg><span data-i18n="Biblioteca">Biblioteca</span> <span class="dot-badge hidden" id="libBadge"></span></button>
-      <button class="nav-item" data-view="news"><svg viewBox="0 0 16 16"><path d="M2 3h9v10H2z"/><path d="M11 6h3v5a2 2 0 0 1-3 0z"/><path d="M4 6h5M4 9h5"/></svg><span data-i18n="Noticias">Noticias</span> <span class="badge hidden" id="newsBadge"></span></button>
+      <button class="nav-item" data-view="news"><svg viewBox="0 0 16 16"><path d="M2 3h9v10H2z"/><path d="M11 6h3v5a2 2 0 0 1-3 0z"/><path d="M4 6h5M4 9h5"/></svg><span data-i18n="Noticias">Noticias</span> <span class="badge soft hidden" id="newsBadge" title="Hay novedades" data-i18n-title="Hay novedades"></span></button>
       <button class="nav-item" data-view="community"><svg viewBox="0 0 16 16"><circle cx="6" cy="6" r="2.1"/><path d="M1.5 13.5c0-2.3 2-3.8 4.5-3.8s4.5 1.5 4.5 3.8"/><path d="M11 4.3a2.1 2.1 0 0 1 0 4M12 10c1.8.2 3 1.6 3 3.5"/></svg><span data-i18n="Comunidad">Comunidad</span> <span class="badge hidden" id="comBadge"></span></button>
-      <button class="nav-item" data-view="events"><svg viewBox="0 0 16 16"><path d="M2.500 3.500h11v10h-11zM2.500 6.500h11M5.500 2v3M10.500 2v3"/></svg><span data-i18n="Eventos">Eventos</span><i class="badge hidden" id="evBadge"></i></button>
-      <button class="nav-item" data-view="shop"><svg viewBox="0 0 16 16"><path d="M3 5h10l-.8 7.5a1 1 0 0 1-1 .9H4.8a1 1 0 0 1-1-.9z"/><path d="M5.5 5V4a2.5 2.5 0 0 1 5 0v1"/></svg><span data-i18n="Tienda">Tienda</span> <span class="badge hidden" id="shopBadge"></span></button>
+      <button class="nav-item" data-view="events"><svg viewBox="0 0 16 16"><path d="M2.500 3.500h11v10h-11zM2.500 6.500h11M5.500 2v3M10.500 2v3"/></svg><span data-i18n="Eventos">Eventos</span> <span class="badge soft hidden" id="evBadge" title="Hay novedades" data-i18n-title="Hay novedades"></span></button>
+      <button class="nav-item" data-view="shop"><svg viewBox="0 0 16 16"><path d="M3 5h10l-.8 7.5a1 1 0 0 1-1 .9H4.8a1 1 0 0 1-1-.9z"/><path d="M5.5 5V4a2.5 2.5 0 0 1 5 0v1"/></svg><span data-i18n="Tienda">Tienda</span> <span class="badge soft hidden" id="shopBadge" title="Hay novedades" data-i18n-title="Hay novedades"></span></button>
       <button class="nav-item" data-view="achievements"><svg viewBox="0 0 16 16"><path d="M5 2.500h6v3.700a3 3 0 0 1-6 0zM5 3.700H2.700c0 2 .8 3 2.500 3.200M11 3.700h2.300c0 2-.8 3-2.500 3.200M8 9.200V12M5.500 13.500h5"/></svg><span data-i18n="Logros">Logros</span></button>
       <button class="nav-item" data-view="feedback"><svg viewBox="0 0 16 16"><path d="M2 3h12v8H6l-3 3V11H2z"/><path d="M5 6h6M5 8h4"/></svg><span data-i18n="Feedback">Feedback</span></button>
       <button class="nav-item" data-view="settings"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M12.6 3.4l-1.4 1.4M4.8 11.2l-1.4 1.4"/></svg><span data-i18n="Ajustes">Ajustes</span></button>
@@ -125,6 +115,7 @@
     <section class="view" data-view="library">
       <div class="boost hidden" id="boostBar"></div>
       <div class="feat" id="feat"></div>
+      <div class="first hidden" id="stepsBox"></div>
       <div class="lib-bar">
         <h2 data-i18n="Biblioteca">Biblioteca</h2>
         <div class="seg" id="libFilter">
@@ -326,24 +317,14 @@
     <!-- ADMINISTRACIÓN -->
     <section class="view hidden" data-view="admin">
       <div class="view-head"><h2 data-i18n="Administración">Administración</h2></div>
-      <div class="card" id="adminGate">
-        <p class="muted" data-i18n="Introduce la contraseña de administrador para gestionar versiones del juego.">Introduce la contraseña de administrador para gestionar versiones del juego.</p>
-        <div class="field-row">
-          <input id="admPw" type="password" placeholder="Contraseña de administrador" data-i18n-ph="Contraseña de administrador" class="in">
-          <button class="btn gold" id="btnAdmLogin" data-i18n="ACCEDER">ACCEDER</button>
-        </div>
-        <div class="status" id="admGateStatus"><span class="dot"></span><span class="text"></span></div>
-      </div>
-
       <div id="adminTools" class="split hidden">
-        <nav class="sec-nav" id="adminNav"><button data-sec="overview"><span data-i18n="Resumen">Resumen</span></button><span class="sn-g" data-i18n="Juegos">Juegos</span><button data-sec="publish"><span data-i18n="Publicar versión">Publicar versión</span></button><button data-sec="gameach"><span data-i18n="Logros de juego">Logros de juego</span></button><span class="sn-g" data-i18n="Personas">Personas</span><button data-sec="players"><span data-i18n="Jugadores">Jugadores</span></button><button data-sec="moderation"><span data-i18n="Moderación">Moderación</span></button><button data-sec="deleted"><span data-i18n="Mensajes borrados">Mensajes borrados</span></button><button data-sec="chatcfg"><span data-i18n="Canales y palabras">Canales y palabras</span></button><button data-sec="audit"><span data-i18n="Registro">Registro</span></button><button data-sec="team"><span data-i18n="Roles y permisos">Roles y permisos</span></button><button data-sec="economy"><span data-i18n="Economía">Economía</span></button></nav>
+        <nav class="sec-nav" id="adminNav"><button data-sec="overview"><span data-i18n="Resumen">Resumen</span></button><span class="sn-g" data-i18n="Juegos">Juegos</span><button data-sec="publish"><span data-i18n="Versiones">Versiones</span></button><button data-sec="gameach"><span data-i18n="Logros de juego">Logros de juego</span></button><span class="sn-g" data-i18n="Personas">Personas</span><button data-sec="players"><span data-i18n="Jugadores">Jugadores</span></button><button data-sec="team"><span data-i18n="Roles y permisos">Roles y permisos</span></button><span class="sn-g" data-i18n="Chat">Chat</span><button data-sec="moderation"><span data-i18n="Moderación">Moderación</span></button><button data-sec="deleted"><span data-i18n="Mensajes borrados">Mensajes borrados</span></button><button data-sec="chatcfg"><span data-i18n="Canales y palabras">Canales y palabras</span></button><span class="sn-g" data-i18n="Estudio">Estudio</span><button data-sec="economy"><span data-i18n="Temporada y monedas">Temporada y monedas</span></button><button data-sec="audit"><span data-i18n="Registro">Registro</span></button></nav>
         <div class="sec-body">
           <div data-secpane="overview" id="ovBox"></div>
           <div data-secpane="publish">
         <div class="card"><h3 data-i18n="Versiones de ECLIPSE">Versiones de ECLIPSE</h3><p class="muted" data-i18n="Se publican desde GitHub Actions. Aquí decides quién las recibe.">Se publican desde GitHub Actions. Aquí decides quién las recibe.</p><div id="eclVers"></div></div>
         <div class="card owner" id="testersBox"></div>
-        <div class="card" id="cardPublish">
-          <h3 data-i18n="Publicar una versión">Publicar una versión</h3>
+        <details class="card howto" id="cardPublish"><summary data-i18n="Publicar otro juego a mano">Publicar otro juego a mano</summary>
           <p class="muted" data-i18n-html="Elige el juego y su <b>.exe</b> (o la carpeta exportada de Godot). STUDIO ECLIPSE lo comprime, lo <b>cifra</b> y genera el paquete y el catálogo listos para subir a GitHub.">Elige el juego y su <b>.exe</b> (o la carpeta exportada de Godot). STUDIO ECLIPSE lo comprime, lo <b>cifra</b> y genera el paquete y el catálogo listos para subir a GitHub.</p>
           <div class="form-grid">
             <label class="field"><span data-i18n="JUEGO">JUEGO</span><select id="pkGame" class="in"></select></label>
@@ -378,15 +359,15 @@
           </div>
           <div class="status" id="packStatus"><span class="dot"></span><span class="text"></span></div>
           <div id="packResult" class="result hidden"></div>
-        </div>
-            <details class="card howto"><summary data-i18n="¿Cómo publico lo generado?">¿Cómo publico lo generado?</summary>
+            <button class="link hidden" id="btnAdmLock" data-i18n="Bloquear la firma">Bloquear la firma</button>
+            <details class="sv-how"><summary data-i18n="¿Cómo publico lo generado?">¿Cómo publico lo generado?</summary>
           <ol class="steps-list">
             <li data-i18n-html="Entra en tu repositorio de GitHub → <b>Releases</b> → <b>Draft a new release</b>.">Entra en tu repositorio de GitHub → <b>Releases</b> → <b>Draft a new release</b>.</li>
             <li data-i18n-html="En <i>Tag</i> escribe la etiqueta que te indique el launcher al generar el paquete.">En <i>Tag</i> escribe la etiqueta que te indique el launcher al generar el paquete.</li>
             <li data-i18n-html="Arrastra los <b>dos archivos</b> generados (el <code>.pak</code> y el <code>.json</code>), sin cambiarles el nombre.">Arrastra los <b>dos archivos</b> generados (el <code>.pak</code> y el <code>.json</code>), sin cambiarles el nombre.</li>
             <li data-i18n-html="Pulsa <b>Publish release</b>. Los jugadores verán la nueva versión al abrir el launcher.">Pulsa <b>Publish release</b>. Los jugadores verán la nueva versión al abrir el launcher.</li>
           </ol></details>
-            <button class="link" id="btnAdmLock" data-i18n="Bloquear modo administrador">Bloquear modo administrador</button>
+        </details>
           </div>
           <div data-secpane="gameach">
             <div class="bar"><select id="gaGame" class="in"></select><span class="grow"></span><button class="btn gold sm" id="btnGaAdd" data-i18n="Nuevo logro">Nuevo logro</button></div>
@@ -490,7 +471,7 @@
     <section class="view hidden" data-view="settings">
       <div class="view-head"><h2 data-i18n="Ajustes">Ajustes</h2></div>
       <div class="split">
-        <nav class="sec-nav"><button data-sec="general"><span data-i18n="General">General</span></button><button data-sec="look"><span data-i18n="Apariencia y sonido">Apariencia y sonido</span></button><button data-sec="privacy"><span data-i18n="Privacidad">Privacidad</span></button><button data-sec="games"><span data-i18n="Juegos instalados">Juegos instalados</span></button><button data-sec="about"><span data-i18n="Acerca de">Acerca de</span></button></nav>
+        <nav class="sec-nav"><span class="sn-g" data-i18n="Launcher">Launcher</span><button data-sec="general"><span data-i18n="General">General</span></button><button data-sec="look"><span data-i18n="Apariencia y sonido">Apariencia y sonido</span></button><span class="sn-g" data-i18n="Tú">Tú</span><button data-sec="privacy"><span data-i18n="Avisos y privacidad">Avisos y privacidad</span></button><span class="sn-g" data-i18n="Juegos">Juegos</span><button data-sec="games"><span data-i18n="Juegos instalados">Juegos instalados</span></button><span class="sn-g" data-i18n="Estudio">Estudio</span><button data-sec="about"><span data-i18n="Acerca de">Acerca de</span></button></nav>
         <div class="sec-body">
           <div class="card rows" data-secpane="general">
         <label class="toggle-row">
@@ -516,12 +497,16 @@
           <span><b data-i18n="Efectos visuales">Efectos visuales</b><small data-i18n="Fondo animado, relieve en las portadas y transiciones. Se detienen solos mientras juegas.">Fondo animado, relieve en las portadas y transiciones. Se detienen solos mientras juegas.</small></span>
           <input type="checkbox" id="setFx" class="switch">
         </label>
+        <label class="toggle-row"><span><b data-i18n="Modo ligero automático">Modo ligero automático</b><small data-i18n="Si el PC va justo, apaga los efectos por ti.">Si el PC va justo, apaga los efectos por ti.</small></span><input type="checkbox" id="setFxAuto" class="switch"></label>
         <label class="toggle-row">
           <span><b data-i18n="Sonidos">Sonidos</b><small data-i18n="Un aviso suave con mensajes, amigos y logros. Nunca suena mientras juegas.">Un aviso suave con mensajes, amigos y logros. Nunca suena mientras juegas.</small></span>
           <input type="checkbox" id="setSound" class="switch">
         </label>
           </div>
           <div data-secpane="privacy"><div class="card rows">
+        <div class="toggle-row"><span><b data-i18n="Tu cuenta">Tu cuenta</b><small data-i18n="Nombre de usuario, contraseña y cerrar sesión.">Nombre de usuario, contraseña y cerrar sesión.</small></span><button class="btn ghost sm" id="btnSetAccount" data-i18n="Abrir">Abrir</button></div>
+        <div class="toggle-row"><span><b data-i18n="Tu estado">Tu estado</b><small data-i18n="Disponible, ausente, ocupado o invisible.">Disponible, ausente, ocupado o invisible.</small></span><button class="btn ghost sm" id="btnSetStatus" data-i18n="Cambiar">Cambiar</button></div>
+        <label class="toggle-row"><span><b data-i18n="Puntos de novedades en el menú">Puntos de novedades en el menú</b><small data-i18n="Un punto discreto cuando hay algo nuevo. Los mensajes y las solicitudes se avisan siempre.">Un punto discreto cuando hay algo nuevo. Los mensajes y las solicitudes se avisan siempre.</small></span><input type="checkbox" id="setDots" class="switch"></label>
         <label class="toggle-row">
           <span><b data-i18n="Perfil público">Perfil público</b><small data-i18n="Muestra tu nombre en &quot;Conectados&quot; de la Comunidad. Si lo apagas, sigues contando pero sin aparecer por nombre.">Muestra tu nombre en "Conectados" de la Comunidad. Si lo apagas, sigues contando pero sin aparecer por nombre.</small></span>
           <input type="checkbox" id="setPublic" class="switch">
@@ -539,7 +524,6 @@
           <details class="sv-how"><summary data-i18n="Cómo recuperar una copia">Cómo recuperar una copia</summary><p class="muted" data-i18n="Cierra ECLIPSE. Abre las copias, entra en la que quieras y copia su contenido en la carpeta de tus partidas.">Cierra ECLIPSE. Abre las copias, entra en la que quieras y copia su contenido en la carpeta de tus partidas.</p></details></div></div>
           <div class="card rows" data-secpane="about">
             <div class="toggle-row"><span><b data-i18n="Versión del launcher">Versión del launcher</b><small data-i18n="Se actualiza solo al abrirlo.">Se actualiza solo al abrirlo.</small></span><span class="ab-v"><button class="link" id="btnWhats" data-i18n="Ver novedades">Ver novedades</button><b id="abVersion">—</b></span></div>
-            <div class="toggle-row" id="abAdmin"><span><b data-i18n="Acceso de administrador">Acceso de administrador</b><small data-i18n="Entrar con la contraseña de administrador.">Entrar con la contraseña de administrador.</small></span><button class="btn ghost sm" id="btnAbAdmin" data-i18n="Abrir">Abrir</button></div>
           </div>
         </div>
       </div>
@@ -656,6 +640,7 @@
 <script src="economy.js"></script>
 <script src="admin.js"></script>
 <script src="hub.js"></script>
+<script src="inicio.js"></script>
 <script src="roles.js"></script>
 <script src="eclipse.js"></script>
 <script src="extras.js"></script>

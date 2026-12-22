@@ -2,7 +2,6 @@
 // STUDIO ECLIPSE — panel del equipo: resumen, versiones, logros de juego, jugadores, moderación, permisos y economía.
 // Cada función del servidor vuelve a comprobar los permisos; ocultar una sección es solo comodidad.
 
-let adminUnlocked = false;
 let players = [], gaGame = 'eclipse';
 
 Object.assign(EN, {
@@ -30,13 +29,13 @@ Object.assign(EN, {
 
 const canStats = () => isOwner() || perms.can_stats;
 const canMod = () => isOwner() || perms.can_moderate;
-const SEC_OK = { overview: () => isStaff(), publish: () => isOwner() || adminUnlocked, gameach: () => isOwner(), players: () => canStats() || canMod(), moderation: canMod, chatcfg: canMod, audit: canMod, team: () => isOwner(), economy: () => isOwner() };
+const SEC_OK = { overview: () => isStaff(), publish: () => isOwner(), gameach: () => isOwner(), players: () => canStats() || canMod(), moderation: canMod, chatcfg: canMod, audit: canMod, team: () => isOwner(), economy: () => isOwner() };
 const ADMIN_LOAD = { overview: loadOverview, publish: enterPublish, gameach: loadGameAchs, players: () => loadPlayers(), moderation: loadModeration, chatcfg: loadChatCfg, audit: () => loadAudit(), team: loadTeam, economy: loadEconomyAdmin };
 
 function enterAdmin(sec) {
   const first = Object.keys(SEC_OK).find((s) => SEC_OK[s]());
-  $('adminGate').classList.toggle('hidden', !!first); $('adminTools').classList.toggle('hidden', !first);
-  if (!first) return;
+  $('adminTools').classList.toggle('hidden', !first);
+  if (!first) return switchView('library');
   const open = sec && SEC_OK[sec] && SEC_OK[sec]() ? sec : first;
   document.querySelectorAll('#adminNav [data-sec]').forEach((b) => b.classList.toggle('hidden', !SEC_OK[b.dataset.sec]()));
   document.querySelectorAll('#adminNav .sn-g').forEach((g) => { let n = g.nextElementSibling, any = false; while (n && !n.classList.contains('sn-g')) { any = any || !n.classList.contains('hidden'); n = n.nextElementSibling; } g.classList.toggle('hidden', !any); });

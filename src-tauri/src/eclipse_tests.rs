@@ -19,7 +19,7 @@ fn put(b: &Path, v: &Version, body: &[u8], damaged: bool) -> Res<Installed> {
 fn exe(b: &Path) -> Vec<u8> { fs::read(b.join("games/eclipse/ECLIPSE.exe")).unwrap() }
 fn build(b: &Path) -> u32 { installed_ok(b, MAIN_GAME).unwrap().build }
 fn state() -> AppState {
-    AppState { pause: AtomicBool::new(false), running: AtomicBool::new(false), admin: Mutex::new(None), user: Mutex::new(None), admin_account: Mutex::new(false), token: Mutex::new(None),
+    AppState { pause: AtomicBool::new(false), running: AtomicBool::new(false), admin: Mutex::new(None), user: Mutex::new(None), session: Default::default(), admin_account: Mutex::new(false), token: Mutex::new(None),
         playing: Arc::new(Mutex::new(vec![])), releases: Mutex::new(None), limit_kb: Default::default(), tray_on: AtomicBool::new(true) }
 }
 /// Un programa de verdad que se queda abierto unos segundos.
@@ -207,5 +207,27 @@ async fn recorrido() {
     let view = cached_view(&b, Some(e));
     assert!(view.installed.is_some() && !view.update_available);
     set("pausa=0").await;
+    fs::remove_dir_all(b).unwrap();
+}
+
+/// Sin "Recordar sesión" se puede usar todo, pero en el disco no queda nada.
+#[test]
+fn sesion_en_memoria() {
+    let (b, st) = (tmp("sesion"), state());
+    let val = serde_json::json!({ "access_token": "acceso", "refresh_token": "renovar", "expires_in": 3600, "user": { "created_at": "2026-01-01" } });
+    let file = b.join("session.json");
+    fs::write(&file, "{}").unwrap();
+    finish_login(&b, &st, "a@b.c", "Ana", &val, false).unwrap();
+    assert!(!file.exists());
+    {
+        let s = st.session.lock().unwrap();
+        assert!(s.refresh_token.as_deref() == Some("renovar") && s.email.as_deref() == Some("a@b.c") && s.created_at.is_some());
+        assert_eq!(st.token.lock().unwrap().as_ref().unwrap().0, "acceso");
+    }
+    finish_login(&b, &st, "a@b.c", "Ana", &val, true).unwrap();
+    let saved = fs::read_to_string(&file).unwrap();
+    assert!(saved.contains("renovar") && !saved.contains("acceso"));
+    Session::default().store(&b).unwrap();
+    assert!(!file.exists());
     fs::remove_dir_all(b).unwrap();
 }

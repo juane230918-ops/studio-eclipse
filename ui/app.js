@@ -253,7 +253,7 @@ const EN = {
   'Horas jugadas': 'Hours played', 'Veces jugado': 'Times played',
   'Cambiar nombre de usuario': 'Change username', 'Nuevo nombre de usuario': 'New username', 'Guardar nombre': 'Save name',
   'Escribe el nuevo nombre.': 'Type the new name.', 'Nombre actualizado.': 'Name updated.', 'Nombre cambiado a {n}': 'Name changed to {n}',
-  '(sesión no recordada en este equipo)': '(session not remembered on this computer)', 'Miembro desde {d}': 'Member since {d}',
+  'Miembro desde {d}': 'Member since {d}',
   'Nunca': 'Never', 'Foto de perfil actualizada': 'Profile photo updated', 'Foto quitada': 'Photo removed',
   'Cambiar contraseña': 'Change password', 'NUEVA CONTRASEÑA': 'NEW PASSWORD', 'Mínimo 6 caracteres': 'At least 6 characters',
   'REPETIR NUEVA CONTRASEÑA': 'REPEAT NEW PASSWORD', 'GUARDAR CONTRASEÑA': 'SAVE PASSWORD',
@@ -392,6 +392,7 @@ $('authForm').addEventListener('submit', async (e) => {
     me = isLogin
       ? await invoke('login', { email, password: pass, remember })
       : await invoke('register', { email, username: user, password: pass, remember });
+    if (!isLogin) localStorage.removeItem('welcomed'); // cuenta nueva: primeros pasos
     enterShell();
   } catch (err) {
     // Si el registro requiere confirmar email, no es un fallo: informamos y pasamos a login.
@@ -551,7 +552,7 @@ document.addEventListener('mouseup', (e) => { if (e.button === 3) { e.preventDef
 function updateSignLock() {
   const el = $('signLock');
   if (!el) return;
-  el.classList.toggle('hidden', signingUnlocked);
+  el.classList.toggle('hidden', signingUnlocked); $('btnAdmLock').classList.toggle('hidden', !signingUnlocked);
 }
 
 // ---------- Discord ----------
@@ -654,31 +655,8 @@ $('newsList').addEventListener('click', async (e) => {
 });
 
 // ======================= ADMINISTRACIÓN =======================
-$('btnAdmLogin').addEventListener('click', adminLogin);
-$('admPw').addEventListener('keydown', (e) => { if (e.key === 'Enter') adminLogin(); });
-async function adminLogin() {
-  setStatus($('admGateStatus'), 'busy', tr('Comprobando…'));
-  try {
-    await invoke('admin_unlock', { password: $('admPw').value });
-    $('admPw').value = '';
-    adminUnlocked = true;
-    signingUnlocked = true;
-    setStatus($('admGateStatus'), '', '');
-    enterAdmin();
-  } catch (err) { setStatus($('admGateStatus'), 'err', errMsg(err)); }
-}
 $('btnAdmLock').addEventListener('click', async () => {
-  await invoke('admin_lock');
-  signingUnlocked = false;
-  if (isAdminAccount) {
-    // La cuenta admin sigue viendo el panel; solo se vuelve a bloquear la firma.
-    updateSignLock();
-    toast(tr('Firma bloqueada. El panel sigue disponible.'), 'ok');
-    return;
-  }
-  adminUnlocked = false;
-  enterAdmin();
-  setStatus($('admGateStatus'), '', '');
+  await invoke('admin_lock'); signingUnlocked = false; updateSignLock(); toast(tr('Firma bloqueada'), 'ok');
 });
 // Desbloquear la firma (meter la contraseña) solo cuando se va a publicar.
 $('btnSignUnlock').addEventListener('click', async () => {
@@ -839,7 +817,7 @@ async function loadProfile() {
   try {
     const p = await invoke('get_profile');
     const name = p.username || me || '—';
-    $('profMail').textContent = p.email || tr('(sesión no recordada en este equipo)');
+    $('profMail').textContent = p.email || tr('(sin correo)');
     if (p.created_at) {
       const d = new Date(p.created_at);
       $('profSince').textContent = isNaN(d.getTime()) ? '' : trf('Miembro desde {d}', { d: d.toLocaleDateString(dLocale(), { day: 'numeric', month: 'long', year: 'numeric' }) });
@@ -879,12 +857,14 @@ async function loadStats() {
   } catch { ['stHours', 'stTimes', 'stLast'].forEach((id) => { $(id).textContent = '—'; }); }
 }
 
-$('btnAvatar').addEventListener('click', async () => {
+/** Elegir una foto del equipo. Devuelve true si se ha cambiado. */
+async function chooseAvatar() {
   const p = await pickPath({ multiple: false, directory: false, filters: [{ name: tr('Imagen') || 'Imagen', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'] }] });
-  if (!p) return;
-  try { const img = await invoke('set_avatar', { path: p }); applyAvatar(img); applyCosmetics(); await publishAvatar(img); toast(tr('Foto de perfil actualizada'), 'ok'); award('ach_avatar'); }
-  catch (err) { toast(errMsg(err), 'err'); }
-});
+  if (!p) return false;
+  try { const img = await invoke('set_avatar', { path: p }); applyAvatar(img); applyCosmetics(); await publishAvatar(img); toast(tr('Foto de perfil actualizada'), 'ok'); award('ach_avatar'); renderSteps(); return true; }
+  catch (err) { toast(errMsg(err), 'err'); return false; }
+}
+$('btnAvatar').addEventListener('click', chooseAvatar);
 $('btnAvatarRemove').addEventListener('click', async () => {
   try { await invoke('remove_avatar'); applyAvatar(null); social('save_profile', { p: { avatar: '' } }).then(() => { if (mine) mine.avatar = ''; }).catch(() => {}); toast(tr('Foto quitada'), 'ok'); }
   catch (err) { toast(errMsg(err), 'err'); }
@@ -909,12 +889,11 @@ $('btnChangePw').addEventListener('click', async () => {
 async function loadSettings() {
   try { $('setAutostart').checked = await invoke('autostart_get'); } catch { /* ignore */ }
   $('setPublic').checked = isPublicProfile(); loadBlocks();
-  $('setFx').checked = localStorage.getItem('fx') !== '0';
+  $('setFx').checked = localStorage.getItem('fx') !== '0'; loadQuiet();
   $('setSound').checked = soundOn();
   fillLook();
   $('setTray').checked = localStorage.getItem('trayOnClose') !== '0';
   $('abVersion').textContent = appVersion ? 'v' + appVersion : '—';
-  $('abAdmin').classList.toggle('hidden', isStaff());
   loadStorage();
 }
 $('setPublic').addEventListener('change', () => {
@@ -1024,16 +1003,6 @@ $('bellList').addEventListener('click', (e) => {
   if (dm) openDm(dm.dataset.dm, dm.dataset.dmname);
 });
 
-// ======================= BIENVENIDA (primera vez) =======================
-function maybeWelcome() {
-  if (localStorage.getItem('welcomed') === '1') return;
-  const o = $('welcomeOverlay'); if (o) o.classList.remove('hidden');
-}
-$('btnWelcomeClose').addEventListener('click', () => {
-  localStorage.setItem('welcomed', '1');
-  $('welcomeOverlay').classList.add('hidden');
-});
-
 // ======================= BANDEJA DEL SISTEMA =======================
 function syncTray() {
   const on = localStorage.getItem('trayOnClose') !== '0'; // activado por defecto
@@ -1048,5 +1017,4 @@ $('setTray').addEventListener('change', () => {
 });
 
 // El arranque está al final de games.js, cuando ya se ha cargado todo.
-$('btnAbAdmin').addEventListener('click', () => switchView('admin'));
 $('btnSeeMe').addEventListener('click', () => openPlayer(me));

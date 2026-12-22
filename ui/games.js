@@ -214,7 +214,7 @@ function renderLibrary() {
   }).join('');
   const add = isOwner() && !q ? `<button class="gc gc-add" id="btnGameAdd"><div class="gc-art"><span>${tr('+ Añadir juego')}</span></div></button>` : '';
   setHtml($('gameGrid'), cards + add || `<div class="muted">${tr('No hay juegos que coincidan.')}</div>`);
-  renderLibNews(); paintProgress();
+  renderLibNews(); paintProgress(); renderSteps();
 }
 function renderLibNews() {
   const anns = (announcements || []).map((a) => ({ date: a.created_at ? fmtDate(a.created_at) : '', title: a.title, body: a.body, image: a.image, tag: 'STUDIO ECLIPSE' }));

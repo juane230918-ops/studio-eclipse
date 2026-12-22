@@ -444,7 +444,7 @@ function quickItems(q) {
     ...accepted().map((f) => ({ t: f.username, k: tr('Amigo'), i: avatarHtml(f, 'sm'), f: () => openDm(f.other_id, f.username) })),
     ...groups.map((g) => go(g.name, 'users', () => openDm('g' + g.id, g.name), 'Grupo')), ...channels.map((c) => go('#' + chanName(c), 'hash', () => goChannel(c.slug), 'Canal')),
     ...[['Biblioteca', 'pad', 'library'], ['Noticias', 'news', 'news'], ['Eventos', 'cal', 'events'], ['Galería', 'image', 'community', '', 'gallery'], ['Clasificación', 'trophy', 'community', '', 'rank'], ['Actividad', 'users', 'community', '', 'activity'], ['Tienda', 'gem', 'shop'], ['Pase de batalla', 'star', 'shop', 'pass'], ['Colecciones', 'gem', 'shop', 'sets'], ['Logros', 'medal', 'achievements'], ['Mi perfil', 'eye', 'profile'], ['Ajustes', 'pen', 'settings']].map(([t, i, v, s, tab]) => go(tr(t), i, () => { if (tab) comTab = tab; switchView(v, s || undefined); }))];
-  const hit = q ? all.filter((x) => m(x.t)) : all;
+  const hit = q ? [...all.filter((x) => m(x.t)), ...quickSettings(q)] : all;
   return [...hit, ...(q ? qFound.filter((p) => m(p.username) && !hit.some((x) => same(x.t, p.username))).map((p) => ({ t: p.username, k: tr('Jugador'), i: avatarHtml(p, 'sm'), f: () => openPlayer(p.username) })) : [])].slice(0, 9);
 }
 function drawQuick() {

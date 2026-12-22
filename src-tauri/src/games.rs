@@ -828,6 +828,11 @@ struct UserPlay {
     /// true cuando ya se han importado las horas de ECLIPSE anteriores a tener varios juegos.
     #[serde(default)]
     seeded: bool,
+    /// Tiempo y partidas que el servidor aún no ha apuntado (por jugar sin conexión, por ejemplo).
+    #[serde(default)]
+    due_secs: u64,
+    #[serde(default)]
+    due_plays: u64,
     games: HashMap<String, PlayRec>,
 }
 static PLAY_LOCK: Mutex<()> = Mutex::new(());
@@ -849,14 +854,39 @@ pub fn rename_play(base: &Path, old: &str, new: &str) {
     }
 }
 
+/// Apunta en la cuenta lo jugado que esté pendiente. Si no hay conexión, se queda para la próxima vez.
+async fn send_play(app: &AppHandle) {
+    static SENDING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _one = SENDING.lock().await; // de uno en uno, para no apuntar dos veces lo mismo
+    let state = app.state::<AppState>();
+    let Some(user) = state.user.lock().unwrap().clone() else { return };
+    let Ok(base) = base_dir(app) else { return };
+    let (secs, plays) = edit_play(&base, &user, |u| (u.due_secs, u.due_plays));
+    if secs + plays == 0 {
+        return;
+    }
+    let Ok(access) = user_access(app, &state).await else { return };
+    // Si entretanto ha entrado otra cuenta, no se le apunta a ella.
+    if state.user.lock().unwrap().as_ref() != Some(&user) {
+        return;
+    }
+    if supabase_rpc_user(&access, "sumar_partida", serde_json::json!({ "p_secs": secs, "p_veces": plays })).await.is_ok() {
+        edit_play(&base, &user, |u| {
+            u.due_secs = u.due_secs.saturating_sub(secs);
+            u.due_plays = u.due_plays.saturating_sub(plays);
+        });
+    }
+}
+
 /// Horas por juego en este equipo.
 #[tauri::command]
 pub async fn play_times(app: AppHandle, state: State<'_, AppState>) -> Res<HashMap<String, PlayRec>> {
     let user = state.user.lock().unwrap().clone().ok_or_else(|| AppError::new("NO_SESSION", "Inicia sesión."))?;
     let base = base_dir(&app)?;
+    send_play(&app).await;
     if !edit_play(&base, &user, |u| u.seeded) {
         // Hasta ahora solo existía ECLIPSE: el total de la cuenta es suyo.
-        if let Ok(s) = supabase_rpc("get_stats", serde_json::json!({ "p_name": user })).await {
+        if let Ok(s) = get_stats(app.clone(), state).await {
             let n = |k: &str| s.get(k).and_then(|v| v.as_u64()).unwrap_or(0);
             edit_play(&base, &user, |u| {
                 let e = u.games.entry(MAIN_GAME.into()).or_default();
@@ -932,6 +962,7 @@ pub fn play_game(app: AppHandle, state: State<'_, AppState>, game: String) -> Re
         let e = u.games.entry(game.clone()).or_default();
         e.launches += 1;
         e.last_played = now();
+        u.due_plays += 1;
     });
     let (l_app, l_game, l_playing) = (app.clone(), game.clone(), playing.clone());
     tauri::async_runtime::spawn(async move {
@@ -951,7 +982,8 @@ pub fn play_game(app: AppHandle, state: State<'_, AppState>, game: String) -> Re
     // Estadísticas: cuenta la partida al lanzar y suma el tiempo jugado al cerrar el juego.
     let (copies, main) = (base.clone(), game == MAIN_GAME);
     tauri::async_runtime::spawn(async move {
-        let _ = supabase_rpc("inc_play", serde_json::json!({ "p_name": user })).await;
+        let first = app.clone();
+        tauri::async_runtime::spawn(async move { send_play(&first).await });
         let (secs, fine) = tauri::async_runtime::spawn_blocking(move || {
             let start = Instant::now();
             let fine = child.wait().is_ok_and(|s| s.success());
@@ -966,6 +998,7 @@ pub fn play_game(app: AppHandle, state: State<'_, AppState>, game: String) -> Re
             let e = u.games.entry(game.clone()).or_default();
             e.seconds += secs;
             e.last_played = now();
+            u.due_secs += secs;
         });
         let _ = app.emit("game-exit", &game);
         if game == MAIN_GAME {
@@ -979,9 +1012,7 @@ pub fn play_game(app: AppHandle, state: State<'_, AppState>, game: String) -> Re
                 informe::ended(&app, inst.build, fine).await;
             }
         }
-        if secs > 0 {
-            let _ = supabase_rpc("add_playtime", serde_json::json!({ "p_name": user, "secs": secs })).await;
-        }
+        send_play(&app).await;
     });
     Ok(())
 }
@@ -1149,9 +1180,7 @@ mod tests {
     fn signatures() {
         // Un catálogo REAL ya publicado de ECLIPSE debe seguir siendo válido.
         let real: Catalog = serde_json::from_str(r#"{"version":"0.111","pak":"eclipse-0.111.pak","exe":"ECLIPSE_0111.exe","size":309991613,"sha256":"20af78de35d5807dff1827cefed56a0ba9d9a8f344b6371f8cdf401b2dfd6639","sig":"4315392916d15bc03ebb5730d8da36d41eb902bfed1c223e6517c9c8aabde908a5793889d755ddd60f0c04cb9c58b633482b275d950c18ae187e7d68afe4900f"}"#).unwrap();
-        assert!(verify_catalog(&real, "eclipse", SIGN_KEYS).is_ok());
-        // …pero no puede hacerse pasar por otro juego
-        assert!(verify_catalog(&real, "otro", SIGN_KEYS).is_err());
+        assert!(verify_catalog(&real, "eclipse", SIGN_KEYS).is_err()); // firmado con la clave retirada
         let k = SigningKey::from_bytes(&[7u8; 32]);
         let pk = hex::encode(k.verifying_key().to_bytes());
         let mut c = cat("otro", "O.exe");
