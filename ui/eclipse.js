@@ -10,7 +10,7 @@ Object.assign(EN, {
   'Actualizar ECLIPSE automáticamente': 'Update ECLIPSE automatically', 'Descarga sola la versión nueva. Si estás jugando, espera a que cierres el juego.': 'Downloads the new version by itself. If you are playing, it waits until you close the game.',
   'Recibir versiones de prueba': 'Get test versions', 'Solo tu cuenta las ve.': 'Only your account can see them.',
   'Versiones de ECLIPSE': 'ECLIPSE versions', 'Se publican desde GitHub Actions. Aquí decides quién las recibe.': 'They are published from GitHub Actions. Here you decide who gets them.',
-  'Pasar a estable': 'Move to stable', 'Pasar a pruebas': 'Move to testing', 'Retirar': 'Withdraw', 'Activar': 'Activate', 'Pruebas': 'Testing', 'Estable': 'Stable', 'Retirada': 'Withdrawn',
+  'solo tú': 'only you', 'todos': 'everyone', 'Pasar a estable': 'Move to stable', 'Pasar a pruebas': 'Move to testing', 'Retirar': 'Withdraw', 'Activar': 'Activate', 'Pruebas': 'Testing', 'Estable': 'Stable', 'Retirada': 'Withdrawn',
   '¿Dar el build {b} a todos los jugadores?': 'Give build {b} to all players?', 'Todavía no hay versiones.': 'There are no versions yet.',
   'Clave de firma': 'Signing key', 'Clave de firma incorrecta.': 'Wrong signing key.',
   '🔒 Para <b>publicar y firmar</b> una versión necesitas tu clave de firma.': '🔒 To <b>publish and sign</b> a version you need your signing key.',
@@ -58,6 +58,11 @@ async function repairEclipse() {
   if (v.ok) return line(ECL, 'ok', tr(v.message));
   if (v.err && v.err.code !== 'NOT_INSTALLED') return line(ECL, 'err', errMsg(v.err));
   toast(tr('ECLIPSE está dañado. Se está descargando de nuevo…')); enqueue(ECL, true);
+}
+// Canal de la versión instalada (o de la que se instalaría). Si hay otra más nueva, el de la instalada no se sabe.
+function eclChannel(c) {
+  if (c.installed && c.installed.build !== c.build) return '';
+  return c.channel === 'pruebas' ? tr('Pruebas') + ' · ' + tr('solo tú') : c.channel === 'estable' ? tr('Estable') + ' · ' + tr('todos') : '';
 }
 async function backEclipse(failed) {
   const v = catOf(ECL).previous; if (!v) return;
