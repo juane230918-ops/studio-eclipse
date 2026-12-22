@@ -208,7 +208,7 @@ async function loadEvents() {
 }
 function renderEvents() {
   const box = $('evBox'), live = evs.events.filter((e) => evState(e) === 'live').length;
-  $('evBadge').textContent = live || ''; $('evBadge').classList.toggle('hidden', !live);
+  paintEvBadge(live);
   $('btnEvNew').classList.toggle('hidden', !canEv() || !!evErr); $('btnPollNew').classList.toggle('hidden', !canEv() || !!evErr);
   if (evErr) return setHtml(box, `<div class="empty">${ico('cal')}<p>${esc(evErr)}</p></div>`);
   const order = { live: 0, next: 1, past: 2 }, list = [...evs.events].sort((a, b) => order[evState(a)] - order[evState(b)] || (evState(a) === 'past' ? new Date(b.ends_at) - new Date(a.ends_at) : new Date(a.starts_at) - new Date(b.starts_at)));
@@ -360,21 +360,22 @@ function resumeDownloads() { if (heldDl && !running.length) { const s = heldDl; 
 
 // ======================= NOVEDADES DE LA VERSIÓN =======================
 const WHATS20 = [['gem', 'Pase de batalla nuevo', 'Entra al pase y mira cada premio en grande, puesto en tu perfil.'], ['image', 'Imágenes en los chats', 'Pega o elige una imagen en canales, privados y grupos.'], ['eye', 'Galería y reseñas', 'Sube capturas, da me gusta y cuenta qué te parecen los juegos.'], ['cal', 'Eventos y encuestas', 'Apúntate a eventos, aprovecha la XP doble y vota.'], ['gift', 'Códigos', 'Canjea códigos en la tienda para llevarte monedas y artículos.'], ['pen', 'A tu gusto', 'Siete colores, tamaño de la interfaz, favoritos y vitrina de logros.']];
+const WHATS25 = [['trophy', 'Reto de la semana', 'Cada lunes, un reto nuevo con tus amigos. Complétalo y gana monedas.'], ['flag', '¿Estable o en pruebas?', 'Junto a JUGAR, los probadores ven qué versión de ECLIPSE tienen.'], ['chat', 'Reta a un amigo', 'Un clic y le llega tu desafío por el chat.']];
 const WHATS24 = [['star', 'Ideas', 'Propón ideas y vota las de los demás. Las más votadas suben.'], ['flag', 'Mejor feedback', 'Tus mensajes llevan la versión del juego y tu sistema, y puedes adjuntar el registro.'], ['pad', 'Probadores', 'Quien tenga el rol recibe las versiones de prueba de ECLIPSE antes que nadie.']];
 const WHATS23 = [['trophy', 'Títulos de los juegos', 'Cada juego puede tener su color, su tamaño o su propio logo.'], ['gem', 'Inventario nuevo', 'Mira cómo te queda todo y cámbialo con un clic.'], ['users', 'Grupos para jugar', 'Invita a un amigo a un grupo y después al grupo a jugar.'], ['lock', 'Tus partidas, a salvo', 'El launcher guarda copias de tus partidas de ECLIPSE.'], ['image', 'Tu aventura', 'Tus horas, nivel y logros en una imagen para compartir.'], ['download', 'ECLIPSE al día', 'Se actualiza solo y puedes volver a la versión anterior.']];
 const WHATS21 = [['users', 'Roles', 'VIP, Probador, Veterano… Tu rol da color a tu nombre y se ve en el chat y en tu perfil.'], ['clock', 'Roles por jugar', 'Algunos roles se consiguen solos al llegar a unas horas jugadas.'], ['lock', 'Canales privados', 'Hay canales que solo ven quienes tienen cierto rol.'], ['trash', 'Chat más limpio', 'Los mensajes borrados desaparecen del todo.']];
 function whatsNew(force) {
   const v = appVersion.split('.').slice(0, 2).join('.'), seen = localStorage.getItem('seenNew');
-  if (!force && (!['2.0', '2.1', '2.3', '2.4'].includes(v) || seen === v)) return;
+  if (!force && (!['2.0', '2.1', '2.3', '2.4', '2.5'].includes(v) || seen === v)) return;
   localStorage.setItem('seenNew', v);
-  const list = v === '2.4' ? [...WHATS24, ...(force || seen !== '2.3' ? WHATS23 : [])] : v === '2.3' ? WHATS23 : [...(v === '2.0' ? [] : WHATS21), ...(force || seen !== '2.0' ? WHATS20 : [])];
+  const list = v === '2.5' ? [...WHATS25, ...(force || seen !== '2.4' ? WHATS24 : [])] : v === '2.4' ? [...WHATS24, ...(force || seen !== '2.3' ? WHATS23 : [])] : v === '2.3' ? WHATS23 : [...(v === '2.0' ? [] : WHATS21), ...(force || seen !== '2.0' ? WHATS20 : [])];
   const open = () => sheet({ title: trf('Novedades de la versión {v}', { v }), body: `<div class="wn">${list.map(([i, t, d]) => `<div>${ico(i)}<span><b>${tr(t)}</b><small>${tr(d)}</small></span></div>`).join('')}</div>`, foot: `<span class="grow"></span><button class="btn gold" data-s="ok">${tr('Vamos allá')}</button>` }, closeSheet);
   if (force) open(); else pendingSheets.push(open);
 }
 $('btnWhats').addEventListener('click', () => whatsNew(true));
 
 /** Todo lo de esta versión que se carga al entrar en la cuenta. */
-function startHub() { hub = null; hubFor = ''; shots = []; newsSoc = {}; toldRel = new Set(); evs = { events: [], polls: [], boost: 1 }; evErr = ''; setPic('chat', null); setPic('dm', null); paintMyName(); loadVips(); loadEvents(); applyLimit(); whatsNew(); }
+function startHub() { hub = null; hubFor = ''; shots = []; newsSoc = {}; toldRel = new Set(); evs = { events: [], polls: [], boost: 1 }; evErr = ''; setPic('chat', null); setPic('dm', null); paintMyName(); loadVips(); startReto(); loadEvents(); applyLimit(); whatsNew(); }
 document.documentElement.dataset.theme = themeNow(); applyZoom();
 
 Object.assign(EN, {
