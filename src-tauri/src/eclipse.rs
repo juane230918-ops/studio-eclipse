@@ -158,6 +158,7 @@ fn view(base: &Path, v: Option<Version>, error: Option<AppError>, online: bool) 
         news: v.as_ref().map(|v| v.news()).or(old.map(|c| c.news)).unwrap_or_default(),
         released: v.as_ref().filter(|v| !v.creada.is_empty()).map(|v| v.creada.clone()),
         build: v.as_ref().map_or(0, |v| v.build),
+        channel: v.as_ref().map(|v| v.canal.clone()).unwrap_or_default(),
         previous: previous(base).map(|p| p.version),
         installed,
         error,

@@ -384,6 +384,8 @@ pub struct CatalogView {
     pub update_available: bool,
     pub error: Option<AppError>,
     pub build: u32,
+    /// Canal de esa versión: «pruebas» o «estable» (solo ECLIPSE; vacío si no se sabe).
+    pub channel: String,
     /// Versión guardada a la que se puede volver (solo ECLIPSE).
     pub previous: Option<String>,
 }
@@ -400,6 +402,7 @@ fn cached_view(base: &Path, slug: &str, error: Option<AppError>) -> CatalogView 
         update_available: false,
         error,
         build: 0,
+        channel: String::new(),
         previous: None,
     }
 }
@@ -418,6 +421,7 @@ async fn online_view(state: &AppState, base: &Path, slug: &str) -> CatalogView {
                 released: rc.released,
                 error: None,
                 build: 0,
+                channel: String::new(),
                 previous: None,
             }
         }

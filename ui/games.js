@@ -277,8 +277,10 @@ function renderGame() {
 
   const p = plays[cur] || {};
   const cells = [[tr('Tiempo jugado'), p.seconds ? fmtPlaytime(p.seconds) : tr('Sin jugar')], [tr('Última partida'), fmtAgo(p.last_played)]];
-  if (inst) cells.push([tr('Versión instalada'), 'v' + inst.version]);
+  if (inst) cells.push([tr('Versión instalada'), 'v' + inst.version + (cur === 'eclipse' && isOwner() && inst.build ? ' · build ' + inst.build : '')]);
   else if (c.version) cells.push([tr('Última versión'), 'v' + c.version]);
+  const chan = cur === 'eclipse' && isOwner() ? eclChannel(c) : '';
+  if (chan) cells.push([tr('Canal'), chan]);
   if (c.size) cells.push([tr('Descarga'), fmtBytes(c.size)]);
   if (c.released) cells.push([tr('Publicada'), fmtDate(c.released)]);
   setHtml($('gpStats'), cells.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join(''));
