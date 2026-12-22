@@ -3,13 +3,15 @@
 //   POST /eclipse/feedback   formulario          → mensaje a Discord (exige sesión)
 //   POST /eclipse/registrar  ficha firmada       → alta de una versión (exige la firma del estudio)
 // El juego nunca pasa por aquí: solo se devuelve el enlace.
-// Secretos: GITHUB_DESCARGAS_TOKEN, GITHUB_DESCARGAS_REPO, DISCORD_FEEDBACK_WEBHOOK.
+// Secretos: GITHUB_DESCARGAS_TOKEN (solo lectura), DISCORD_FEEDBACK_WEBHOOK.
 
 const env = (k: string) => (Deno.env.get(k) ?? "").trim();
 const SB = env("SUPABASE_URL").replace(/\/$/, "");
 const GH = env("GITHUB_API") || "https://api.github.com";
 // Clave PÚBLICA de firma: solo sirve para comprobar, no para firmar.
 const FIRMA_PUBLICA = env("ECLIPSE_FIRMA_PUBLICA") || "da474584e71c92b58a212c024fadff7ebbc941525980e9d3f1421187e28e5cdf";
+// No es secreto; se puede cambiar con la variable del mismo nombre.
+const REPO = env("GITHUB_DESCARGAS_REPO") || "juane230918-ops/eclipse-descargas";
 const LIMITE_GITHUB = 2 * 1024 ** 3;
 
 class Fallo extends Error {
@@ -48,7 +50,7 @@ const cabGitHub = (acepta: string) => ({
 });
 async function buscarArchivo(archivo: string): Promise<Archivo> {
   const [etiqueta, nombre] = archivo.split("/");
-  const r = await fetch(`${GH}/repos/${env("GITHUB_DESCARGAS_REPO")}/releases/tags/${encodeURIComponent(etiqueta)}`, { headers: cabGitHub("application/vnd.github+json") });
+  const r = await fetch(`${GH}/repos/${REPO}/releases/tags/${encodeURIComponent(etiqueta)}`, { headers: cabGitHub("application/vnd.github+json") });
   if (!r.ok) {
     await r.body?.cancel();
     console.error("GitHub, release", r.status); // 401/403: la clave ha caducado o no tiene permiso
