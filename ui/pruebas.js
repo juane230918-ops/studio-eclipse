@@ -1,7 +1,7 @@
 'use strict';
 // STUDIO ECLIPSE — etiqueta de versión en pruebas junto a JUGAR, opinión de los probadores y una sorpresa.
 Object.assign(EN, {
-  'Versión en pruebas': 'Test version', 'Versión estable': 'Stable version', 'Versión {v}': 'Version {v}', 'Te espera una versión en pruebas': 'A test version is waiting', 'En pruebas': 'Testing',
+  '{g} se ha actualizado': '{g} has been updated', 'Versión en pruebas': 'Test version', 'Versión estable': 'Stable version', 'Versión {v}': 'Version {v}', 'Te espera una versión en pruebas': 'A test version is waiting', 'En pruebas': 'Testing',
   'Estás probando esta versión. ¿Qué tal va?': 'You are testing this version. How is it going?', 'Va bien': 'It works well', 'Tiene fallos': 'It has bugs', '¡Gracias! Se lo decimos al estudio.': 'Thanks! We will tell the studio.', 'Los demás jugadores todavía no la tienen.': 'Other players do not have it yet.',
   '{n} dicen que va bien · {m} que falla': '{n} say it works · {m} say it fails', 'ECLIPSE TOTAL': 'TOTAL ECLIPSE',
   'Reciben las versiones en pruebas antes que nadie. Los demás jugadores no las ven.': 'They get test versions before anyone else. Other players cannot see them.', 'Añadir probador': 'Add tester', 'Aún no has elegido a ningún probador.': 'You have not chosen any testers yet.', '{u} ya puede probar las versiones nuevas': '{u} can now try new versions', '¿Quitar a {u} de los probadores? Dejará de recibir versiones en pruebas.': 'Remove {u} from the testers? They will stop getting test versions.', 'por su rol {r}': 'through the {r} role', 'Listo: ya recibes las versiones de prueba.': 'Done: you now get test versions.',
@@ -15,7 +15,8 @@ function noteChannel(c) {
 }
 /** Qué decir junto al botón: null si no hay nada útil que contar a esta cuenta. */
 function testInfo(slug) {
-  if (slug !== ECL || !canTest()) return null;
+  if (!canTest()) return null;
+  if (slug !== ECL) { const o = catOf(slug); return o.channel === 'pruebas' ? { cls: 'test', text: tr(o.installed && o.update_available ? 'Te espera una versión en pruebas' : 'Versión en pruebas'), v: o.version, b: 0 } : null; }
   const c = catOf(ECL), i = c.installed; noteChannel(c);
   if (c.channel === 'pruebas' && (!i || c.update_available)) return { cls: 'test', text: tr(i ? 'Te espera una versión en pruebas' : 'Versión en pruebas'), v: c.version, b: c.build };
   const ch = i && (i.build === c.build && c.channel || chans()[i.build]);
@@ -24,7 +25,7 @@ function testInfo(slug) {
 /** Junto a JUGAR solo se avisa de las versiones en pruebas; lo normal no necesita etiqueta. */
 function testTag(slug) {
   const t = testInfo(slug);
-  return t && t.cls === 'test' ? `<span class="vtag test">${ico('flag')}<span>${esc(t.text)}<small>v${esc(t.v)} · build ${t.b}</small></span></span>` : '';
+  return t && t.cls === 'test' ? `<span class="vtag test">${ico('flag')}<span>${esc(t.text)}<small>v${esc(t.v)}${t.b ? ' · build ' + t.b : ''}</small></span></span>` : '';
 }
 
 /** Pie del menú de los tres puntos: versión instalada y, para quien prueba, de qué tipo es. */

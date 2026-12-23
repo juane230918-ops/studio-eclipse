@@ -181,8 +181,64 @@ impl Releases {
 
 struct RemoteCatalog {
     catalog: Catalog,
+    /// Vacía en los juegos con repositorio privado: su enlace caduca y se pide al descargar.
     pak_url: String,
     released: Option<String>,
+    channel: String,
+}
+
+// ---------- Juegos con repositorio privado ----------
+/// Se descargan con un enlace temporal que da el servidor (función "juegos"), igual que ECLIPSE con la suya.
+const PRIVATE_GAMES: &[&str] = &["bajalavoz"];
+fn is_private(slug: &str) -> bool {
+    PRIVATE_GAMES.contains(&slug)
+}
+#[derive(Deserialize)]
+struct PrivateNews {
+    version: String,
+    #[serde(default)]
+    news: Vec<NewsItem>,
+}
+#[derive(Deserialize)]
+struct PrivateGame {
+    catalogo: Option<Catalog>,
+    #[serde(default)]
+    canal: String,
+    #[serde(default)]
+    publicada: Option<String>,
+    #[serde(default)]
+    historial: Vec<PrivateNews>,
+}
+async fn ask_games(access: &str, what: &str, body: serde_json::Value) -> Res<serde_json::Value> {
+    let req = eclipse::with_login(client()?.post(eclipse::api(&format!("functions/v1/juegos/{what}"))), access).json(&body);
+    eclipse::answer(req.send().await.map_err(net_err)?).await
+}
+async fn private_game(access: &str, slug: &str) -> Res<PrivateGame> {
+    let v = ask_games(access, "version", serde_json::json!({ "juego": slug })).await?;
+    serde_json::from_value(v).map_err(|_| AppError::new("BAD_RESPONSE", "La ficha de la versión no es válida."))
+}
+fn private_catalog(g: PrivateGame, slug: &str, keys: &[&str]) -> Res<RemoteCatalog> {
+    let catalog = g.catalogo.ok_or_else(|| AppError::new("NO_BUILD", "Todavía no hay ninguna versión publicada."))?;
+    if catalog.sha256.len() != 64 || !catalog.sha256.is_ascii() || catalog.size == 0 {
+        return Err(AppError::new("BAD_RESPONSE", "El catálogo publicado no es válido."));
+    }
+    verify_catalog(&catalog, slug, keys)?;
+    Ok(RemoteCatalog { catalog, pak_url: String::new(), released: g.publicada, channel: g.canal })
+}
+async fn private_link(access: &str, slug: &str, version: &str) -> Res<String> {
+    let v = ask_games(access, "descarga", serde_json::json!({ "juego": slug, "version": version })).await?;
+    v.get("url").and_then(|u| u.as_str()).map(String::from).ok_or_else(|| AppError::new("BAD_RESPONSE", "El servidor no dio un enlace válido."))
+}
+/// La versión vigente de un juego, venga de donde venga.
+async fn remote(app: &AppHandle, slug: &str) -> Res<RemoteCatalog> {
+    let state = app.state::<AppState>();
+    if !is_private(slug) {
+        return fetch_catalog(&state, slug).await;
+    }
+    match async { private_game(&user_access(app, &state).await?, slug).await }.await {
+        Ok(g) => private_catalog(g, slug, SIGN_KEYS),
+        Err(e) => Err(eclipse::explain(e).await),
+    }
 }
 async fn fetch_catalog(state: &AppState, slug: &str) -> Res<RemoteCatalog> {
     let rels = releases(state).await?;
@@ -207,7 +263,7 @@ async fn fetch_catalog(state: &AppState, slug: &str) -> Res<RemoteCatalog> {
     }
     // Solo se aceptan versiones firmadas por STUDIO ECLIPSE.
     verify_catalog(&catalog, slug, SIGN_KEYS)?;
-    Ok(RemoteCatalog { catalog, pak_url, released: rel.published_at.clone() })
+    Ok(RemoteCatalog { catalog, pak_url, released: rel.published_at.clone(), channel: String::new() })
 }
 
 // ---------- Fichas de los juegos (Supabase) ----------
@@ -407,8 +463,8 @@ fn cached_view(base: &Path, slug: &str, error: Option<AppError>) -> CatalogView 
         previous: None,
     }
 }
-async fn online_view(state: &AppState, base: &Path, slug: &str) -> CatalogView {
-    match fetch_catalog(state, slug).await {
+async fn online_view(app: &AppHandle, base: &Path, slug: &str) -> CatalogView {
+    match remote(app, slug).await {
         Ok(rc) => {
             let _ = write_json(&cache_file(base, slug), &rc.catalog);
             let installed = installed_ok(base, slug);
@@ -422,7 +478,7 @@ async fn online_view(state: &AppState, base: &Path, slug: &str) -> CatalogView {
                 released: rc.released,
                 error: None,
                 build: 0,
-                channel: String::new(),
+                channel: rc.channel,
                 previous: None,
             }
         }
@@ -439,9 +495,9 @@ pub async fn get_catalogs(app: AppHandle, state: State<'_, AppState>, games: Vec
         return Ok(games.iter().map(|g| if g == MAIN_GAME { eclipse::cached_view(&base, None) } else { cached_view(&base, g, None) }).collect());
     }
     let _ = releases(&state).await; // una sola consulta para todos
-    let (app, state, base) = (&app, &*state, base.as_path());
+    let (app, base) = (&app, base.as_path());
     Ok(futures_util::future::join_all(games.iter().map(|g| async move {
-        if g == MAIN_GAME { eclipse::online_view(app, base).await } else { online_view(state, base, g).await }
+        if g == MAIN_GAME { eclipse::online_view(app, base).await } else { online_view(app, base, g).await }
     })).await)
 }
 
@@ -462,7 +518,14 @@ pub async fn news_history(app: AppHandle, state: State<'_, AppState>) -> Res<Vec
     require_user(&state)?;
     let mine: Vec<ReleaseNews> = eclipse::history(&app).await.into_iter().map(|(b, version, news)| ReleaseNews { key: format!("build-{b}"), game: MAIN_GAME.into(), version, news }).collect();
     let old = old_news(&app, &state).await?;
-    Ok(mine.into_iter().chain(old).collect())
+    let mut own = vec![];
+    if let Ok(access) = user_access(&app, &state).await {
+        for slug in PRIVATE_GAMES {
+            let Ok(g) = private_game(&access, slug).await else { continue };
+            own.extend(g.historial.into_iter().map(|h| ReleaseNews { key: format!("{slug}-{}", h.version), game: slug.to_string(), version: h.version, news: h.news }));
+        }
+    }
+    Ok(mine.into_iter().chain(own).chain(old).collect())
 }
 async fn old_news(app: &AppHandle, state: &AppState) -> Res<Vec<ReleaseNews>> {
     let path = base_dir(app)?.join("news.cache.json");
@@ -536,7 +599,7 @@ pub async fn install_game(app: AppHandle, state: State<'_, AppState>, game: Stri
 async fn run_install(app: &AppHandle, state: &AppState, slug: &str, force: bool) -> Res<Installed> {
     not_playing(state, slug)?;
     let base = base_dir(app)?;
-    let rc = fetch_catalog(state, slug).await?;
+    let rc = remote(app, slug).await?;
     let cat = rc.catalog;
     if !force {
         if let Some(inst) = installed_ok(&base, slug) {
@@ -562,7 +625,20 @@ async fn run_install(app: &AppHandle, state: &AppState, slug: &str, force: bool)
     // ---- Descarga con reanudación ----
     let mut attempt = 0;
     loop {
-        match download_to(&|d, t, s| emit(app, "download", d, t, s), state, &rc.pak_url, cat.size, &part).await {
+        let before = part_len(&part);
+        let got = async {
+            if before == cat.size {
+                return Ok(());
+            }
+            // El enlace privado caduca en minutos: en cada intento se pide uno nuevo y se sigue donde iba.
+            let url = if is_private(slug) { private_link(&user_access(app, &app.state::<AppState>()).await?, slug, &cat.version).await? } else { rc.pak_url.clone() };
+            download_to(&|d, t, s| emit(app, "download", d, t, s), state, &url, cat.size, &part).await
+        }
+        .await;
+        if is_private(slug) && part_len(&part) > before {
+            attempt = 0;
+        }
+        match got {
             Ok(()) => break,
             Err(e) if e.code == "PAUSED" => return Err(e),
             Err(e) if e.code == "NETWORK" && attempt < MAX_RETRIES => {
@@ -596,7 +672,7 @@ async fn run_install(app: &AppHandle, state: &AppState, slug: &str, force: bool)
             return Err(AppError::new("HASH_MISMATCH", "El paquete descargado está dañado. Pulsa REINTENTAR."));
         }
         emit(&app2, "decrypt", 0, 1, 0.0);
-        let zip = decrypt_pak(&fs::read(&part).map_err(io_err)?)?;
+        let zip = open_pak(fs::read(&part).map_err(io_err)?, &cat.pak)?;
         let inst = install_zip(&base, &slug2, zip, &cat, |a, b| emit(&app2, "install", a, b, 0.0))?;
         let _ = fs::remove_file(&part);
         Ok(inst)
@@ -775,6 +851,10 @@ fn install_zip(base: &Path, slug: &str, zip_bytes: Vec<u8>, cat: &Catalog, step:
     Ok(inst)
 }
 
+/// Los paquetes .pak van cifrados; los .zip de los repositorios privados, no: ya los protegen el permiso y la firma.
+fn open_pak(data: Vec<u8>, name: &str) -> Res<Vec<u8>> {
+    if name.to_lowercase().ends_with(".zip") { Ok(data) } else { decrypt_pak(&data) }
+}
 fn decrypt_pak(data: &[u8]) -> Res<Vec<u8>> {
     if data.len() < 20 || &data[..8] != PAK_MAGIC {
         return Err(AppError::new("BAD_PAK", "El paquete no tiene el formato de STUDIO ECLIPSE."));
@@ -1323,6 +1403,40 @@ mod tests {
         assert!(read_link(b"", &mut pos).is_empty());
     }
 
+    /// Ficha firmada de verdad por publicar/baja-la-voz/firmar.mjs, si la prueba la recibe.
+    #[test]
+    fn juego_privado() {
+        let b = tmp("privado");
+        let none = PrivateGame { catalogo: None, canal: String::new(), publicada: None, historial: vec![] };
+        assert_eq!(private_catalog(none, "bajalavoz", SIGN_KEYS).err().unwrap().code, "NO_BUILD");
+        let with = |c: Catalog| PrivateGame { catalogo: Some(c), canal: "estable".into(), publicada: None, historial: vec![] };
+        assert_eq!(private_catalog(with(cat("bajalavoz", "BajaLaVoz.exe")), "bajalavoz", SIGN_KEYS).err().unwrap().code, "BAD_SIGNATURE");
+        // Carpeta entera: el .exe, los .dll y las licencias
+        let mut c = cat("bajalavoz", "BajaLaVoz.exe");
+        c.pak = "BajaLaVoz_v3.5.zip".into();
+        let z = zip_of(&[("BajaLaVoz.exe", "uno"), ("LICENCIA-A.txt", "a"), ("LICENCIA-B.txt", "b")]);
+        let i = install_zip(&b, "bajalavoz", open_pak(z, &c.pak).unwrap(), &c, |_, _| {}).unwrap();
+        assert_eq!(i.exe, "BajaLaVoz.exe");
+        c.version = "3.6".into();
+        let z = zip_of(&[("BajaLaVoz.exe", "dos"), ("libeosg.dll", "x"), ("x64/xaudio.dll", "y"), ("LICENCIA-A.txt", "a"), ("LICENCIA-B.txt", "b")]);
+        install_zip(&b, "bajalavoz", open_pak(z, &c.pak).unwrap(), &c, |_, _| {}).unwrap();
+        let d = game_dir(&b, "bajalavoz");
+        assert!(["libeosg.dll", "x64/xaudio.dll", "LICENCIA-A.txt", "LICENCIA-B.txt"].iter().all(|f| d.join(f).is_file()));
+        assert_eq!(fs::read(d.join("BajaLaVoz.exe")).unwrap(), b"dos");
+        assert_eq!(installed_ok(&b, "bajalavoz").unwrap().version, "3.6");
+        // Un .pak sin cifrar no cuela
+        assert!(open_pak(zip_of(&[("a", "b")]), "x.pak").is_err());
+        if let Ok(dir) = std::env::var("PRUEBA_FIRMA") {
+            let dir = PathBuf::from(dir);
+            let c: Catalog = read_json(&dir.join("catalog-bajalavoz.json")).unwrap();
+            let rc = private_catalog(with(c.clone()), "bajalavoz", SIGN_KEYS).unwrap();
+            assert_eq!(hash_file(&dir.join(&c.pak), |_| {}).unwrap(), rc.catalog.sha256);
+            assert!(private_catalog(with(Catalog { version: "9.9".into(), ..c.clone() }), "bajalavoz", SIGN_KEYS).is_err());
+            assert!(private_catalog(with(c), "otro", SIGN_KEYS).is_err());
+            fs::write(dir.join("ok"), "1").unwrap();
+        }
+        fs::remove_dir_all(b).unwrap();
+    }
     #[test]
     fn coop_address() {
         let ip = |l: &[&str]| l.iter().map(|s| s.parse().unwrap()).collect::<Vec<Ipv4Addr>>();

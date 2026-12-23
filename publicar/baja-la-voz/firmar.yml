@@ -1,0 +1,33 @@
+# Al publicar una versión (Release vX.Y con BajaLaVoz_vX.Y.zip), comprueba el .zip y le añade su ficha firmada.
+# Sin esa ficha, el launcher STUDIO ECLIPSE no la instala.
+name: Firmar para el launcher
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      etiqueta: { description: "Etiqueta de la versión, p. ej. v3.5", required: true }
+concurrency: firmar-launcher
+permissions:
+  contents: write
+jobs:
+  firmar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      ETIQUETA: ${{ inputs.etiqueta || github.event.release.tag_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: .github
+      - name: Comprobar y firmar
+        env:
+          ECLIPSE_FIRMA_PRIVADA: ${{ secrets.ECLIPSE_FIRMA_PRIVADA }}
+        run: |
+          mkdir version
+          gh release download "$ETIQUETA" --pattern "BajaLaVoz_$ETIQUETA.zip" --dir version
+          node .github/firmar.mjs "$ETIQUETA" version
+          gh release upload "$ETIQUETA" version/catalog-bajalavoz.json --clobber

@@ -8,7 +8,7 @@ Object.assign(EN, {
   '¿Volver a ECLIPSE v{v}? Tus partidas no se tocan, pero una versión más antigua podría no entender una partida guardada con la nueva.': 'Go back to ECLIPSE v{v}? Your saves are not touched, but an older version may not understand a game saved with the new one.',
   'ECLIPSE no ha arrancado bien tras actualizarse. ¿Volver a la versión anterior (v{v})? Tus partidas no se tocan.': 'ECLIPSE did not start properly after updating. Go back to the previous version (v{v})? Your saves are not touched.',
   'Volver': 'Go back', 'Seguir con esta': 'Keep this one', 'Ahora tienes ECLIPSE v{v}.': 'You now have ECLIPSE v{v}.',
-  'Actualizar ECLIPSE automáticamente': 'Update ECLIPSE automatically', 'Descarga sola la versión nueva. Si estás jugando, espera a que cierres el juego.': 'Downloads the new version by itself. If you are playing, it waits until you close the game.',
+  'Actualizar los juegos automáticamente': 'Update games automatically', 'Descarga sola la versión nueva. Si estás jugando, espera a que cierres el juego.': 'Downloads the new version by itself. If you are playing, it waits until you close the game.',
   'Recibir versiones de prueba': 'Get test versions', 'Solo tu cuenta las ve.': 'Only your account can see them.',
   'Versiones de ECLIPSE': 'ECLIPSE versions', 'Se publican desde GitHub Actions. Aquí decides quién las recibe.': 'They are published from GitHub Actions. Here you decide who gets them.',
   'solo probadores': 'testers only', 'todos': 'everyone', 'Pasar a estable': 'Move to stable', 'Pasar a pruebas': 'Move to testing', 'Retirar': 'Withdraw', 'Activar': 'Activate', 'Pruebas': 'Testing', 'Estable': 'Stable', 'Retirada': 'Withdrawn',
@@ -24,7 +24,7 @@ let eclSet = null, eclTried = 0, eclTimer = null;
 async function autoEclipse() {
   clearTimeout(eclTimer);
   if (!eclSet) try { eclSet = await invoke('eclipse_settings') || { auto: true, canal: 'estable' }; } catch { return; }
-  paintEclSet();
+  paintEclSet(); autoOthers();
   const c = catOf(ECL);
   if (!me || !eclSet.auto || !c.checked || !c.update_available || eclTried === c.build || installing === ECL || queue.includes(ECL)) return;
   let open = running.includes(ECL);
@@ -32,6 +32,16 @@ async function autoEclipse() {
   if (open) { line(ECL, '', tr('Hay una versión nueva. Se instalará al cerrar ECLIPSE.')); renderGame(); eclTimer = setTimeout(autoEclipse, 10000); return; }
   eclTried = c.build; // un intento por versión: si falla o se pausa, manda el jugador
   enqueue(ECL);
+}
+/** Los demás juegos también se actualizan solos, cuando no se está jugando. Un intento por versión. */
+const autoTried = {};
+function autoOthers() {
+  if (!me || !eclSet || !eclSet.auto || running.length) return;
+  for (const g of games) {
+    const c = catOf(g.slug), s = g.slug;
+    if (s === ECL || !c.checked || !c.update_available || autoTried[s] === c.version || installing === s || queue.includes(s) || paused.has(s)) continue;
+    autoTried[s] = c.version; enqueue(s);
+  }
 }
 function paintEclSet() {
   $('setEclAuto').checked = eclSet.auto; $('setEclTest').checked = eclSet.canal === 'pruebas';
@@ -43,10 +53,11 @@ async function saveEclSet() {
 }
 $('setEclAuto').addEventListener('change', saveEclSet);
 $('setEclTest').addEventListener('change', saveEclSet);
-/** Pregunta solo por ECLIPSE, sin tocar los demás juegos. */
+/** Pregunta por ECLIPSE y por los juegos instalados. */
 async function checkEclVersion() {
   if (!me || installing === ECL) return;
-  try { const [c] = await invoke('get_catalogs', { games: [ECL], offline: false }); if (c) cats[ECL] = { ...c, checked: true }; } catch { return; }
+  const l = [ECL, ...games.map((g) => g.slug).filter((s) => s !== ECL && s !== installing && catOf(s).installed)];
+  try { (await invoke('get_catalogs', { games: l, offline: false })).forEach((c) => { cats[c.game] = { ...c, checked: true }; }); } catch { return; }
   renderAll(); autoEclipse();
 }
 setInterval(checkEclVersion, 3600000);

@@ -88,7 +88,7 @@ fn not_open(base: &Path) -> Res<()> { if is_open(base) { Err(in_use()) } else { 
 
 // ---------- Servidor ----------
 /// Distingue "no tienes Internet" de "el servidor está en pausa o caído".
-async fn explain(e: AppError) -> AppError {
+pub(super) async fn explain(e: AppError) -> AppError {
     if e.code != "NETWORK" { return e; }
     let up = match client() {
         Ok(c) => c.head("https://github.com").timeout(Duration::from_secs(8)).send().await.is_ok(),
@@ -99,7 +99,7 @@ async fn explain(e: AppError) -> AppError {
 fn server_down() -> AppError {
     AppError::new("SERVER_DOWN", "El servidor de STUDIO ECLIPSE no responde: puede estar en pausa. Puedes jugar a la versión instalada; las descargas volverán cuando se reactive.")
 }
-async fn answer(resp: reqwest::Response) -> Res<serde_json::Value> {
+pub(super) async fn answer(resp: reqwest::Response) -> Res<serde_json::Value> {
     let status = resp.status().as_u16();
     let v: serde_json::Value = resp.json().await.unwrap_or_default();
     if (200..300).contains(&status) { return Ok(v); }
@@ -111,10 +111,10 @@ async fn answer(resp: reqwest::Response) -> Res<serde_json::Value> {
         _ => AppError::new("SERVER", "El servidor no pudo atender la petición."),
     })
 }
-fn with_login(r: reqwest::RequestBuilder, access: &str) -> reqwest::RequestBuilder {
+pub(super) fn with_login(r: reqwest::RequestBuilder, access: &str) -> reqwest::RequestBuilder {
     r.header("apikey", SUPABASE_KEY).header(reqwest::header::AUTHORIZATION, format!("Bearer {access}")).timeout(Duration::from_secs(30))
 }
-fn api(path: &str) -> String { format!("{}/{path}", SUPABASE_URL.trim_end_matches('/')) }
+pub(super) fn api(path: &str) -> String { format!("{}/{path}", SUPABASE_URL.trim_end_matches('/')) }
 /// Versiones que esta cuenta puede ver, de la más nueva a la más antigua. El permiso lo decide la base de datos.
 async fn versions(access: &str, canal: &str, extra: &str) -> Res<Vec<Version>> {
     // Quien prueba recibe también las estables si son más nuevas.

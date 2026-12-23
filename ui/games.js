@@ -270,7 +270,7 @@ function renderGame() {
   setHtml($('gpMenuVer'), menuVer(cur)); $('gpMenuVer').classList.toggle('hidden', !inst);
 
   $('updateNote').classList.toggle('hidden', s !== 'update');
-  $('updateNoteText').textContent = trf('Nueva versión de {g} disponible (v{v}).', { g: g.title, v: c.version + (testInfo(cur) ? ' · build ' + c.build : '') });
+  $('updateNoteText').textContent = trf('Nueva versión de {g} disponible (v{v}).', { g: g.title, v: c.version + (c.build && testInfo(cur) ? ' · build ' + c.build : '') });
   const l = lines[cur] || (c.error && s !== 'soon' ? (c.error.code === 'NO_BUILD' ? { kind: '', text: tr('Todavía no hay ninguna versión publicada.') }
     : { kind: inst ? '' : 'err', text: inst && c.error.code !== 'SERVER_DOWN' && c.error.code !== 'NEED_LOGIN' ? tr('Sin conexión. Puedes jugar a la versión instalada.') : errMsg(c.error) }) : { kind: '', text: '' });
   setStatus($('libStatus'), l.kind, l.text);
@@ -354,8 +354,8 @@ async function runQueue() {
   installing = null; prog = null;
   await refreshCats();
   if (done) {
-    const newer = slug === 'eclipse' && eclipseNewer(before);
-    popup({ icon: `<span class="pop-cover">${artOf(gameOf(slug), 'cover')}</span>`, title: newer ? tr('ECLIPSE se ha actualizado') : title, text: newer ? trf('Versión {v}. Pulsa para ver las novedades', { v: catOf(slug).installed.version }) : tr('Instalado y listo para jugar'), sound: 'done', go: () => (newer ? eclipseNews() : openGame(slug)) });
+    const newer = slug === 'eclipse' && eclipseNewer(before), up = !newer && before && before.version !== catOf(slug).installed?.version;
+    popup({ icon: `<span class="pop-cover">${artOf(gameOf(slug), 'cover')}</span>`, title: newer ? tr('ECLIPSE se ha actualizado') : up ? trf('{g} se ha actualizado', { g: title }) : title, text: newer || up ? trf('Versión {v}. Pulsa para ver las novedades', { v: catOf(slug).installed.version }) : tr('Instalado y listo para jugar'), sound: 'done', go: () => (newer ? eclipseNews() : openGame(slug)) });
   }
   loadStorage();
   runQueue();
@@ -422,7 +422,7 @@ async function uninstall(slug) {
   await refreshCats(); loadStorage();
 }
 async function listenGames() {
-  await T.event.listen('game-exit', ({ payload }) => { running = running.filter((s) => s !== payload); endSes(payload); setTimeout(resumeDownloads, 800); loadPlays(); pingPresence(); loadStats(); loadPass(); social('set_activity', { p_text: '' }).catch(() => {}); setTimeout(() => flushAchs().then(showSessionAchs), 1500); });
+  await T.event.listen('game-exit', ({ payload }) => { running = running.filter((s) => s !== payload); endSes(payload); setTimeout(() => { resumeDownloads(); autoOthers(); }, 800); loadPlays(); pingPresence(); loadStats(); loadPass(); social('set_activity', { p_text: '' }).catch(() => {}); setTimeout(() => flushAchs().then(showSessionAchs), 1500); });
   await T.event.listen('eclipse-failed', () => backEclipse(true));
   await T.event.listen('eclipse-crash', eclipseCrashed);
   await T.event.listen('game-link', ({ payload }) => onGameLink(payload));
