@@ -267,6 +267,7 @@ function renderGame() {
   $('gpMenu').querySelectorAll('[data-m]').forEach((b) => b.classList.toggle('hidden', b.dataset.m === 'edit' ? !isOwner() : b.dataset.m === 'folder' ? !inst : !idle || (['fix', 'back'].includes(b.dataset.m) ? cur !== 'eclipse' : ['verify', 'repair'].includes(b.dataset.m) && cur === 'eclipse')));
   if (cur === 'eclipse') { $('btnEclBack').textContent = trf('Volver a la versión anterior (v{v})', { v: c.previous }); if (!c.previous) $('btnEclBack').classList.add('hidden'); }
   $('gpMore').classList.toggle('hidden', !inst && !isOwner());
+  setHtml($('gpMenuVer'), menuVer(cur)); $('gpMenuVer').classList.toggle('hidden', !inst);
 
   $('updateNote').classList.toggle('hidden', s !== 'update');
   $('updateNoteText').textContent = trf('Nueva versión de {g} disponible (v{v}).', { g: g.title, v: c.version + (testInfo(cur) ? ' · build ' + c.build : '') });
@@ -279,8 +280,6 @@ function renderGame() {
   const cells = [[tr('Tiempo jugado'), p.seconds ? fmtPlaytime(p.seconds) : tr('Sin jugar')], [tr('Última partida'), fmtAgo(p.last_played)]];
   if (inst) cells.push([tr('Versión instalada'), 'v' + inst.version + (cur === 'eclipse' && canTest() && inst.build ? ' · build ' + inst.build : '')]);
   else if (c.version) cells.push([tr('Última versión'), 'v' + c.version]);
-  const chan = cur === 'eclipse' && canTest() ? eclChannel(c) : '';
-  if (chan) cells.push([tr('Canal'), chan]);
   if (c.size) cells.push([tr('Descarga'), fmtBytes(c.size)]);
   if (c.released) cells.push([tr('Publicada'), fmtDate(c.released)]);
   setHtml($('gpStats'), cells.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join(''));

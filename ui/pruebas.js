@@ -1,7 +1,7 @@
 'use strict';
 // STUDIO ECLIPSE — etiqueta de versión en pruebas junto a JUGAR, opinión de los probadores y una sorpresa.
 Object.assign(EN, {
-  'Versión en pruebas': 'Test version', 'Versión estable': 'Stable version', 'Te espera una versión en pruebas': 'A test version is waiting', 'En pruebas': 'Testing',
+  'Versión en pruebas': 'Test version', 'Versión estable': 'Stable version', 'Versión {v}': 'Version {v}', 'Te espera una versión en pruebas': 'A test version is waiting', 'En pruebas': 'Testing',
   'Estás probando esta versión. ¿Qué tal va?': 'You are testing this version. How is it going?', 'Va bien': 'It works well', 'Tiene fallos': 'It has bugs', '¡Gracias! Se lo decimos al estudio.': 'Thanks! We will tell the studio.', 'Los demás jugadores todavía no la tienen.': 'Other players do not have it yet.',
   '{n} dicen que va bien · {m} que falla': '{n} say it works · {m} say it fails', 'ECLIPSE TOTAL': 'TOTAL ECLIPSE',
   'Reciben las versiones en pruebas antes que nadie. Los demás jugadores no las ven.': 'They get test versions before anyone else. Other players cannot see them.', 'Añadir probador': 'Add tester', 'Aún no has elegido a ningún probador.': 'You have not chosen any testers yet.', '{u} ya puede probar las versiones nuevas': '{u} can now try new versions', '¿Quitar a {u} de los probadores? Dejará de recibir versiones en pruebas.': 'Remove {u} from the testers? They will stop getting test versions.', 'por su rol {r}': 'through the {r} role', 'Listo: ya recibes las versiones de prueba.': 'Done: you now get test versions.',
@@ -21,9 +21,17 @@ function testInfo(slug) {
   const ch = i && (i.build === c.build && c.channel || chans()[i.build]);
   return ch ? { cls: ch === 'pruebas' ? 'test' : 'est', text: tr(ch === 'pruebas' ? 'Versión en pruebas' : 'Versión estable'), v: i.version, b: i.build, mine: ch === 'pruebas' } : null;
 }
+/** Junto a JUGAR solo se avisa de las versiones en pruebas; lo normal no necesita etiqueta. */
 function testTag(slug) {
   const t = testInfo(slug);
-  return t ? `<span class="vtag ${t.cls}">${ico(t.cls === 'test' ? 'flag' : 'check')}<span>${esc(t.text)}<small>v${esc(t.v)} · build ${t.b}</small></span></span>` : '';
+  return t && t.cls === 'test' ? `<span class="vtag test">${ico('flag')}<span>${esc(t.text)}<small>v${esc(t.v)} · build ${t.b}</small></span></span>` : '';
+}
+
+/** Pie del menú de los tres puntos: versión instalada y, para quien prueba, de qué tipo es. */
+function menuVer(slug) {
+  const i = catOf(slug).installed; if (!i) return '';
+  const chan = slug === ECL && canTest() ? eclChannel(catOf(slug)) : '';
+  return `<b>${esc(trf('Versión {v}', { v: i.version }))}${chan && i.build ? ' · build ' + i.build : ''}</b>${chan ? `<small>${esc(chan)}</small>` : ''}`;
 }
 
 // ---------- ¿Qué tal va? ----------
