@@ -229,6 +229,15 @@ async fn private_link(access: &str, slug: &str, version: &str) -> Res<String> {
     let v = ask_games(access, "descarga", serde_json::json!({ "juego": slug, "version": version })).await?;
     v.get("url").and_then(|u| u.as_str()).map(String::from).ok_or_else(|| AppError::new("BAD_RESPONSE", "El servidor no dio un enlace válido."))
 }
+/// Versiones de un juego con repositorio propio y quién las recibe. El servidor solo se las da al dueño.
+#[tauri::command]
+pub async fn private_versions(app: AppHandle, state: State<'_, AppState>, game: String) -> Res<serde_json::Value> {
+    if !is_private(&game) {
+        return Ok(serde_json::Value::Null);
+    }
+    let access = user_access(&app, &state).await?;
+    Ok(ask_games(&access, "versiones", serde_json::json!({ "juego": game })).await?["versiones"].take())
+}
 /// La versión vigente de un juego, venga de donde venga.
 async fn remote(app: &AppHandle, slug: &str) -> Res<RemoteCatalog> {
     let state = app.state::<AppState>();

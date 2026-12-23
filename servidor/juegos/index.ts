@@ -1,9 +1,11 @@
 // STUDIO ECLIPSE — función del servidor (Supabase Edge Function "juegos").
 // Juegos con su propio repositorio PRIVADO, uno por juego. ECLIPSE no pasa por aquí.
 //   POST /juegos/version   {juego}           → última versión que puede recibir esta cuenta (exige sesión)
+//   POST /juegos/versiones {juego}           → todas, con quién las recibe (solo el dueño)
 //   POST /juegos/descarga  {juego, version}  → enlace temporal de GitHub (exige sesión)
 // Una Release cuenta si su etiqueta es vX.Y y lleva el .zip y su ficha firmada (catalog-<juego>.json).
-// Las marcadas como "pre-release" solo las reciben los probadores. El .zip nunca pasa por aquí.
+// Las marcadas como "pre-release" solo las reciben los probadores, salvo que el dueño diga otra cosa desde el
+// launcher (tabla juego_canales). El .zip nunca pasa por aquí.
 // Secreto: GITHUB_DESCARGAS_TOKEN (solo lectura, con acceso a todos los repositorios de la lista).
 
 const env = (k: string) => (Deno.env.get(k) ?? "").trim();
@@ -21,7 +23,7 @@ const json = (cuerpo: unknown, estado = 200) =>
 const caido = () => new Fallo(502, "El servidor de descargas no está disponible ahora. Inténtalo más tarde.");
 
 /** La base de datos decide, con la sesión de quien pide, si puede recibir el juego. */
-async function permiso(req: Request, juego: string, bajar: boolean): Promise<{ pruebas: boolean }> {
+async function permiso(req: Request, juego: string, bajar: boolean): Promise<{ pruebas: boolean; owner?: boolean; canales?: Record<string, string> }> {
   const autorizacion = req.headers.get("authorization") ?? "", apikey = req.headers.get("apikey") ?? "";
   if (!/^Bearer ey/.test(autorizacion) || !apikey) throw new Fallo(401, "Inicia sesión para continuar.");
   const r = await fetch(`${SB}/rest/v1/rpc/juego_permiso`, {
@@ -94,8 +96,9 @@ async function leerFicha(v: Version) {
 async function pedir(req: Request, bajar: boolean) {
   const c = await req.json().catch(() => ({}));
   if (typeof c?.juego !== "string" || !Object.hasOwn(JUEGOS, c.juego)) throw new Fallo(404, "Ese juego no existe.");
-  const { pruebas } = await permiso(req, c.juego, bajar);
-  return { juego: c.juego as string, version: c.version, lista: (await versiones(c.juego)).filter((v) => pruebas || !v.pruebas) };
+  const { pruebas, owner, canales = {} } = await permiso(req, c.juego, bajar);
+  const todas = (await versiones(c.juego)).map((v) => ({ ...v, canal: canales[v.version] ?? (v.pruebas ? "pruebas" : "estable") }));
+  return { juego: c.juego as string, version: c.version, owner, todas, lista: todas.filter((v) => v.canal === "estable" || (pruebas && v.canal === "pruebas")) };
 }
 async function version(req: Request) {
   const { juego, lista } = await pedir(req, false);
@@ -104,7 +107,12 @@ async function version(req: Request) {
   if (!v) return json({ catalogo: null, historial: [] });
   // La firma la comprueba el launcher: aquí solo se añaden las novedades.
   const catalogo = { ...await leerFicha(v), news: noticias(v) };
-  return json({ catalogo, canal: v.pruebas ? "pruebas" : "estable", publicada: v.fecha, historial: lista.map((x) => ({ version: x.version, news: noticias(x) })) });
+  return json({ catalogo, canal: v.canal, publicada: v.fecha, historial: lista.map((x) => ({ version: x.version, news: noticias(x) })) });
+}
+async function versionesDueno(req: Request) {
+  const { owner, todas } = await pedir(req, false);
+  if (!owner) throw new Fallo(403, "Solo la cuenta del estudio puede hacer esto.");
+  return json({ versiones: todas.map((v) => ({ version: v.version, canal: v.canal, tamano: v.zip.size, fecha: v.fecha })) });
 }
 async function descarga(req: Request) {
   const { lista, version: pedida } = await pedir(req, true);
@@ -113,7 +121,7 @@ async function descarga(req: Request) {
   return json({ url: await enlace(v.zip) });
 }
 
-const rutas: Record<string, (r: Request) => Promise<Response>> = { version, descarga };
+const rutas: Record<string, (r: Request) => Promise<Response>> = { version, versiones: versionesDueno, descarga };
 Deno.serve(async (req) => {
   try {
     const ruta = rutas[new URL(req.url).pathname.split("/").pop() ?? ""];

@@ -939,7 +939,8 @@ async fn supabase_rpc(name: &str, body: serde_json::Value) -> Res<serde_json::Va
 
 /// Funciones sociales que la interfaz puede llamar con el login del jugador.
 /// Lista cerrada: el permiso real lo decide cada función en la base de datos.
-const SOCIAL_RPC: [&str; 127] = [
+const SOCIAL_RPC: [&str; 128] = [
+    "juego_version_canal",
     "friends_list", "search_players", "player_profile", "save_profile", "mod_clear_profile", "sync_game_time", "online_players", "community_feed",
     "groups_list", "group_create", "group_add", "group_rename", "group_leave", "group_send", "group_feed", "dm_feed", "send_invite", "inbox",
     "set_activity", "game_achs", "game_ach_save", "game_ach_delete", "game_ach_unlock", "ach_rarity", "shop_state", "buy_set",
@@ -1266,6 +1267,7 @@ fn main() {
             eclipse::eclipse_settings_save,
             eclipse::eclipse_open,
             eclipse::eclipse_rollback,
+            games::private_versions,
             eclipse::eclipse_versions,
             eclipse::eclipse_version_set,
             partidas::saves_list,

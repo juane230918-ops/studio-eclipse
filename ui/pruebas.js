@@ -1,6 +1,7 @@
 'use strict';
 // STUDIO ECLIPSE — etiqueta de versión en pruebas junto a JUGAR, opinión de los probadores y una sorpresa.
 Object.assign(EN, {
+  'Versiones de {g}': '{g} versions', 'Se publican solas en pruebas. Aquí decides quién las recibe.': 'They are published to testing automatically. Here you decide who gets them.', '¿Dar la v{v} de {g} a todos los jugadores?': 'Give {g} v{v} to all players?', 'Listo: ya la reciben todos.': 'Done: everyone gets it now.', 'Listo: ahora solo la reciben los probadores.': 'Done: only testers get it now.', 'Listo: ya no la recibe nadie.': 'Done: nobody gets it anymore.',
   '{g} se ha actualizado': '{g} has been updated', 'Versión en pruebas': 'Test version', 'Versión estable': 'Stable version', 'Versión {v}': 'Version {v}', 'Te espera una versión en pruebas': 'A test version is waiting', 'En pruebas': 'Testing',
   'Estás probando esta versión. ¿Qué tal va?': 'You are testing this version. How is it going?', 'Va bien': 'It works well', 'Tiene fallos': 'It has bugs', '¡Gracias! Se lo decimos al estudio.': 'Thanks! We will tell the studio.', 'Los demás jugadores todavía no la tienen.': 'Other players do not have it yet.',
   '{n} dicen que va bien · {m} que falla': '{n} say it works · {m} say it fails', 'ECLIPSE TOTAL': 'TOTAL ECLIPSE',
@@ -31,7 +32,7 @@ function testTag(slug) {
 /** Pie del menú de los tres puntos: versión instalada y, para quien prueba, de qué tipo es. */
 function menuVer(slug) {
   const i = catOf(slug).installed; if (!i) return '';
-  const chan = slug === ECL && canTest() ? eclChannel(catOf(slug)) : '';
+  const o = catOf(slug), chan = !canTest() ? '' : slug === ECL ? eclChannel(o) : o.version === i.version && o.channel ? tr(o.channel === 'pruebas' ? 'Pruebas' : 'Estable') + ' · ' + tr(o.channel === 'pruebas' ? 'solo probadores' : 'todos') : '';
   return `<b>${esc(trf('Versión {v}', { v: i.version }))}${chan && i.build ? ' · build ' + i.build : ''}</b>${chan ? `<small>${esc(chan)}</small>` : ''}`;
 }
 
@@ -53,6 +54,23 @@ $('gpAsk').addEventListener('click', async (e) => {
   if (!v) { fbTab('msg'); openFeedback('bug'); $('fbGame').value = ECL; $('fbLog').checked = true; loadFbInfo(); }
 });
 const opinText = (v) => (v.bien || v.mal ? `<small>${trf('{n} dicen que va bien · {m} que falla', { n: v.bien || 0, m: v.mal || 0 })}</small>` : '');
+
+// ---------- Juegos con repositorio propio (owner) ----------
+const OWN_REPO = ['bajalavoz'];
+async function loadOwnVersions() {
+  const box = $('ownVers'), l = isOwner() ? OWN_REPO.filter((s) => gameOf(s)) : [];
+  if (!l.length) { box._list = {}; return setHtml(box, ''); }
+  const got = await Promise.all(l.map((s) => invoke('private_versions', { game: s }).then((v) => ({ v: v || [] }), (err) => ({ v: [], err }))));
+  box._list = Object.fromEntries(l.map((s, i) => [s, got[i].v]));
+  setHtml(box, l.map((s, i) => `<div class="card"><h3>${esc(trf('Versiones de {g}', { g: gameTitle(s) }))}</h3><p class="muted">${tr('Se publican solas en pruebas. Aquí decides quién las recibe.')}</p>${got[i].err ? `<p class="muted">${esc(errMsg(got[i].err))}</p>` : got[i].v.map((v) => `<div class="row"><span class="row-t"><b>v${esc(v.version)}</b><small>${fmtBytes(v.tamano)} · ${esc(fmtDate(v.fecha))}</small></span><i class="tag2">${tr(v.canal === 'retirada' ? 'Retirada' : v.canal === 'estable' ? 'Estable' : 'Pruebas')}</i>${[v.canal === 'estable' ? ['pruebas', 'Pasar a pruebas'] : ['estable', 'Pasar a estable'], v.canal === 'retirada' ? ['pruebas', 'Pasar a pruebas'] : ['retirada', 'Retirar']].map(([c, n]) => `<button class="btn ghost sm" data-g="${esc(s)}" data-v="${esc(v.version)}" data-c="${c}">${tr(n)}</button>`).join('')}</div>`).join('') || `<p class="muted">${tr('Todavía no hay versiones.')}</p>`}</div>`).join(''));
+}
+$('ownVers').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-c]'); if (!b) return; const { g, v, c } = b.dataset;
+  if (c === 'estable' && !await ask(trf('¿Dar la v{v} de {g} a todos los jugadores?', { v, g: gameTitle(g) }))) return;
+  b.disabled = true;
+  try { await social('juego_version_canal', { p_slug: g, p_version: v, p_canal: c }); toast(tr(c === 'estable' ? 'Listo: ya la reciben todos.' : c === 'pruebas' ? 'Listo: ahora solo la reciben los probadores.' : 'Listo: ya no la recibe nadie.'), 'ok'); } catch (err) { toast(errMsg(err), 'err'); }
+  $('ownVers')._html = ''; loadOwnVersions(); checkEclVersion();
+});
 
 // ---------- Probadores ----------
 /** Quien acepta el aviso empieza a recibirlas, sin buscar el ajuste. */

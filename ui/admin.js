@@ -65,7 +65,7 @@ $('ovBox').addEventListener('click', (e) => {
 });
 
 // ======================= PUBLICAR =======================
-function enterPublish() { if (!$('newsRows').children.length) addNewsRow(); updateSignLock(); fillGameSelects(); loadEclVersions(); loadTesters(); }
+function enterPublish() { if (!$('newsRows').children.length) addNewsRow(); updateSignLock(); fillGameSelects(); loadEclVersions(); loadOwnVersions(); loadTesters(); }
 
 // ======================= LOGROS DE JUEGO =======================
 async function loadGameAchs() {
