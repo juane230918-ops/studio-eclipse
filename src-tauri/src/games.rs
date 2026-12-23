@@ -3,6 +3,7 @@
 // archivo de siempre (catalog.json, eclipse.install.json…) para no romper instalaciones previas.
 use super::*;
 use std::collections::HashMap;
+use std::net::Ipv4Addr;
 
 pub const MAIN_GAME: &str = "eclipse";
 const MEDIA_BUCKET: &str = "media";
@@ -954,14 +955,64 @@ fn coop_env(action: &str, code: &str, max: u32, data: &serde_json::Value) -> Res
     }
     Ok(out)
 }
-/// Abre el juego directamente dentro de una partida.
+/// Dirección de este PC en la red por la que se llegaría a `to`. No envía nada: solo pregunta al sistema qué ruta usaría.
+fn local_ip(to: &str) -> Option<Ipv4Addr> {
+    let s = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    s.connect((to, 9)).ok()?;
+    match s.local_addr().ok()?.ip() {
+        std::net::IpAddr::V4(ip) => Some(ip),
+        _ => None,
+    }
+}
+/// Radmin VPN da a cada PC una dirección 26.x.x.x.
+fn is_radmin(ip: &Ipv4Addr) -> bool {
+    ip.octets()[0] == 26
+}
+/// Direcciones por las que se puede entrar en este PC: primero la de Radmin VPN y luego la de casa.
+fn my_ips() -> Vec<Ipv4Addr> {
+    let mut out: Vec<_> = local_ip("26.0.0.1").filter(is_radmin).into_iter().collect();
+    out.extend(local_ip("192.0.2.1").filter(|ip| ip.is_private()));
+    out
+}
+/// La dirección del anfitrión a la que este PC puede llegar.
+fn reachable(host: &str, mine: &[Ipv4Addr]) -> Res<Ipv4Addr> {
+    let host: Vec<Ipv4Addr> = host.split(',').filter_map(|s| s.parse().ok()).filter(|ip| is_radmin(ip) || ip.is_private()).collect();
+    let near = |h: &&Ipv4Addr| !is_radmin(h) && mine.iter().any(|m| m.octets()[..3] == h.octets()[..3]);
+    if let Some(ip) = host.iter().find(near) {
+        return Ok(*ip); // en la misma casa va mejor sin pasar por la VPN
+    }
+    match (host.iter().find(|h| is_radmin(h)), mine.iter().any(is_radmin)) {
+        (Some(ip), true) => Ok(*ip),
+        (Some(_), false) => Err(AppError::new("NO_VPN", "Abre Radmin VPN y entra en la misma red que tu amigo para unirte.")),
+        (None, _) if host.is_empty() => Err(AppError::new("NO_ADDR", "La partida todavía se está abriendo. Prueba en unos segundos.")),
+        _ => Err(AppError::new("NO_VPN", "Tu amigo no tiene Radmin VPN abierto. Pídele que lo abra y cree la partida otra vez.")),
+    }
+}
+/// Abre el juego directamente dentro de una partida. Dice por dónde se conecta: "epic", "radmin" o "casa".
 #[tauri::command]
-pub async fn play_coop(app: AppHandle, state: State<'_, AppState>, game: String, action: String, code: String, max: u32) -> Res<()> {
+pub async fn play_coop(app: AppHandle, state: State<'_, AppState>, game: String, action: String, code: String, max: u32) -> Res<&'static str> {
     check_slug(&game)?;
     let access = user_access(&app, &state).await?;
     let data = supabase_rpc_user(&access, "coop_datos_de", serde_json::json!({ "p_game": game })).await?;
-    let env = coop_env(&action, &code, max, &data)?;
-    launch(app, &state, game, &env)
+    let mut env = coop_env(&action, &code, max, &data)?;
+    let mut via = "epic";
+    if data.is_null() {
+        // Sin datos de Epic, el juego se conecta directamente a la dirección del anfitrión.
+        let mine = my_ips();
+        let ip = if action == "crear" {
+            let first = *mine.first().ok_or_else(|| AppError::new("NO_NET", "No hay conexión de red en este PC."))?;
+            let all = mine.iter().map(|ip| ip.to_string()).collect::<Vec<_>>().join(",");
+            supabase_rpc_user(&access, "sesion_direccion", serde_json::json!({ "p_codigo": code, "p_dir": all })).await?;
+            first
+        } else {
+            let host = supabase_rpc_user(&access, "sesion_direccion", serde_json::json!({ "p_codigo": code })).await?;
+            reachable(host.as_str().unwrap_or(""), &mine)?
+        };
+        via = if is_radmin(&ip) { "radmin" } else { "casa" };
+        env.push(("STUDIO_COOP_IP", ip.to_string()));
+    }
+    launch(app, &state, game, &env)?;
+    Ok(via)
 }
 
 fn launch(app: AppHandle, state: &State<'_, AppState>, game: String, extra: &[(&'static str, String)]) -> Res<()> {
@@ -1272,6 +1323,18 @@ mod tests {
         assert!(read_link(b"", &mut pos).is_empty());
     }
 
+    #[test]
+    fn coop_address() {
+        let ip = |l: &[&str]| l.iter().map(|s| s.parse().unwrap()).collect::<Vec<Ipv4Addr>>();
+        let ok = |h: &str, m: &[&str]| reachable(h, &ip(m)).map(|i| i.to_string()).map_err(|e| e.code);
+        assert_eq!(ok("26.1.2.3,192.168.1.5", &["26.9.9.9", "192.168.0.7"]).unwrap(), "26.1.2.3");
+        assert_eq!(ok("26.1.2.3,192.168.1.5", &["192.168.1.7"]).unwrap(), "192.168.1.5");
+        assert!(ok("26.1.2.3", &["192.168.1.7"]).is_err());
+        assert!(ok("192.168.1.5", &["26.9.9.9", "192.168.0.7"]).is_err());
+        for bad in ["", "8.8.8.8", "a.b", "26.1.2.3 -x"] {
+            assert!(ok(bad, &["26.9.9.9"]).is_err());
+        }
+    }
     #[test]
     fn coop_env_only_valid() {
         let d = serde_json::json!({"product_id": "abc", "client_secret": "x\u{0}y", "otra": "z"});

@@ -10,14 +10,18 @@ Object.assign(EN, {
   'Actualiza el juego para poder jugar juntos.': 'Update the game to play together.', 'Abriendo la partida…': 'Opening the game…', 'El código tiene 6 letras y números.': 'The code has 6 letters and numbers.',
   '{u} ha abierto una partida': '{u} opened a game', '{g} · {n} de {m}. Pulsa para verla.': '{g} · {n} of {m}. Click to see it.', 'Esa partida ya no está abierta.': 'That game is no longer open.',
   'Cierra antes el juego que tienes abierto.': 'Close the game you have open first.', '¿A quién invitas?': 'Who do you want to invite?', 'No tienes amigos en línea ahora mismo.': 'None of your friends are online right now.', 'Invitado': 'Invited',
-  'COOPERATIVO': 'CO-OP', 'No tiene': 'None', '{n} jugadores': '{n} players', 'Datos de Epic guardados. Los jugadores no tienen que escribir nada.': 'Epic details saved. Players do not have to type anything.', 'Sin datos de Epic todavía.': 'No Epic details yet.',
+  'COOPERATIVO': 'CO-OP', 'No tiene': 'None', '{n} jugadores': '{n} players', 'Datos de Epic guardados. Los jugadores no tienen que escribir nada.': 'Epic details saved. Players do not have to type anything.', 'Sin datos de Epic: se juega por Radmin VPN o en la misma casa.': 'No Epic details: play over Radmin VPN or at the same home.', 'Hasta {n} jugadores. Todos con Radmin VPN abierto y en la misma red.': 'Up to {n} players. Everyone needs Radmin VPN open and on the same network.', 'No veo Radmin VPN abierto: solo podrán entrar desde tu misma casa.': 'Radmin VPN does not seem to be open: only people at your home can join.', 'Abre Radmin VPN y entra en la misma red que tu amigo para unirte.': 'Open Radmin VPN and join the same network as your friend.', 'La partida todavía se está abriendo. Prueba en unos segundos.': 'The game is still opening. Try again in a few seconds.', 'Tu amigo no tiene Radmin VPN abierto. Pídele que lo abra y cree la partida otra vez.': 'Your friend does not have Radmin VPN open. Ask them to open it and create the game again.', 'No hay conexión de red en este PC.': 'This PC has no network connection.', 'Desde la build': 'From build',
   'Cargar epic.cfg': 'Load epic.cfg', 'Escribirlos a mano': 'Type them in', 'Datos listos. Pulsa Guardar.': 'Details ready. Click Save.', 'Ese archivo no tiene los cinco datos de Epic.': 'That file does not have the five Epic details.', 'Faltan datos de Epic: son cinco.': 'Epic details are missing: there are five.',
   'No hay ninguna partida abierta con ese código': 'There is no open game with that code', 'La partida está llena': 'The game is full', 'Esa partida es la tuya': 'That game is yours', 'Ese juego no tiene cooperativo': 'That game has no co-op',
   'Partidas con amigos': 'Games with friends', 'Crea una partida o únete a la de un amigo desde el launcher, sin copiar nada.': 'Create a game or join a friend from the launcher, with nothing to copy.',
 });
 
 let sesions = [], mySes = null, sesBusy = false, sesTold = new Set(), sesFirst = true;
-const coopOf = (slug) => Number((gameOf(slug) || {}).coop) || 0;
+/** Plazas del juego, o 0 si no tiene cooperativo o la versión instalada todavía no entiende las partidas del launcher. */
+function coopOf(slug) {
+  const g = gameOf(slug) || {}, i = catOf(slug).installed;
+  return g.coop_desde > 0 && !(i && i.build >= g.coop_desde) ? 0 : Number(g.coop) || 0;
+}
 const anyCoop = () => games.some((g) => coopOf(g.slug) > 1);
 const verOf = (slug) => { const i = catOf(slug).installed; return i ? i.version : ''; };
 
@@ -26,7 +30,7 @@ async function loadSes() {
   const who = me;
   try {
     const l = await social('sesiones_lista', {}); if (who !== me) return;
-    sesions = Array.isArray(l) ? l.filter((s) => gameOf(s.game)) : [];
+    sesions = Array.isArray(l) ? l.filter((s) => coopOf(s.game) > 1) : [];
     if (sesFirst) sesions.forEach((s) => sesTold.add(s.codigo)); // al entrar no se avisa de lo que ya había
     sesFirst = false; tellSes();
   } catch { /* sin conexión: se queda lo último */ }
@@ -61,11 +65,13 @@ async function startSes(slug, action, get) {
   sesBusy = true; paintCoop();
   try {
     const s = await get();
-    try { await invoke('play_coop', { game: slug, action, code: s.codigo, max: s.max }); }
+    let via;
+    try { via = await invoke('play_coop', { game: slug, action, code: s.codigo, max: s.max }); }
     catch (err) { social('sesion_salir', {}).catch(() => {}); throw err; }
     mySes = s; sesTold.add(s.codigo);
     if (!running.includes(slug)) running.push(slug);
     holdDownloads(); delete lines[slug]; toast(tr('Abriendo la partida…'), 'ok');
+    if (via === 'casa' && action === 'crear') toast(tr('No veo Radmin VPN abierto: solo podrán entrar desde tu misma casa.'), 'err');
     pingPresence(); award('ach_firstplay'); loadPlays(); openGame(slug);
   } catch (err) { toast(errMsg(err), 'err'); loadSes(); }
   sesBusy = false; paintCoop();
@@ -117,7 +123,7 @@ function paintCoop() {
       <button class="co-code" data-co="copy" title="${tr('Copiar código')}" aria-label="${tr('Copiar código')}">${[...s.codigo].map((c) => `<b>${esc(c)}</b>`).join('')}</button>${dots(s)}<button class="btn gold sm" data-co="invite">${tr('Invitar a un amigo')}</button></div>`;
   } else {
     const stop = coopStop(cur), dis = stop || sesBusy ? ' disabled' : '', l = sesions.filter((s) => s.game === cur);
-    html = `<div class="co-h"><div><h3>${tr('Jugar juntos')}</h3><p>${stop && !running.length ? stop : trf('Hasta {n} jugadores. Cada uno en su casa.', { n: max })}</p></div><button class="btn gold" data-co="new"${dis}>${tr('Crear partida')}</button><button class="btn ghost sm" data-co="priv" title="${tr('No sale en la lista de tus amigos: solo entra quien tenga el código o tu invitación.')}"${dis}>${tr('Crear solo con código')}</button></div>
+    html = `<div class="co-h"><div><h3>${tr('Jugar juntos')}</h3><p>${stop && !running.length ? stop : trf((gameOf(cur) || {}).coop_epic ? 'Hasta {n} jugadores. Cada uno en su casa.' : 'Hasta {n} jugadores. Todos con Radmin VPN abierto y en la misma red.', { n: max })}</p></div><button class="btn gold" data-co="new"${dis}>${tr('Crear partida')}</button><button class="btn ghost sm" data-co="priv" title="${tr('No sale en la lista de tus amigos: solo entra quien tenga el código o tu invitación.')}"${dis}>${tr('Crear solo con código')}</button></div>
       <div class="co-l">${l.map((s) => `<div class="co-s">${avatarHtml({ username: s.host, avatar: s.avatar }, 'sm')}<span class="co-t"><b>${trf('Partida de {u}', { u: esc(s.host) })}</b><small>${esc(s.con.filter((u) => !same(u, s.host)).join(', ')) || trf('{n} de {m}', { n: s.n, m: s.max })}</small></span>${dots(s)}<button class="btn gold sm" data-co="join" data-c="${esc(s.codigo)}"${s.n >= s.max ? ' disabled' : dis}>${tr(s.n >= s.max ? 'Llena' : 'Unirse')}</button></div>`).join('') || `<span class="muted">${tr('Ninguno de tus amigos tiene una partida abierta.')}</span>`}</div>
       <form class="co-f" id="coForm"><input class="in" id="coCode" maxlength="9" placeholder="${tr('Código de la partida')}" aria-label="${tr('Código de la partida')}" autocomplete="off" spellcheck="false"${dis}><button class="btn ghost sm"${dis}>${tr('Entrar')}</button></form>`;
   }
@@ -146,9 +152,9 @@ document.addEventListener('click', (e) => {
 
 // ======================= EDITOR (owner) =======================
 const EPIC = [['product_id', 'Product ID'], ['sandbox_id', 'Sandbox ID'], ['deployment_id', 'Deployment ID'], ['client_id', 'Client ID'], ['client_secret', 'Client Secret']];
-let geCoop0 = 0;
+let geCoop0 = 0, geDesde0 = 0;
 function fillCoop(g) {
-  geCoop0 = g ? Number(g.coop) || 0 : 0;
+  geCoop0 = g ? Number(g.coop) || 0 : 0; geDesde0 = g ? Number(g.coop_desde) || 0 : 0; $('geDesde').value = geDesde0 || '';
   $('geCoop').innerHTML = [0, 2, 3, 4, 5, 6, 8, 10, 12, 16].concat(geCoop0).filter((n, i, a) => a.indexOf(n) === i).sort((a, b) => a - b).map((n) => `<option value="${n}">${n ? trf('{n} jugadores', { n }) : tr('No tiene')}</option>`).join('');
   $('geCoop').value = String(geCoop0);
   $('geEpicF').innerHTML = EPIC.map(([k, n]) => `<label class="field"><span>${n}</span><input id="ge_${k}" maxlength="200" spellcheck="false" autocomplete="off"${k === 'client_secret' ? ' type="password"' : ''}></label>`).join('');
@@ -156,9 +162,10 @@ function fillCoop(g) {
   epicLine(false); paintGeCoop();
   if (g && geCoop0) social('juego_coop', { p_slug: g.slug }).then((r) => { if (editing === g && !epicTyped()) epicLine(r && r.datos); }).catch(() => {});
 }
-const epicLine = (has) => { $('geEpicOk').textContent = tr(has ? 'Datos de Epic guardados. Los jugadores no tienen que escribir nada.' : 'Sin datos de Epic todavía.'); $('geEpicOk').className = has ? 'ok' : 'muted'; };
+const epicLine = (has) => { $('geEpicOk').textContent = tr(has ? 'Datos de Epic guardados. Los jugadores no tienen que escribir nada.' : 'Sin datos de Epic: se juega por Radmin VPN o en la misma casa.'); $('geEpicOk').className = has ? 'ok' : 'muted'; };
 const epicTyped = () => EPIC.some(([k]) => $('ge_' + k).value.trim());
-const paintGeCoop = () => $('geEpic').classList.toggle('hidden', $('geCoop').value === '0');
+// Solo ECLIPSE se publica por builds.
+const paintGeCoop = () => { const no = $('geCoop').value === '0'; $('geEpic').classList.toggle('hidden', no); $('geDesdeW').classList.toggle('hidden', no || !editing || editing.slug !== ECL); };
 $('geCoop').addEventListener('change', paintGeCoop);
 $('btnGeEpic').addEventListener('click', () => $('geEpicFile').click());
 $('geEpicFile').addEventListener('change', async () => {
@@ -169,11 +176,12 @@ $('geEpicFile').addEventListener('change', async () => {
   EPIC.forEach(([k]) => { $('ge_' + k).value = v[k]; });
   $('geEpicOk').textContent = tr('Datos listos. Pulsa Guardar.'); $('geEpicOk').className = 'ok';
 });
-const readCoop = () => [$('geCoop').value, ...EPIC.map(([k]) => $('ge_' + k).value.trim())];
+const geDesde = () => Math.max(0, parseInt($('geDesde').value, 10) || 0);
+const readCoop = () => [$('geCoop').value, geDesde(), ...EPIC.map(([k]) => $('ge_' + k).value.trim())];
 const coopBad = () => $('geCoop').value !== '0' && epicTyped() && !EPIC.every(([k]) => $('ge_' + k).value.trim());
 async function saveCoop(slug) {
   const max = Number($('geCoop').value), d = max && epicTyped() ? Object.fromEntries(EPIC.map(([k]) => [k, $('ge_' + k).value.trim()])) : null;
-  if (max === geCoop0 && !d) return;
-  await social('juego_coop', { p_slug: slug, p_max: max, p_datos: d });
+  if (max === geCoop0 && geDesde() === geDesde0 && !d) return;
+  await social('juego_coop', { p_slug: slug, p_max: max, p_datos: d, p_desde: geDesde() });
 }
 function resetSes() { sesions = []; mySes = null; sesBusy = false; sesTold = new Set(); sesFirst = true; }
