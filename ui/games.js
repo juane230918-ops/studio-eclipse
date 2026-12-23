@@ -35,7 +35,7 @@ Object.assign(EN, {
   'Gracias por unirte y apoyar el proyecto. Aquí tienes tu casa para jugar a nuestros juegos y estar al día.': 'Thanks for joining and supporting the project. This is your home to play our games and stay up to date.',
   'PORTADA (vertical, 600×800)': 'COVER (portrait, 600×800)', 'FONDO (imagen 1920×1080 o vídeo corto)': 'BACKGROUND (1920×1080 image or short video)',
   'NOMBRE DEL JUEGO': 'GAME NAME', 'IDENTIFICADOR (no se puede cambiar después)': 'IDENTIFIER (cannot be changed later)',
-  'GÉNERO': 'GENRE', 'ORDEN': 'ORDER', 'ESTADO': 'STATUS', 'Disponible': 'Available', 'Próximamente': 'Coming soon', 'Oculto (solo lo ves tú)': 'Hidden (only you see it)',
+  'GÉNERO': 'GENRE', 'ORDEN': 'ORDER', 'ESTADO': 'STATUS', 'Disponible': 'Available', 'Próximamente': 'Coming soon', 'Oculto (solo tú y los probadores)': 'Hidden (only you see it)',
   'FRASE CORTA': 'TAGLINE', 'TRÁILER (enlace de YouTube, opcional)': 'TRAILER (YouTube link, optional)', 'DESCRIPCIÓN': 'DESCRIPTION',
   'CAPTURAS (hasta 12)': 'SCREENSHOTS (up to 12)', 'Borrar juego': 'Delete game', 'GUARDAR': 'SAVE',
   'ACTUALIZAR': 'UPDATE', 'REANUDAR': 'RESUME', 'PAUSAR': 'PAUSE', 'EN COLA ✕': 'QUEUED ✕', 'JUGANDO': 'PLAYING', 'PRÓXIMAMENTE': 'COMING SOON', 'COMPROBANDO…': 'CHECKING…',
@@ -67,7 +67,7 @@ Object.assign(EN, {
 async function refreshGames(source) {
   let list;
   try { list = await invoke('games_list', { source }); } catch { /* se queda lo que hubiera */ }
-  if (source === 'online' && isOwner()) return; // la lista completa del owner manda
+  if (source === 'online' && canTest()) return; // la lista completa del owner manda
   if (list) games = list;
   await refreshCats();
 }
@@ -88,7 +88,7 @@ async function loadGames() {
   try { games = await invoke('games_list', { source: 'cache' }) || []; } catch { games = []; }
   await refreshCats(true);
   loadPlays();
-  if (!isOwner()) await refreshGames('online'); // el owner recarga con sus juegos ocultos
+  if (!canTest()) await refreshGames('online'); // owner y probadores recargan con los juegos ocultos
   loadNewsHistory();
 }
 async function loadPlays() {
@@ -294,7 +294,7 @@ function renderGame() {
   $('changelog').classList.toggle('hidden', !news.length);
   $('changelogHead').textContent = trf('Novedades · v{v}', { v: c.version });
   setHtml($('changelogBody'), news.slice(0, 4).map((n) => `<div class="cl-item"><div class="cl-title">${esc(n.title)}</div>${n.body ? `<div class="cl-body">${esc(n.body)}</div>` : ''}</div>`).join(''));
-  paintTest();
+  paintTest(); paintCoop();
   paintProgress();
 }
 $('btnAction').addEventListener('click', () => act(cur));
@@ -423,7 +423,7 @@ async function uninstall(slug) {
   await refreshCats(); loadStorage();
 }
 async function listenGames() {
-  await T.event.listen('game-exit', ({ payload }) => { running = running.filter((s) => s !== payload); setTimeout(resumeDownloads, 800); loadPlays(); pingPresence(); loadStats(); loadPass(); social('set_activity', { p_text: '' }).catch(() => {}); setTimeout(() => flushAchs().then(showSessionAchs), 1500); });
+  await T.event.listen('game-exit', ({ payload }) => { running = running.filter((s) => s !== payload); endSes(payload); setTimeout(resumeDownloads, 800); loadPlays(); pingPresence(); loadStats(); loadPass(); social('set_activity', { p_text: '' }).catch(() => {}); setTimeout(() => flushAchs().then(showSessionAchs), 1500); });
   await T.event.listen('eclipse-failed', () => backEclipse(true));
   await T.event.listen('eclipse-crash', eclipseCrashed);
   await T.event.listen('game-link', ({ payload }) => onGameLink(payload));
@@ -505,12 +505,12 @@ function openEditor(g) {
   $('geSort').value = g ? g.sort || 0 : Math.max(0, ...games.map((x) => x.sort || 0)) + 10;
   geCover.set(g && g.cover); geHero.set(g && g.hero);
   geShots = g && Array.isArray(g.shots) ? [...g.shots] : [];
-  drawShots(); fillTitle(g);
+  drawShots(); fillTitle(g); fillCoop(g);
   setStatus($('geStatusLine'), '', '');
   $('btnGeDelete').classList.toggle('hidden', !g || g.slug === 'eclipse');
   $('gameEditor').classList.remove('hidden');
   $('gameEditor').querySelector('.modal-body').scrollTop = 0;
-  geBefore = JSON.stringify([readEditor(), readTitle()]);
+  geBefore = JSON.stringify([readEditor(), readTitle(), readCoop()]);
   $('geTitle').focus();
 }
 function readEditor() {
@@ -534,7 +534,7 @@ $('geShots').addEventListener('click', async (e) => {
 $('geTitle').addEventListener('input', () => { if (!editing && $('geSlug').dataset.auto) $('geSlug').value = slugify($('geTitle').value); });
 $('geSlug').addEventListener('input', () => { $('geSlug').dataset.auto = ''; });
 $('btnGeClose').addEventListener('click', async () => {
-  if (JSON.stringify([readEditor(), readTitle()]) !== geBefore && !await ask(tr('Hay cambios sin guardar. ¿Cerrar igualmente?'))) return;
+  if (JSON.stringify([readEditor(), readTitle(), readCoop()]) !== geBefore && !await ask(tr('Hay cambios sin guardar. ¿Cerrar igualmente?'))) return;
   $('gameEditor').classList.add('hidden');
 });
 $('btnGeSave').addEventListener('click', async () => {
@@ -544,11 +544,12 @@ $('btnGeSave').addEventListener('click', async () => {
   if (!/^[a-z0-9][a-z0-9-]{0,30}[a-z0-9]$/.test(g.slug)) return bad('El identificador solo admite minúsculas, números y guiones (de 2 a 32).');
   if (!editing && gameOf(g.slug)) return bad('Ya existe un juego con ese identificador.');
   if (g.trailer && !/^https:\/\/((www\.|m\.)?youtube\.com|youtu\.be)\//.test(g.trailer)) return bad('El tráiler debe ser un enlace de YouTube.');
+  if (coopBad()) return bad('Faltan datos de Epic: son cinco.');
   $('btnGeSave').disabled = true;
   setStatus($('geStatusLine'), 'busy', tr('Guardando…'));
   try {
     await invoke('game_save', { game: g });
-    await saveTitle(g, JSON.parse(geBefore)[1]);
+    await saveTitle(g, JSON.parse(geBefore)[1]); await saveCoop(g.slug);
     $('gameEditor').classList.add('hidden');
     toast(tr('Juego guardado'), 'ok');
     await refreshGames('admin');

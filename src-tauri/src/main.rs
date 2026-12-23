@@ -939,7 +939,7 @@ async fn supabase_rpc(name: &str, body: serde_json::Value) -> Res<serde_json::Va
 
 /// Funciones sociales que la interfaz puede llamar con el login del jugador.
 /// Lista cerrada: el permiso real lo decide cada función en la base de datos.
-const SOCIAL_RPC: [&str; 121] = [
+const SOCIAL_RPC: [&str; 127] = [
     "friends_list", "search_players", "player_profile", "save_profile", "mod_clear_profile", "sync_game_time", "online_players", "community_feed",
     "groups_list", "group_create", "group_add", "group_rename", "group_leave", "group_send", "group_feed", "dm_feed", "send_invite", "inbox",
     "set_activity", "game_achs", "game_ach_save", "game_ach_delete", "game_ach_unlock", "ach_rarity", "shop_state", "buy_set",
@@ -958,6 +958,7 @@ const SOCIAL_RPC: [&str; 121] = [
     "game_title_save", "profile_edit",
     "ideas_list", "idea_add", "idea_vote", "idea_state", "idea_delete", "version_opinar", "reto_semana", "reto_cobrar",
     "regalar", "regalo_abrir", "regalo_gracias", "gracias_vistas",
+    "juego_coop", "sesion_crear", "sesion_unirse", "sesion_latido", "sesion_salir", "sesiones_lista",
 ];
 #[tauri::command]
 async fn social(app: AppHandle, state: State<'_, AppState>, name: String, args: serde_json::Value) -> Res<serde_json::Value> {
@@ -1255,6 +1256,7 @@ fn main() {
             games::pause_download,
             games::play_times,
             games::play_game,
+            games::play_coop,
             games::games_running,
             games::uninstall_game,
             games::disk_usage,

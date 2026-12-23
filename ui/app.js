@@ -412,7 +412,7 @@ $('btnLogout').addEventListener('click', async () => {
   if (!await ask(tr('¿Seguro que quieres cerrar sesión?'), { ok: tr('Cerrar sesión'), danger: true })) return;
   stopPresence();
   await invoke('logout');
-  me = null; resetGames(); hasAvatar = false; isAdminAccount = false;
+  me = null; if (mySes) social('sesion_salir', {}).catch(() => {}); resetSes(); resetGames(); hasAvatar = false; isAdminAccount = false;
   progress = { coins: 0, achievements: [], cosmetics: [] }; pass = null; gameAchs = []; hist = []; here = null;
   stopSocial(); closeBell();
   $('bellBtn').classList.add('hidden'); $('qkBtn').classList.add('hidden');
@@ -433,7 +433,7 @@ function enterShell() {
   loadAvatar();
   startPresence();
   startSocial();
-  refreshAdminStatus().then(() => { tellTester(); watchBuilds(); if (isOwner()) refreshGames('admin'); }).then(loadAnnouncements).then(loadNotifications);
+  refreshAdminStatus().then(() => { tellTester(); watchBuilds(); if (canTest()) refreshGames('admin').then(loadSes); else loadSes(); }).then(loadAnnouncements).then(loadNotifications);
   $('bellBtn').classList.remove('hidden'); $('qkBtn').classList.remove('hidden');
   loadProgress(); loadPass(); loadStats(); flushAchs(); startHub(); startRoles();
   syncTray();

@@ -239,7 +239,7 @@ function msgClick(e) {
   if (d.link) return openLink(b.textContent);
   if (d.img) return bigImage(d.img);
   if (d.card) return openCard(d.card, b);
-  if (d.inv) return acceptInvite(d.inv);
+  if (d.inv) return acceptInvite(d.inv, d.from);
   if ('more' in d) return loadOlder(b);
   if (d.jump) { const t = e.currentTarget.querySelector(`[data-mid="${d.jump}"]`); if (t) { t.scrollIntoView({ block: 'center', behavior: 'smooth' }); t.classList.add('flash'); setTimeout(() => t.classList.remove('flash'), 1600); } }
 }

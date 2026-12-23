@@ -110,7 +110,7 @@ function friendRow(f) {
   const sub = pend ? tr(f.incoming ? 'Quiere ser tu amigo' : 'Solicitud enviada') : f.online && !f.playing && f.status_text ? f.status_text : stateText(f);
   const btns = pend
     ? (f.incoming ? `<button class="fr-b yes" data-yes="${f.friendship_id}" title="${tr('Aceptar')}" aria-label="${tr('Aceptar')}">✓</button>` : '') + `<button class="fr-b no" data-no="${f.friendship_id}" title="${tr(f.incoming ? 'Rechazar' : 'Cancelar solicitud')}" aria-label="${tr(f.incoming ? 'Rechazar' : 'Cancelar solicitud')}">×</button>`
-    : (n ? `<span class="fr-n">${n > 9 ? '9+' : n}</span>` : '') + `<button class="fr-b" data-prof="${esc(f.username)}" title="${tr('Ver perfil')}" aria-label="${tr('Ver perfil')}"><svg viewBox="0 0 16 16"><circle cx="8" cy="5.5" r="2.6"/><path d="M3 13.5c0-2.6 2.2-4.2 5-4.2s5 1.6 5 4.2"/></svg></button>`;
+    : sesBtn(f) + (n ? `<span class="fr-n">${n > 9 ? '9+' : n}</span>` : '') + `<button class="fr-b" data-prof="${esc(f.username)}" title="${tr('Ver perfil')}" aria-label="${tr('Ver perfil')}"><svg viewBox="0 0 16 16"><circle cx="8" cy="5.5" r="2.6"/><path d="M3 13.5c0-2.6 2.2-4.2 5-4.2s5 1.6 5 4.2"/></svg></button>`;
   return `<div class="fr ${pend ? 'st-off' : stateCls(f)}" data-fr="${f.friendship_id}">${plateHtml(f.plate)}
     <button class="fr-main" data-${pend ? 'prof' : 'chat'}="${esc(pend ? f.username : f.other_id)}">${avatarHtml(f)}<span class="fr-t">${colorSpan('fr-name', f.username, f.color)}<span class="fr-sub">${esc(sub)}</span></span></button>${btns}</div>`;
 }
@@ -234,11 +234,13 @@ function invite(to) {
     catch (err) { toast(errMsg(err), 'err'); }
   };
   if (!live.length) return toast(tr('No hay ningún juego disponible.'), 'err');
+  if (mySes) return send(mySes.game); // dentro de una partida, se invita a esa
   if (live.length === 1) return send(live[0].slug);
   sheet({ title: tr('¿A qué juego?'), cls: 'narrow', body: `<div class="inv-g">${live.map((g) => `<button data-s="${esc(g.slug)}"><span class="pl-cover">${artOf(g, 'cover')}</span><b>${esc(g.title)}</b></button>`).join('')}</div>` }, send);
 }
-function acceptInvite(slug) {
+async function acceptInvite(slug, from) {
   if (!gameOf(slug)) return;
+  if (await joinInvite(slug, from)) return;
   openGame(slug);
   if (catOf(slug).installed && !running.includes(slug) && installing !== slug) playGame(slug);
 }
@@ -333,7 +335,7 @@ function drawMessages(box, rows, { global = false, tools = false, kind = 'dm', e
     day = dKey || day; prev = { who, d };
     const time = ok ? d.toLocaleTimeString(dLocale(), { hour: '2-digit', minute: '2-digit' }) : '';
     const inv = !m.deleted && m.invite && gameOf(m.invite), here = inv && catOf(m.invite).installed;
-    const body = m.deleted ? `<span class="was">${okImg(m.image) ? `${ico('image')} ` : ''}${esc(m.body || '')}</span> <small class="ed">${m.by ? trf('Lo borró {u}', { u: esc(m.by) }) : tr('mensaje borrado')}</small>` : inv ? `<span class="inv"><span class="pop-cover">${artOf(inv, 'cover')}</span><span><small>${tr(m.mine ? 'Has invitado a jugar' : 'Te invita a jugar')}</small><b>${esc(inv.title)}</b>${m.mine ? '' : `<button class="btn gold sm" data-inv="${esc(m.invite)}">${tr(here ? 'JUGAR' : 'Ver juego')}</button>`}</span></span>` : `${m.image && okImg(m.image) ? `<button class="ci" data-img="${esc(m.image)}" aria-label="${tr('Ver en grande')}"><img src="${esc(m.image)}" alt="${tr('Imagen')}" loading="lazy"></button>` : ''}${fmtMsg(m.body)}${m.edited_at ? ` <small class="ed">(${tr('editado')})</small>` : ''}`;
+    const body = m.deleted ? `<span class="was">${okImg(m.image) ? `${ico('image')} ` : ''}${esc(m.body || '')}</span> <small class="ed">${m.by ? trf('Lo borró {u}', { u: esc(m.by) }) : tr('mensaje borrado')}</small>` : inv ? `<span class="inv"><span class="pop-cover">${artOf(inv, 'cover')}</span><span><small>${tr(m.mine ? 'Has invitado a jugar' : 'Te invita a jugar')}</small><b>${esc(inv.title)}</b>${m.mine ? '' : `<button class="btn gold sm" data-inv="${esc(m.invite)}" data-from="${esc(m.username || (chats.find((c) => c.id === chatWith) || {}).name || '')}">${tr(here ? 'JUGAR' : 'Ver juego')}</button>`}</span></span>` : `${m.image && okImg(m.image) ? `<button class="ci" data-img="${esc(m.image)}" aria-label="${tr('Ver en grande')}"><img src="${esc(m.image)}" alt="${tr('Imagen')}" loading="lazy"></button>` : ''}${fmtMsg(m.body)}${m.edited_at ? ` <small class="ed">(${tr('editado')})</small>` : ''}`;
     const groupBoss = kind === 'group' && (groups.find((g) => 'g' + g.id === chatWith) || {}).mine;
     const t = m.deleted ? (bin ? act('undel', m, 'reply', 'Recuperar') : '') : (tools && sql ? act('react', m, 'smile', 'Reaccionar') + act('reply', m, 'reply', 'Responder') : '') + (m.mine && sql && !inv && m.body && 'deleted' in m ? act('edit', m, 'pen', 'Editar') : '')
       + (mod && sql ? act('pin', m, 'pin', m.pinned ? 'Quitar de fijados' : 'Fijar') : '') + (tools && !m.mine ? act('rep', m, 'flag', 'Reportar') : '') + (mod && !m.mine ? act('mute', m, 'lock', 'Moderar') : '')

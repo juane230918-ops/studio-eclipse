@@ -236,7 +236,7 @@ fn merge_games(fresh: Vec<serde_json::Value>, cached: &[serde_json::Value], inst
     out
 }
 
-/// `source`: "cache" (instantáneo), "online", o "admin" (incluye los juegos ocultos).
+/// `source`: "cache" (instantáneo), "online", o "admin" (incluye los juegos ocultos: owner y probadores).
 #[tauri::command]
 pub async fn games_list(app: AppHandle, state: State<'_, AppState>, source: String) -> Res<Vec<serde_json::Value>> {
     require_user(&state)?;
@@ -936,9 +936,38 @@ pub fn save_link_script(dir: String) -> Res<String> {
 
 #[tauri::command]
 pub fn play_game(app: AppHandle, state: State<'_, AppState>, game: String) -> Res<()> {
-    require_user(&state)?;
+    launch(app, &state, game, &[])
+}
+
+/// Datos de una partida en cooperativo que recibe el juego. El código es el de `sesion_crear`.
+fn coop_env(action: &str, code: &str, max: u32, data: &serde_json::Value) -> Res<Vec<(&'static str, String)>> {
+    let bad = || AppError::new("BAD_INPUT", "Esa partida no es válida.");
+    if !["crear", "unirse"].contains(&action) || code.len() != 6 || !code.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit()) {
+        return Err(bad());
+    }
+    let mut out = vec![("STUDIO_COOP", action.to_string()), ("STUDIO_COOP_CODE", code.to_string()), ("STUDIO_COOP_MAX", max.clamp(2, 16).to_string())];
+    // Un juego puede tener su propia conexión y no usar Epic: entonces no hay datos.
+    for (env, key) in [("EPIC_PRODUCT_ID", "product_id"), ("EPIC_SANDBOX_ID", "sandbox_id"), ("EPIC_DEPLOYMENT_ID", "deployment_id"), ("EPIC_CLIENT_ID", "client_id"), ("EPIC_CLIENT_SECRET", "client_secret")] {
+        if let Some(v) = data.get(key).and_then(|v| v.as_str()).filter(|v| !v.contains('\0')) {
+            out.push((env, v.to_string()));
+        }
+    }
+    Ok(out)
+}
+/// Abre el juego directamente dentro de una partida.
+#[tauri::command]
+pub async fn play_coop(app: AppHandle, state: State<'_, AppState>, game: String, action: String, code: String, max: u32) -> Res<()> {
     check_slug(&game)?;
-    not_playing(&state, &game)?;
+    let access = user_access(&app, &state).await?;
+    let data = supabase_rpc_user(&access, "coop_datos_de", serde_json::json!({ "p_game": game })).await?;
+    let env = coop_env(&action, &code, max, &data)?;
+    launch(app, &state, game, &env)
+}
+
+fn launch(app: AppHandle, state: &State<'_, AppState>, game: String, extra: &[(&'static str, String)]) -> Res<()> {
+    require_user(state)?;
+    check_slug(&game)?;
+    not_playing(state, &game)?;
     let base = base_dir(&app)?;
     let inst = installed_ok(&base, &game).ok_or_else(|| AppError::new("NOT_INSTALLED", "El juego no está instalado."))?;
     if game == MAIN_GAME && eclipse::is_open(&base) {
@@ -952,6 +981,7 @@ pub fn play_game(app: AppHandle, state: State<'_, AppState>, game: String) -> Re
         .current_dir(&dir)
         .env("STUDIO_LINK", &link)
         .env("STUDIO_PLAYER", &user)
+        .envs(extra.iter().map(|(k, v)| (k, v)))
         .spawn()
         .map_err(|e| AppError::new("LAUNCH_FAILED", format!("No se pudo iniciar el juego: {e}")))?;
 
@@ -1240,5 +1270,16 @@ mod tests {
         d.extend_from_slice("xt\":\"En El Bastión\"}\n".as_bytes());
         assert_eq!(read_link(&d, &mut pos), vec![LinkEvent::Activity("En El Bastión".into())]);
         assert!(read_link(b"", &mut pos).is_empty());
+    }
+
+    #[test]
+    fn coop_env_only_valid() {
+        let d = serde_json::json!({"product_id": "abc", "client_secret": "x\u{0}y", "otra": "z"});
+        let e = coop_env("unirse", "K7QX2M", 4, &d).unwrap();
+        assert_eq!(e, vec![("STUDIO_COOP", "unirse".into()), ("STUDIO_COOP_CODE", "K7QX2M".into()), ("STUDIO_COOP_MAX", "4".into()), ("EPIC_PRODUCT_ID", "abc".to_string())]);
+        assert_eq!(coop_env("crear", "AAAAAA", 0, &serde_json::Value::Null).unwrap()[2].1, "2");
+        for (a, c) in [("borrar", "K7QX2M"), ("crear", "K7QX2"), ("crear", "k7qx2m"), ("crear", "K7Q 2M")] {
+            assert!(coop_env(a, c, 4, &d).is_err());
+        }
     }
 }

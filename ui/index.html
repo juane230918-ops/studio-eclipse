@@ -173,6 +173,7 @@
       </div>
       <div class="status inline" id="libStatus"><span class="dot"></span><span class="text"></span></div>
       <div class="gp-ask hidden" id="gpAsk"></div>
+      <div class="co hidden" id="gpCoop"></div>
       <div class="gp-stats" id="gpStats"></div>
       <div class="gp-block hidden" id="gpShotsBox"><h3 data-i18n="Capturas">Capturas</h3><div class="shots" id="gpShots"></div></div>
       <div class="gp-block hidden" id="gpAboutBox"><h3 data-i18n="Acerca del juego">Acerca del juego</h3><p id="gpAbout"></p></div>
@@ -560,12 +561,14 @@
             <label class="field"><span data-i18n="ESTADO">ESTADO</span><select id="geStatus" class="in">
               <option value="live" data-i18n="Disponible">Disponible</option>
               <option value="soon" data-i18n="Próximamente">Próximamente</option>
-              <option value="hidden" data-i18n="Oculto (solo lo ves tú)">Oculto (solo lo ves tú)</option></select></label>
+              <option value="hidden" data-i18n="Oculto (solo tú y los probadores)">Oculto (solo tú y los probadores)</option></select></label>
             <label class="field"><span data-i18n="FRASE CORTA">FRASE CORTA</span><input id="geTagline" maxlength="200"></label>
             <label class="field"><span data-i18n="TRÁILER (enlace de YouTube, opcional)">TRÁILER (enlace de YouTube, opcional)</span><input id="geTrailer" maxlength="200" spellcheck="false"></label>
           </div>
         </div>
         <label class="field"><span data-i18n="DESCRIPCIÓN">DESCRIPCIÓN</span><textarea id="geDesc" rows="5" maxlength="4000"></textarea></label>
+        <div class="ge-row"><label class="field"><span data-i18n="COOPERATIVO">COOPERATIVO</span><select id="geCoop" class="in"></select></label></div>
+        <div class="ge-epic hidden" id="geEpic"><div class="ge-eh"><span id="geEpicOk"></span><button type="button" class="btn ghost sm" id="btnGeEpic" data-i18n="Cargar epic.cfg">Cargar epic.cfg</button><input type="file" id="geEpicFile" accept=".cfg" hidden></div><details id="geEpicMan"><summary data-i18n="Escribirlos a mano">Escribirlos a mano</summary><div class="ge-ef" id="geEpicF"></div></details></div>
         <div class="ge-lbl" data-i18n="CAPTURAS (hasta 12)">CAPTURAS (hasta 12)</div>
         <div class="ge-shots" id="geShots"></div>
       </div>
@@ -651,6 +654,7 @@
 <script src="pruebas.js"></script>
 <script src="retos.js"></script>
 <script src="regalos.js"></script>
+<script src="sesiones.js"></script>
 <script src="games.js"></script>
 </body>
 </html>
