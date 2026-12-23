@@ -1,12 +1,14 @@
 // Actualizaciones de ECLIPSE. Las versiones están en Supabase (tabla `versiones`) y el .exe, en un
 // repositorio privado de GitHub al que solo se llega con un enlace temporal que da el servidor.
 // Todo ocurre dentro de la carpeta del launcher: las partidas (%APPDATA%\Godot\…) no se tocan nunca.
-use super::games::{download_to, game_dir, hash_file, installed_ok, install_file, part_len, Catalog, CatalogView, Installed, NewsItem, MAIN_GAME, VerifyResult};
+use super::games::{damaged_files, download_to, game_dir, hash_file, unzip, installed_ok, install_file, part_len, Catalog, CatalogView, Installed, Manifest, NewsItem, MAIN_GAME, VerifyResult};
 use super::*;
 
 const EXE: &str = "ECLIPSE.exe";
 /// Datos de la versión, dentro de su propia carpeta: al cambiar de carpeta cambian a la vez.
 pub const MARK: &str = ".studio.json";
+/// Huella de cada archivo de una versión que llega como carpeta. Va con ella, como la ficha.
+const FILES: &str = ".studio.files.json";
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Version {
@@ -23,8 +25,14 @@ pub struct Version {
     pub creada: String,
 }
 impl Version {
+    /// ¿Es una carpeta comprimida (.exe y .dll) o un solo .exe?
+    fn folder(&self) -> bool {
+        self.archivo.ends_with(".zip")
+    }
+    /// Las carpetas se firman como v2: un launcher que no sabe abrirlas las rechaza en vez de instalarlas mal.
     fn message(&self) -> Vec<u8> {
-        format!("ECLIPSE-BUILD-v1|{}|{}|{}|{}|{}", self.build, self.version, self.archivo, self.tamano, self.sha256).into_bytes()
+        let v = if self.folder() { 2 } else { 1 };
+        format!("ECLIPSE-BUILD-v{v}|{}|{}|{}|{}|{}", self.build, self.version, self.archivo, self.tamano, self.sha256).into_bytes()
     }
     /// La ficha llega de Internet: solo vale si la firmó el estudio.
     fn check(self, keys: &[&str]) -> Res<Self> {
@@ -263,20 +271,35 @@ fn place(base: &Path, part: &Path, v: &Version, damaged: bool, step: &dyn Fn(&'s
     let (cur, new, prev, tmp) = (game_dir(base, MAIN_GAME), side(base, "new"), prev_dir(base), side(base, "swap"));
     let _ = fs::remove_dir_all(&new);
     fs::create_dir_all(&new).map_err(io_err)?;
-    fs::rename(part, new.join(EXE)).map_err(io_err)?;
+    let folder = v.folder();
+    // Si algo falla, la descarga ya comprobada se conserva para no repetirla.
+    let keep = || if folder { let _ = fs::remove_dir_all(&new); } else { let _ = fs::rename(new.join(EXE), part); };
+    if folder {
+        let last = std::cell::Cell::new(Instant::now());
+        let show = |d, t| if last.get().elapsed() >= Duration::from_millis(150) { last.set(Instant::now()); step("install", d, t); };
+        let files = unzip(fs::File::open(part).map_err(io_err)?, &new, show).inspect_err(|_| keep())?;
+        if !new.join(EXE).is_file() {
+            keep();
+            return Err(AppError::new("NO_EXE", "No se encontró el ejecutable del juego en el paquete."));
+        }
+        write_json(&new.join(FILES), &Manifest { sha256: v.sha256.to_lowercase(), files })?;
+    } else {
+        fs::rename(part, new.join(EXE)).map_err(io_err)?;
+    }
     let inst = Installed { version: v.version.clone(), exe: EXE.into(), sha256: v.sha256.to_lowercase(), installed_at: now(), build: v.build };
     write_json(&new.join(MARK), &inst)?;
-    not_open(base).inspect_err(|_| { let _ = fs::rename(new.join(EXE), part); })?;
+    not_open(base).inspect_err(|_| keep())?;
     let old = installed_ok(base, MAIN_GAME);
     if cur.exists() {
         if let Some(o) = &old { write_json(&cur.join(MARK), o)?; } // las instaladas por un launcher antiguo no lo llevan
         let _ = fs::remove_dir_all(&tmp);
-        fs::rename(&cur, &tmp).map_err(|_| { let _ = fs::rename(new.join(EXE), part); in_use() })?;
+        fs::rename(&cur, &tmp).map_err(|_| { keep(); in_use() })?;
     }
     if let Err(e) = fs::rename(&new, &cur) {
         let _ = fs::rename(&tmp, &cur);
         return Err(io_err(e));
     }
+    if folder { let _ = fs::remove_file(part); }
     if tmp.exists() {
         if damaged || old.is_none() {
             let _ = fs::remove_dir_all(&tmp);
@@ -312,9 +335,17 @@ fn swap(base: &Path) -> Res<Installed> {
     Ok(back)
 }
 
-/// Comprueba la huella del .exe instalado.
-pub fn verify(base: &Path, inst: &Installed, step: impl FnMut(u64)) -> VerifyResult {
-    let ok = hash_file(&game_dir(base, MAIN_GAME).join(&inst.exe), step).is_ok_and(|h| h.eq_ignore_ascii_case(&inst.sha256));
+/// Comprueba lo instalado: el .exe o, si vino como carpeta, todos sus archivos. `step` recibe bytes revisados y totales.
+pub fn verify(base: &Path, inst: &Installed, mut step: impl FnMut(u64, u64)) -> VerifyResult {
+    let dir = game_dir(base, MAIN_GAME);
+    let ok = match read_json::<Manifest>(&dir.join(FILES)) {
+        Some(m) => m.sha256 == inst.sha256 && damaged_files(&dir, &m, step).is_empty(),
+        None => {
+            let exe = dir.join(&inst.exe);
+            let total = part_len(&exe);
+            hash_file(&exe, |d| step(d, total)).is_ok_and(|h| h.eq_ignore_ascii_case(&inst.sha256))
+        }
+    };
     VerifyResult { ok, message: if ok { "Todo correcto: ECLIPSE está intacto.".into() } else { "ECLIPSE está dañado.".into() } }
 }
 pub fn uninstall(base: &Path) {

@@ -114,11 +114,12 @@ async function registrar(req: Request) {
   if (texto.length > 40000 || !await firmaValida(req.headers.get("x-firma") ?? "", texto)) throw new Fallo(401, "Firma no válida.");
   const v = JSON.parse(texto);
   if (Math.abs(Date.now() - Date.parse(v.fecha)) > 15 * 60000 || !v.fecha) throw new Fallo(400, "La petición ha caducado. Vuelve a lanzarla.");
-  if (!await firmaValida(v.firma, `ECLIPSE-BUILD-v1|${v.build}|${v.version}|${v.archivo}|${v.tamano}|${v.sha256}`)) throw new Fallo(400, "La firma de la ficha no coincide con sus datos.");
-  if (!(v.tamano < LIMITE_GITHUB)) throw new Fallo(400, "El .exe llega a 2 GB y GitHub no lo admite.");
-  if (!/^build-\d+\/[\w.-]+\.exe$/.test(v.archivo) || v.archivo.split("/")[0] !== `build-${v.build}`) throw new Fallo(400, "El campo archivo no es válido.");
+  // Un .zip (carpeta con .dll) se firma como v2, para que los launchers que no saben abrirlo lo rechacen.
+  if (!await firmaValida(v.firma, `ECLIPSE-BUILD-v${String(v.archivo).endsWith(".zip") ? 2 : 1}|${v.build}|${v.version}|${v.archivo}|${v.tamano}|${v.sha256}`)) throw new Fallo(400, "La firma de la ficha no coincide con sus datos.");
+  if (!(v.tamano < LIMITE_GITHUB)) throw new Fallo(400, "El archivo llega a 2 GB y GitHub no lo admite.");
+  if (!/^build-\d+\/[\w.-]+\.(exe|zip)$/.test(v.archivo) || v.archivo.split("/")[0] !== `build-${v.build}`) throw new Fallo(400, "El campo archivo no es válido.");
   const a = await buscarArchivo(v.archivo);
-  if (a.size !== v.tamano || (a.digest && a.digest !== `sha256:${v.sha256}`)) throw new Fallo(400, "El .exe subido a GitHub no coincide con la ficha.");
+  if (a.size !== v.tamano || (a.digest && a.digest !== `sha256:${v.sha256}`)) throw new Fallo(400, "El archivo subido a GitHub no coincide con la ficha.");
   const build = await rpc("version_registrar", { p: v }, servicio());
   await avisarBuild(v);
   return json({ ok: true, build });

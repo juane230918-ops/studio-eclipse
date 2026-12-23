@@ -23,7 +23,8 @@ function coopOf(slug) {
   return g.coop_desde > 0 && !(i && i.build >= g.coop_desde) ? 0 : Number(g.coop) || 0;
 }
 const anyCoop = () => games.some((g) => coopOf(g.slug) > 1);
-const verOf = (slug) => { const i = catOf(slug).installed; return i ? i.version : ''; };
+/** Lo que se compara entre jugadores. En ECLIPSE dos builds pueden llevar la misma versión, así que cuenta también la build. */
+const verOf = (slug) => { const i = catOf(slug).installed; return i ? i.version + (i.build ? ` (build ${i.build})` : '') : ''; };
 
 async function loadSes() {
   if (!me || !anyCoop()) { sesions = []; return; }
@@ -64,6 +65,9 @@ async function startSes(slug, action, get) {
   const stop = coopStop(slug); if (stop) { openGame(slug); return toast(stop, 'err'); }
   sesBusy = true; paintCoop();
   try {
+    // Todos tienen que llevar la misma versión: se mira ahora si hay una nueva, sin esperar a la próxima revisión.
+    try { const [c] = await invoke('get_catalogs', { games: [slug], offline: false }); if (c) cats[slug] = { ...c, checked: true }; } catch { /* sin conexión: se intenta con lo que hay */ }
+    const late = coopStop(slug); if (late) { openGame(slug); renderAll(); throw { message: late }; }
     const s = await get();
     let via;
     try { via = await invoke('play_coop', { game: slug, action, code: s.codigo, max: s.max }); }
@@ -155,7 +159,7 @@ const EPIC = [['product_id', 'Product ID'], ['sandbox_id', 'Sandbox ID'], ['depl
 let geCoop0 = 0, geDesde0 = 0;
 function fillCoop(g) {
   geCoop0 = g ? Number(g.coop) || 0 : 0; geDesde0 = g ? Number(g.coop_desde) || 0 : 0; $('geDesde').value = geDesde0 || '';
-  $('geCoop').innerHTML = [0, 2, 3, 4, 5, 6, 8, 10, 12, 16].concat(geCoop0).filter((n, i, a) => a.indexOf(n) === i).sort((a, b) => a - b).map((n) => `<option value="${n}">${n ? trf('{n} jugadores', { n }) : tr('No tiene')}</option>`).join('');
+  $('geCoop').innerHTML = [0, 2, 3, 4, 5, 6, 8, 10, 12, 16].concat(geCoop0).filter((n, i, a) => a.indexOf(n) === i && (n <= 4 || !g || g.slug !== ECL)).sort((a, b) => a - b).map((n) => `<option value="${n}">${n ? trf('{n} jugadores', { n }) : tr('No tiene')}</option>`).join('');
   $('geCoop').value = String(geCoop0);
   $('geEpicF').innerHTML = EPIC.map(([k, n]) => `<label class="field"><span>${n}</span><input id="ge_${k}" maxlength="200" spellcheck="false" autocomplete="off"${k === 'client_secret' ? ' type="password"' : ''}></label>`).join('');
   $('geEpicMan').open = false; $('geEpicFile').value = '';

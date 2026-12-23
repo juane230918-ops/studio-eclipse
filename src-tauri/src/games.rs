@@ -771,15 +771,53 @@ pub fn hash_file(path: &Path, mut step: impl FnMut(u64)) -> Res<String> {
 
 /// Lista de archivos instalados con su huella: permite detectar archivos dañados después.
 #[derive(Serialize, Deserialize)]
-struct Manifest {
-    sha256: String,
-    files: Vec<FileRec>,
+pub(super) struct Manifest {
+    pub sha256: String,
+    pub files: Vec<FileRec>,
 }
 #[derive(Serialize, Deserialize)]
-struct FileRec {
-    path: String,
-    size: u64,
-    sha256: String,
+pub(super) struct FileRec {
+    pub path: String,
+    pub size: u64,
+    pub sha256: String,
+}
+
+/// Extrae todo en `dir` y anota la huella de cada archivo. `step` recibe bytes extraídos y totales.
+pub(super) fn unzip<R: Read + std::io::Seek>(from: R, dir: &Path, step: impl Fn(u64, u64)) -> Res<Vec<FileRec>> {
+    let bad = |_| AppError::new("BAD_ARCHIVE", "El paquete del juego está dañado.");
+    let mut zip = zip::ZipArchive::new(from).map_err(bad)?;
+    let mut total = 0;
+    for i in 0..zip.len() {
+        total += zip.by_index(i).map_err(bad)?.size();
+    }
+    let (mut files, mut done, mut buf) = (Vec::new(), 0u64, vec![0u8; 1 << 20]);
+    for i in 0..zip.len() {
+        let mut entry = zip.by_index(i).map_err(bad)?;
+        let Some(rel) = entry.enclosed_name() else { continue };
+        let out = dir.join(&rel);
+        if entry.is_dir() {
+            fs::create_dir_all(&out).map_err(io_err)?;
+            continue;
+        }
+        if let Some(p) = out.parent() {
+            fs::create_dir_all(p).map_err(io_err)?;
+        }
+        let mut w = fs::File::create(&out).map_err(io_err)?;
+        let (mut h, mut size) = (Sha256::new(), 0u64);
+        loop {
+            let n = entry.read(&mut buf).map_err(io_err)?;
+            if n == 0 {
+                break;
+            }
+            w.write_all(&buf[..n]).map_err(io_err)?;
+            h.update(&buf[..n]);
+            size += n as u64;
+            step(done + size, total);
+        }
+        done += size;
+        files.push(FileRec { path: rel.to_string_lossy().replace('\\', "/"), size, sha256: hex::encode(h.finalize()) });
+    }
+    Ok(files)
 }
 
 /// Extrae en una carpeta aparte y solo al final la cambia por la actual.
@@ -790,36 +828,7 @@ fn install_zip(base: &Path, slug: &str, zip_bytes: Vec<u8>, cat: &Catalog, step:
     let _ = fs::remove_dir_all(&staging);
     fs::create_dir_all(&staging).map_err(io_err)?;
 
-    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(zip_bytes))
-        .map_err(|_| AppError::new("BAD_ARCHIVE", "El paquete del juego está dañado."))?;
-    let total = zip.len() as u64;
-    let mut files = Vec::new();
-    let mut buf = vec![0u8; 1 << 20];
-    for i in 0..zip.len() {
-        let mut entry = zip.by_index(i).map_err(|_| AppError::new("BAD_ARCHIVE", "El paquete está dañado."))?;
-        let Some(rel) = entry.enclosed_name() else { continue };
-        let out = staging.join(&rel);
-        if entry.is_dir() {
-            fs::create_dir_all(&out).map_err(io_err)?;
-        } else {
-            if let Some(p) = out.parent() {
-                fs::create_dir_all(p).map_err(io_err)?;
-            }
-            let mut w = fs::File::create(&out).map_err(io_err)?;
-            let (mut h, mut size) = (Sha256::new(), 0u64);
-            loop {
-                let n = entry.read(&mut buf).map_err(io_err)?;
-                if n == 0 {
-                    break;
-                }
-                w.write_all(&buf[..n]).map_err(io_err)?;
-                h.update(&buf[..n]);
-                size += n as u64;
-            }
-            files.push(FileRec { path: rel.to_string_lossy().replace('\\', "/"), size, sha256: hex::encode(h.finalize()) });
-        }
-        step(i as u64 + 1, total);
-    }
+    let mut files = unzip(std::io::Cursor::new(zip_bytes), &staging, step)?;
     if let Some(root) = flatten_single_root(&staging)? {
         for f in &mut files {
             if let Some(p) = f.path.strip_prefix(&format!("{root}/")) {
@@ -1020,10 +1029,14 @@ pub fn play_game(app: AppHandle, state: State<'_, AppState>, game: String) -> Re
     launch(app, &state, game, &[])
 }
 
+/// Las mismas letras que `sesion_crear`: sin 0, O, 1, I ni L. Los juegos ignoran un código con otras.
+const COOP_LETTERS: &[u8] = b"ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+/// Lo que solo recibe el juego al entrar en una partida.
+const COOP_VARS: &[&str] = &["STUDIO_COOP", "STUDIO_COOP_CODE", "STUDIO_COOP_MAX", "STUDIO_COOP_IP", "EPIC_PRODUCT_ID", "EPIC_SANDBOX_ID", "EPIC_DEPLOYMENT_ID", "EPIC_CLIENT_ID", "EPIC_CLIENT_SECRET"];
 /// Datos de una partida en cooperativo que recibe el juego. El código es el de `sesion_crear`.
 fn coop_env(action: &str, code: &str, max: u32, data: &serde_json::Value) -> Res<Vec<(&'static str, String)>> {
     let bad = || AppError::new("BAD_INPUT", "Esa partida no es válida.");
-    if !["crear", "unirse"].contains(&action) || code.len() != 6 || !code.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit()) {
+    if !["crear", "unirse"].contains(&action) || code.len() != 6 || !code.bytes().all(|b| COOP_LETTERS.contains(&b)) {
         return Err(bad());
     }
     let mut out = vec![("STUDIO_COOP", action.to_string()), ("STUDIO_COOP_CODE", code.to_string()), ("STUDIO_COOP_MAX", max.clamp(2, 16).to_string())];
@@ -1074,7 +1087,8 @@ pub async fn play_coop(app: AppHandle, state: State<'_, AppState>, game: String,
     check_slug(&game)?;
     let access = user_access(&app, &state).await?;
     let data = supabase_rpc_user(&access, "coop_datos_de", serde_json::json!({ "p_game": game })).await?;
-    let mut env = coop_env(&action, &code, max, &data)?;
+    let top = if game == MAIN_GAME { 4 } else { 16 }; // ECLIPSE admite cuatro jugadores
+    let mut env = coop_env(&action, &code, max.min(top), &data)?;
     let mut via = "epic";
     if data.is_null() {
         // Sin datos de Epic, el juego se conecta directamente a la dirección del anfitrión.
@@ -1108,7 +1122,12 @@ fn launch(app: AppHandle, state: &State<'_, AppState>, game: String, extra: &[(&
     let user = state.user.lock().unwrap().clone().unwrap_or_default();
     let link = base.join(format!("{game}.link.jsonl"));
     let _ = fs::write(&link, b"");
-    let mut child = std::process::Command::new(dir.join(&inst.exe))
+    let mut cmd = std::process::Command::new(dir.join(&inst.exe));
+    // El juego hereda las variables de Windows: con JUGAR normal no puede colarse ninguna de una partida.
+    COOP_VARS.iter().for_each(|v| {
+        cmd.env_remove(v);
+    });
+    let mut child = cmd
         .current_dir(&dir)
         .env("STUDIO_LINK", &link)
         .env("STUDIO_PLAYER", &user)
@@ -1244,7 +1263,7 @@ pub struct VerifyResult {
     pub message: String,
 }
 /// Compara cada archivo con la huella guardada al instalar. Devuelve los que faltan o han cambiado.
-fn damaged_files(dir: &Path, m: &Manifest, mut step: impl FnMut(u64, u64)) -> Vec<String> {
+pub(super) fn damaged_files(dir: &Path, m: &Manifest, mut step: impl FnMut(u64, u64)) -> Vec<String> {
     let total: u64 = m.files.iter().map(|f| f.size).sum();
     let mut before = 0;
     let mut bad = Vec::new();
@@ -1265,9 +1284,8 @@ pub fn verify_game(app: AppHandle, state: State<'_, AppState>, game: String) -> 
     let base = base_dir(&app)?;
     let inst = installed_ok(&base, &game).ok_or_else(|| AppError::new("NOT_INSTALLED", "Falta el ejecutable del juego. Pulsa Reparar."))?;
     if game == MAIN_GAME && inst.build > 0 {
-        let total = part_len(&game_dir(&base, &game).join(&inst.exe));
         let mut last = Instant::now();
-        return Ok(eclipse::verify(&base, &inst, |d| if last.elapsed() >= Duration::from_millis(150) { last = Instant::now(); let _ = app.emit("check", (d, total)); }));
+        return Ok(eclipse::verify(&base, &inst, |d, total| if last.elapsed() >= Duration::from_millis(150) { last = Instant::now(); let _ = app.emit("check", (d, total)); }));
     }
     let manifest: Option<Manifest> = read_json(&manifest_file(&base, &game));
     let Some(m) = manifest.filter(|m| m.sha256 == inst.sha256) else {
@@ -1436,6 +1454,16 @@ mod tests {
             fs::write(dir.join("ok"), "1").unwrap();
         }
         fs::remove_dir_all(b).unwrap();
+    }
+    #[test]
+    fn coop_codes() {
+        let none = serde_json::Value::Null;
+        for c in ["K7QX20", "K7QX2O", "K7QX21", "K7QX2I", "K7QX2L", "k7qx2m", "K7QX2", "K7QX2MM"] {
+            assert!(coop_env("crear", c, 4, &none).is_err(), "{c}");
+        }
+        let all = serde_json::json!({ "product_id": "a", "sandbox_id": "b", "deployment_id": "c", "client_id": "d", "client_secret": "e" });
+        let e = coop_env("crear", "K7QX2M", 4, &all).unwrap();
+        assert!(e.len() == 8 && e.iter().all(|(k, _)| COOP_VARS.contains(k))); // nada se queda sin limpiar al jugar normal
     }
     #[test]
     fn coop_address() {

@@ -62,11 +62,72 @@ fn archivo_danado_y_reparar() {
     // Solo desaparece el temporal: ni el juego ni la descarga de otro juego.
     assert!(!b.join("downloads/x.part").exists() && b.join("downloads/otro@juego.part").exists() && exe(&b) == b"dos");
     let inst = installed_ok(&b, MAIN_GAME).unwrap();
-    assert!(verify(&b, &inst, |_| {}).ok);
+    assert!(verify(&b, &inst, |_, _| {}).ok);
     fs::write(b.join("games/eclipse/ECLIPSE.exe"), "d0s").unwrap();
-    assert!(!verify(&b, &inst, |_| {}).ok);
+    assert!(!verify(&b, &inst, |_, _| {}).ok);
     put(&b, &ver(2, b"dos"), b"dos", true).unwrap();
     assert!(exe(&b) == b"dos" && previous(&b).unwrap().build == 1); // la copia dañada no pisa la anterior buena
+    fs::remove_dir_all(b).unwrap();
+}
+
+fn zipped(files: &[(&str, &str)]) -> Vec<u8> {
+    let mut z = zip::ZipWriter::new(std::io::Cursor::new(vec![]));
+    for (n, t) in files {
+        z.start_file(*n, zip::write::SimpleFileOptions::default()).unwrap();
+        z.write_all(t.as_bytes()).unwrap();
+    }
+    z.finish().unwrap().into_inner()
+}
+fn zver(build: u32, body: &[u8]) -> Version {
+    Version { archivo: format!("build-{build}/ECLIPSE.zip"), ..ver(build, body) }
+}
+
+/// Versiones con .dll al lado del .exe: se cambia, se revisa y se vuelve atrás con la carpeta entera.
+#[test]
+fn carpeta_con_dll() {
+    let b = tmp("carpeta");
+    let d = b.join("games/eclipse");
+    put(&b, &ver(1, b"uno"), b"uno", false).unwrap(); // la de ahora, un solo .exe
+    let z2 = zipped(&[("ECLIPSE.exe", "dos"), ("libeosg.dll", "a"), ("vieja.dll", "v"), ("x64/xaudio.dll", "x")]);
+    put(&b, &zver(2, &z2), &z2, false).unwrap();
+    assert!(exe(&b) == b"dos" && d.join("x64/xaudio.dll").is_file() && build(&b) == 2 && !b.join("downloads/x.part").exists());
+    let inst = installed_ok(&b, MAIN_GAME).unwrap();
+    assert!(verify(&b, &inst, |_, _| {}).ok);
+    let z3 = zipped(&[("ECLIPSE.exe", "tres"), ("libeosg.dll", "b")]);
+    put(&b, &zver(3, &z3), &z3, false).unwrap();
+    assert!(!d.join("vieja.dll").exists() && fs::read(d.join("libeosg.dll")).unwrap() == b"b"); // no quedan restos
+    // Una .dll cambiada o borrada se detecta, y reparar la repone
+    let inst = installed_ok(&b, MAIN_GAME).unwrap();
+    fs::write(d.join("libeosg.dll"), "mal").unwrap();
+    assert!(!verify(&b, &inst, |_, _| {}).ok);
+    fs::remove_file(d.join("libeosg.dll")).unwrap();
+    assert!(!verify(&b, &inst, |_, _| {}).ok);
+    put(&b, &zver(3, &z3), &z3, true).unwrap();
+    assert!(verify(&b, &inst, |_, _| {}).ok && previous(&b).unwrap().build == 2);
+    // Volver atrás recupera también las .dll de entonces, y a la de un solo .exe si hace falta
+    swap(&b).unwrap();
+    assert!(d.join("vieja.dll").is_file() && verify(&b, &installed_ok(&b, MAIN_GAME).unwrap(), |_, _| {}).ok);
+    put(&b, &ver(4, b"cuatro"), b"cuatro", false).unwrap();
+    assert!(!d.join("libeosg.dll").exists() && verify(&b, &installed_ok(&b, MAIN_GAME).unwrap(), |_, _| {}).ok);
+    // Sin ECLIPSE.exe, o dañado, el juego se queda como estaba
+    let z5 = zipped(&[("otro.exe", "5")]);
+    assert_eq!(put(&b, &zver(5, &z5), &z5, false).unwrap_err().code, "NO_EXE");
+    assert_eq!(put(&b, &zver(5, b"no es un zip"), b"no es un zip", false).unwrap_err().code, "BAD_ARCHIVE");
+    let z6 = zipped(&[("../fuera.dll", "6"), ("ECLIPSE.exe", "seis")]);
+    assert!(exe(&b) == b"cuatro" && build(&b) == 4);
+    put(&b, &zver(6, &z6), &z6, false).unwrap();
+    assert!(!b.join("games/fuera.dll").exists() && fs::read(b.join("partidas/save1.dat")).unwrap() == b"mi partida");
+    // La firma distingue el tipo: el launcher antiguo solo conoce la v1
+    assert!(zver(7, b"x").message().starts_with(b"ECLIPSE-BUILD-v2|") && ver(7, b"x").message().starts_with(b"ECLIPSE-BUILD-v1|"));
+    // Ficha y .zip hechos de verdad por publicar.mjs, si la prueba los recibe
+    if let Ok(dir) = std::env::var("PRUEBA_CARPETA") {
+        let dir = PathBuf::from(dir);
+        let v: Version = read_json(&dir.join("ficha.json")).unwrap();
+        let v = v.check(SIGN_KEYS).unwrap();
+        put(&b, &v, &fs::read(dir.join("ECLIPSE.zip")).unwrap(), false).unwrap();
+        assert!(verify(&b, &installed_ok(&b, MAIN_GAME).unwrap(), |_, _| {}).ok && d.join("EOSSDK-Win64-Shipping.dll").is_file());
+        fs::write(dir.join("ok"), "1").unwrap();
+    }
     fs::remove_dir_all(b).unwrap();
 }
 
