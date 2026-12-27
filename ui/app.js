@@ -709,7 +709,11 @@ $('btnPickFile').addEventListener('click', async () => {
 $('btnPickDir').addEventListener('click', async () => { const p = await pickPath({ directory: true }); if (p) { $('pkSource').value = p; refreshPackBtn(); } });
 $('btnPickOut').addEventListener('click', async () => { const p = await pickPath({ directory: true }); if (p) { $('pkOut').value = p; refreshPackBtn(); } });
 ['pkVersion', 'pkSource', 'pkOut'].forEach((id) => $(id).addEventListener('input', refreshPackBtn));
-function refreshPackBtn() { $('btnPackage').disabled = !($('pkSource').value && $('pkOut').value && $('pkVersion').value.trim()); }
+function refreshPackBtn() { $('btnPackage').disabled = busy || !($('pkGame').value && $('pkSource').value && $('pkOut').value && $('pkVersion').value.trim()); }
+$('pkGame').addEventListener('change', () => {
+  refreshPackBtn();
+  if (!$('pkGame').value && isOwner()) openEditor(null);
+});
 
 $('btnAddNews').addEventListener('click', () => addNewsRow());
 function addNewsRow(title = '', body = '') {
@@ -729,7 +733,7 @@ function collectNews() {
 }
 
 $('btnPackage').addEventListener('click', async () => {
-  if (busy) return;
+  if (busy || !$('pkGame').value) return;
   busy = true;
   $('btnPackage').disabled = true;
   $('packResult').classList.add('hidden');
@@ -755,7 +759,7 @@ $('btnPackage').addEventListener('click', async () => {
     setStatus($('packStatus'), 'err', errMsg(err));
   } finally {
     busy = false;
-    $('btnPackage').disabled = false;
+    refreshPackBtn();
     setTimeout(() => $('packWrap').classList.add('hidden'), 800);
   }
 });
