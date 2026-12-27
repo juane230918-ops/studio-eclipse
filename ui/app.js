@@ -709,10 +709,14 @@ $('btnPickFile').addEventListener('click', async () => {
 $('btnPickDir').addEventListener('click', async () => { const p = await pickPath({ directory: true }); if (p) { $('pkSource').value = p; refreshPackBtn(); } });
 $('btnPickOut').addEventListener('click', async () => { const p = await pickPath({ directory: true }); if (p) { $('pkOut').value = p; refreshPackBtn(); } });
 ['pkVersion', 'pkSource', 'pkOut'].forEach((id) => $(id).addEventListener('input', refreshPackBtn));
-function refreshPackBtn() { $('btnPackage').disabled = busy || !($('pkGame').value && $('pkSource').value && $('pkOut').value && $('pkVersion').value.trim()); }
+function refreshPackBtn() { $('btnPackage').disabled = busy || !($('pkGame').value && $('pkGame').value !== '__new__' && $('pkSource').value && $('pkOut').value && $('pkVersion').value.trim()); }
 $('pkGame').addEventListener('change', () => {
   refreshPackBtn();
-  if (!$('pkGame').value && isOwner()) openEditor(null);
+  if ($('pkGame').value === '__new__') {
+    $('pkGame').value = '';
+    refreshPackBtn();
+    if (isOwner()) openEditor(null);
+  }
 });
 
 $('btnAddNews').addEventListener('click', () => addNewsRow());
@@ -733,7 +737,7 @@ function collectNews() {
 }
 
 $('btnPackage').addEventListener('click', async () => {
-  if (busy || !$('pkGame').value) return;
+  if (busy || !$('pkGame').value || $('pkGame').value === '__new__') return;
   busy = true;
   $('btnPackage').disabled = true;
   $('packResult').classList.add('hidden');
