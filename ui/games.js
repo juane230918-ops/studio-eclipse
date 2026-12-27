@@ -453,7 +453,7 @@ function fillGameSelects() {
     if ([...el.options].some((o) => o.value === keep)) el.value = keep;
   };
   const manual = games.filter((g) => g.slug !== 'eclipse' && !OWN_REPO.includes(g.slug));
-  fill('pkGame', manual, `<option value="">${tr('Añadir juego')}</option>`);
+  fill('pkGame', manual, `<option value="">—</option><option value="__new__">${tr('Añadir juego')}</option>`);
   if (!manual.length) $('pkGame').value = '';
   refreshPackBtn();
   const pub = games.filter((g) => g.status === 'live');
