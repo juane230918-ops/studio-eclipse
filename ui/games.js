@@ -452,7 +452,10 @@ function fillGameSelects() {
     setHtml(el, list.map((g) => `<option value="${esc(g.slug)}">${esc(g.title)}</option>`).join('') + extra);
     if ([...el.options].some((o) => o.value === keep)) el.value = keep;
   };
-  fill('pkGame', games.filter((g) => g.slug !== 'eclipse' && !OWN_REPO.includes(g.slug))); // estos se publican desde GitHub Actions
+  const manual = games.filter((g) => g.slug !== 'eclipse' && !OWN_REPO.includes(g.slug));
+  fill('pkGame', manual, `<option value="">${tr('Añadir juego')}</option>`);
+  if (!manual.length) $('pkGame').value = '';
+  refreshPackBtn();
   const pub = games.filter((g) => g.status === 'live');
   fill('fbGame', pub, `<option value="">${tr('El launcher')}</option>`);
 }
